@@ -119,7 +119,7 @@ public final class DiagramView extends ScrollPane {
   private static final int RUBBER_ALPHA = 48;
   /** The base of the encoding of a note as the start of a link: {@code NOTE_SOURCE - index}. */
   private static final int NOTE_SOURCE = -2;
-  /** The default colour of a new classifier, as Slyum 5.x (white). */
+  /** The default colour of a new classifier, as Slyum 5.x (cream), unless the settings choose another one. */
   public static final Rgb NEW_COLOR = AddToDiagram.NEW_COLOR;
   /** The default colour of a new link, as Slyum 5.x. */
   public static final Rgb NEW_LINK_COLOR = AddToDiagram.NEW_LINK_COLOR;
@@ -200,6 +200,14 @@ public final class DiagramView extends ScrollPane {
   private boolean bendMoved;
   /** {@code true} if the dots of the grid are drawn. */
   private boolean gridVisible = true;
+  /** The preferences of the settings applied by the view. */
+  private ViewPreferences preferences = ViewPreferences.DEFAULT;
+  /** The actions on the selection of the view. */
+  private final SelectionActions actions = new SelectionActions(this);
+  /** Explains a creation refused by the model; by default, the refusal is thrown to the caller. */
+  private java.util.function.Consumer<ModelException> refused = error -> {
+    throw error;
+  };
 
   /**
    * Creates the view of a diagram.
@@ -448,10 +456,40 @@ public final class DiagramView extends ScrollPane {
     }
     final int tile = (int) Math.ceil(step);
     final WritableImage dot = new WritableImage(tile, tile);
-    dot.getPixelWriter().setArgb(0, 0, (style.background().isDark() ? GRID_ON_DARK : GRID_ON_LIGHT).argb());
+    dot.getPixelWriter().setArgb(0, 0, preferences.dots(style.background(), GRID_ON_LIGHT, GRID_ON_DARK).argb());
     final GraphicsContext graphics = canvas.getGraphicsContext2D();
     graphics.setFill(new ImagePattern(dot, 0, 0, step, step, false));
     graphics.fillRect(0, 0, canvas.getWidth(), canvas.getHeight());
+  }
+
+  /**
+   * Applies the preferences of the settings: the colour of the new classifiers, the colour and the opacity of the dots
+   * of the grid, the automatic route of the new generalizations.
+   *
+   * @param newPreferences the preferences.
+   */
+  public void setPreferences(final ViewPreferences newPreferences) {
+    preferences = java.util.Objects.requireNonNull(newPreferences, "preferences");
+    paint();
+  }
+
+  /**
+   * Returns the preferences of the settings applied.
+   *
+   * @return the preferences.
+   */
+  public ViewPreferences preferences() {
+    return preferences;
+  }
+
+  /**
+   * Sets what explains a creation refused by the model (e.g. an interface inheriting from a class), once the figures
+   * are laid out again.
+   *
+   * @param handler receives the refusal.
+   */
+  public void setOnRefused(final java.util.function.Consumer<ModelException> handler) {
+    refused = java.util.Objects.requireNonNull(handler, "handler");
   }
 
   /**
@@ -522,7 +560,7 @@ public final class DiagramView extends ScrollPane {
    * @return its bounds, those of the figure of a note (taller than the note if its text needs it); nothing for a
    *     link or a line.
    */
-  private Optional<Rectangle> boundsOf(final Selected selected) {
+  Optional<Rectangle> boundsOf(final Selected selected) {
     if (selected.is(Selected.Kind.NOTE)) {
       return Optional.of(figures.notes().get(selected.note()).bounds());
     }
@@ -556,7 +594,7 @@ public final class DiagramView extends ScrollPane {
    * @return the figure of a relation, of the line of an association class or of the line of a note; nothing for a
    *     classifier, a diamond or a note, or if it is not drawn.
    */
-  private Optional<LinkFigure> lineOf(final Selected selected) {
+  Optional<LinkFigure> lineOf(final Selected selected) {
     return switch (selected.kind()) {
       case ELEMENT -> figures.entities().containsKey(selected.id()) ? Optional.empty()
                                                                     : Optional.ofNullable(figures.links()
@@ -576,7 +614,7 @@ public final class DiagramView extends ScrollPane {
    * @return the layout of a relation or of the line of an association class, the route of the line of a note;
    *     nothing for a classifier, a diamond or a note.
    */
-  private Optional<EdgeLayout> routeOf(final Selected selected) {
+  Optional<EdgeLayout> routeOf(final Selected selected) {
     if (selected.is(Selected.Kind.NOTE_LINE)) {
       return Optional.of(diagram.getNotes().get(selected.note()).links().get(selected.link()).route());
     }
@@ -589,7 +627,7 @@ public final class DiagramView extends ScrollPane {
    * @param selected the selection: a relation, the line of an association class or of a note.
    * @param edge the new layout.
    */
-  private void putRoute(final Selected selected, final EdgeLayout edge) {
+  void putRoute(final Selected selected, final EdgeLayout edge) {
     if (!selected.is(Selected.Kind.NOTE_LINE)) {
       diagram.putEdge(selected.id(), edge);
       return;
@@ -893,7 +931,7 @@ public final class DiagramView extends ScrollPane {
    *
    * @return the point snapped, or the point itself without grid.
    */
-  private Point snap(final Point point) {
+  Point snap(final Point point) {
     return diagram.getGridSize() > 0 ? point.snap(diagram.getGridSize()) : point;
   }
 
@@ -1017,7 +1055,8 @@ public final class DiagramView extends ScrollPane {
    * @return what happened.
    */
   public AddToDiagram.Result addExisting(final UmlElement element, final Point at) {
-    final AddToDiagram.Result result = AddToDiagram.add(project, diagram, element, snap(at));
+    final AddToDiagram.Result result = AddToDiagram.add(project, diagram, element, snap(at),
+                                                        preferences.classColor());
     if (result == AddToDiagram.Result.ADDED) {
       recorder.accept("action.add.existing");
       refresh();
@@ -1337,8 +1376,8 @@ public final class DiagramView extends ScrollPane {
       default -> new ClassEntity(id, texts.apply("default.class"));
     };
     model.add(entity);
-    diagram.putNode(id, new NodeLayout(new Rectangle(location.x(), location.y(), NEW_WIDTH, 0), NEW_COLOR,
-                                       EntityDisplay.DEFAULT));
+    diagram.putNode(id, new NodeLayout(new Rectangle(location.x(), location.y(), NEW_WIDTH, 0),
+                                       preferences.classColor(), EntityDisplay.DEFAULT));
     recorder.accept(ACTION_ADD + used.name().toLowerCase(java.util.Locale.ROOT));
     selection.setAll(Selected.element(id));
     refresh();
@@ -1359,14 +1398,13 @@ public final class DiagramView extends ScrollPane {
   }
 
   /**
-   * Creates the link of a tool between the element where the drag started and an element; the figures are laid out
-   * again when the model rejects the link.
+   * Creates the link of a tool between the element where the drag started and an element; when the model rejects the
+   * link, the figures are laid out again and the refusal is explained ({@link #setOnRefused}).
    *
    * @param used the tool of the link.
    * @param hit the element under the point where the drag ended.
    * @param point the point where the drag ended.
    *
-   * @throws ModelException if the relation breaks a rule of UML (e.g. an interface inheriting from a class).
    */
   private void linkTo(final Tool used, final ClassDiagramFigures.Hit hit, final Point point) {
     try {
@@ -1391,11 +1429,11 @@ public final class DiagramView extends ScrollPane {
         model.add(associationClass);
         final Point middle = source.get() == target.get() ? point : point.middle(start);
         diagram.putNode(associationClass.getId(), new NodeLayout(
-            new Rectangle(middle.x() - NEW_WIDTH * HALF, middle.y() + MARGIN * HALF, NEW_WIDTH, 0), NEW_COLOR,
-            EntityDisplay.DEFAULT));
+            new Rectangle(middle.x() - NEW_WIDTH * HALF, middle.y() + MARGIN * HALF, NEW_WIDTH, 0),
+            preferences.classColor(), EntityDisplay.DEFAULT));
         diagram.putEdge(associationClass.getId(), EdgeLayout.of(NEW_LINK_COLOR));
       }
-      if (relation instanceof Inheritance inheritance) {
+      if (relation instanceof Inheritance inheritance && preferences.autoRoute()) {
         autopath(inheritance);
       }
       recorder.accept(ACTION_ADD + used.name().toLowerCase(java.util.Locale.ROOT));
@@ -1403,7 +1441,7 @@ public final class DiagramView extends ScrollPane {
       refresh();
     } catch (final ModelException e) {
       refresh();
-      throw e;
+      refused.accept(e);
     }
   }
 
@@ -1481,7 +1519,7 @@ public final class DiagramView extends ScrollPane {
    *
    * @param point the point.
    */
-  private void edit(final Point point) {
+  void edit(final Point point) {
     final Optional<ClassDiagramFigures.Hit> hit = figures.hit(point);
     if (hit.isEmpty()) {
       return;
@@ -1820,6 +1858,10 @@ public final class DiagramView extends ScrollPane {
     final UmlElement element = first.is(Selected.Kind.ELEMENT) ? project.getModel().find(first.id()).orElse(null)
                                                                : null;
     final DiagramMenu items = new DiagramMenu(this, texts);
+    if (element instanceof Entity entity && hit.orElse(null) instanceof ClassDiagramFigures.EntityHit at) {
+      at.line().filter(line -> line.index() >= 0)
+        .ifPresent(line -> items.member(entity, entity.getMembers().get(line.index())));
+    }
     items.element(first.id(), element);
     lineOf(first).ifPresent(link -> items.bends(
         first, event.isKeyboardTrigger() ? LinkFigure.middle(link.points()) : point,
@@ -1831,89 +1873,93 @@ public final class DiagramView extends ScrollPane {
     event.consume();
   }
 
+  // *******************************************************************************************************************
+  // Hooks of the actions on the selection
+  // *******************************************************************************************************************
+
   /**
-   * Adjusts the width of the selected classifiers to their content, as Slyum 5.x.
+   * Returns the actions on the selection of this view ({@link SelectionActions}).
+   *
+   * @return the actions.
    */
-  public void adjustWidth() {
-    for (final Selected selected : elements()) {
-      diagram.node(selected.id()).ifPresent(node -> project.getModel().find(selected.id())
-          .filter(Entity.class::isInstance).map(Entity.class::cast).ifPresent(entity -> diagram.putNode(
-              selected.id(), node.withBounds(node.bounds().resize(new Dimension(
-                  EntityFigure.preferredWidth(entity, node, project.getDisplay(), style, measurer),
-                  node.bounds().height()))))));
+  public SelectionActions actions() {
+    return actions;
+  }
+
+  /**
+   * Opens the colour chooser given at the construction.
+   *
+   * @param initial the colour shown first.
+   * @param chosen receives the colour chosen.
+   */
+  void chooseColor(final Rgb initial, final java.util.function.Consumer<Rgb> chosen) {
+    colorChooser.accept(initial, chosen);
+  }
+
+  /**
+   * Returns the measure of the texts.
+   *
+   * @return the measure.
+   */
+  FxTextMeasurer measurer() {
+    return measurer;
+  }
+
+  /**
+   * Returns the style of the drawing.
+   *
+   * @return the style.
+   */
+  DiagramStyle style() {
+    return style;
+  }
+
+  /**
+   * Returns the project shown.
+   *
+   * @return the project.
+   */
+  Project project() {
+    return project;
+  }
+
+  /**
+   * Moves one classifier or note, and the links that end at it.
+   *
+   * @param selected the classifier or the note.
+   * @param dx the horizontal offset.
+   * @param dy the vertical offset.
+   */
+  void moveOne(final Selected selected, final double dx, final double dy) {
+    final Set<Integer> moved = new LinkedHashSet<>();
+    final Set<Integer> notes = new LinkedHashSet<>();
+    if (selected.is(Selected.Kind.NOTE)) {
+      final Note note = diagram.getNotes().get(selected.note());
+      diagram.setNote(selected.note(), note.withBounds(note.bounds().translate(dx, dy)));
+      notes.add(selected.note());
+    } else {
+      moveElement(selected.id(), dx, dy, moved);
     }
-    recorder.accept("action.adjust.width");
+    rerouteLinks(moved, notes, dx, dy);
+  }
+
+  /**
+   * Records the end of an action and lays the figures out again.
+   *
+   * @param actionKey the key of the name of the action.
+   */
+  void record(final String actionKey) {
+    recorder.accept(actionKey);
     refresh();
   }
 
   /**
-   * Opens the colour chooser and colours the selection.
-   */
-  public void chooseColor() {
-    if (selection.isEmpty()) {
-      return;
-    }
-    final Selected first = selection.getFirst();
-    final Rgb initial = switch (first.kind()) {
-      case NOTE -> diagram.getNotes().get(first.note()).color();
-      case LINE, NOTE_LINE -> routeOf(first).map(EdgeLayout::color).orElse(NEW_LINK_COLOR);
-      case ELEMENT -> diagram.node(first.id()).map(NodeLayout::color)
-                             .or(() -> diagram.edge(first.id()).map(EdgeLayout::color)).orElse(NEW_COLOR);
-    };
-    colorChooser.accept(initial, this::applyColor);
-  }
-
-  /**
-   * Colours the selection, if any.
+   * Explains a change refused by the model ({@link #setOnRefused}).
    *
-   * @param color the colour.
+   * @param refusal the refusal.
    */
-  public void applyColor(final Rgb color) {
-    if (selection.isEmpty()) {
-      return;
-    }
-    recolor(color, color, color);
-  }
-
-  /**
-   * Gives the selection back its default colour (issue #117).
-   */
-  public void resetColor() {
-    recolor(NEW_COLOR, NEW_LINK_COLOR, NEW_NOTE_COLOR);
-  }
-
-  /**
-   * Colours the selection and records it: a classifier, its links (the line of an association class with its class)
-   * and the lines of the n-ary associations, a note, a line alone.
-   *
-   * @param nodeColor the colour of a classifier.
-   * @param linkColor the colour of a link, of a line or of an n-ary association.
-   * @param noteColor the colour of a note.
-   */
-  private void recolor(final Rgb nodeColor, final Rgb linkColor, final Rgb noteColor) {
-    for (final Selected selected : List.copyOf(selection)) {
-      switch (selected.kind()) {
-        case NOTE -> diagram.setNote(selected.note(), diagram.getNotes().get(selected.note()).withColor(noteColor));
-        case LINE, NOTE_LINE -> routeOf(selected).ifPresent(edge -> putRoute(selected, edge.withColor(linkColor)));
-        default -> recolorElement(selected.id(), nodeColor, linkColor);
-      }
-    }
-    recorder.accept("action.color");
-    refresh();
-  }
-
-  /**
-   * Colours an element of the diagram: its classifier, its link or the lines of its n-ary association, whichever the
-   * diagram shows.
-   *
-   * @param id the identifier of the element.
-   * @param nodeColor the colour of a classifier.
-   * @param linkColor the colour of a link or of an n-ary association.
-   */
-  private void recolorElement(final int id, final Rgb nodeColor, final Rgb linkColor) {
-    diagram.node(id).ifPresent(node -> diagram.putNode(id, node.withColor(nodeColor)));
-    diagram.edge(id).ifPresent(edge -> diagram.putEdge(id, edge.withColor(linkColor)));
-    diagram.multi(id).ifPresent(multi -> diagram.putMulti(id, multi.withColor(linkColor)));
+  void refuse(final ModelException refusal) {
+    refused.accept(refusal);
   }
 
   /**
@@ -1921,66 +1967,8 @@ public final class DiagramView extends ScrollPane {
    *
    * @return the selections of elements, in the order of the selection.
    */
-  private List<Selected> elements() {
+  List<Selected> elements() {
     return selection.stream().filter(selected -> selected.is(Selected.Kind.ELEMENT)).toList();
-  }
-
-  /**
-   * Hides the selected elements from this diagram, they stay in the model and in the other diagrams, and removes the
-   * selected notes; a line is not hidden alone.
-   */
-  public void hideSelection() {
-    final List<Selected> selected = List.copyOf(selection);
-    final List<Selected> elements = elements();
-    selection.clear();
-    removeNotes(selected);
-    elements.forEach(item -> diagram.hide(item.id()));
-    recorder.accept("action.hide");
-    refresh();
-  }
-
-  /**
-   * Duplicates the selected classifiers ({@link Duplicate}), records it and selects the copies.
-   */
-  public void duplicateSelection() {
-    final List<Integer> copies = Duplicate.duplicate(project, diagram, elements().stream().map(Selected::id).toList());
-    if (!copies.isEmpty()) {
-      recorder.accept("action.duplicate");
-      refresh();
-      selection.setAll(copies.stream().map(Selected::element).toList());
-    }
-  }
-
-  /**
-   * Deletes the selected elements from the model (and so from every diagram), the selected notes and the selected
-   * lines of notes; the line of an association class is not deleted alone.
-   */
-  public void deleteSelection() {
-    final List<Selected> selected = List.copyOf(selection);
-    final List<Selected> elements = elements();
-    selection.clear();
-    selected.stream().filter(item -> item.is(Selected.Kind.NOTE_LINE))
-            .sorted(java.util.Comparator.comparingInt(Selected::link).reversed()).forEach(item -> {
-              final Note note = diagram.getNotes().get(item.note());
-              final List<Note.Link> links = new ArrayList<>(note.links());
-              links.remove(item.link());
-              diagram.setNote(item.note(), note.withLinks(links));
-            });
-    removeNotes(selected);
-    elements.stream().map(item -> project.getModel().find(item.id())).flatMap(Optional::stream)
-            .forEach(project.getModel()::remove);
-    recorder.accept("action.delete");
-    refresh();
-  }
-
-  /**
-   * Removes the selected notes from the diagram, the last one first so that the positions stay valid.
-   *
-   * @param selected the selection.
-   */
-  private void removeNotes(final List<Selected> selected) {
-    selected.stream().filter(item -> item.is(Selected.Kind.NOTE)).map(Selected::note)
-            .sorted(java.util.Comparator.reverseOrder()).forEach(diagram::removeNote);
   }
 
 }

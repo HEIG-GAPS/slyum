@@ -52,8 +52,13 @@ public final class Multi extends Association {
    * @param entity the classifier.
    *
    * @return the new role, or the existing one if the classifier is already joined.
+   *
+   * @throws ModelException with {@link ValidationError#UNKNOWN_ELEMENT} if the association is in a model that does not
+   *     hold the classifier; the association is then unchanged.
+   * @throws NullPointerException if the classifier is {@code null}.
    */
   public Role addEntity(final Entity entity) {
+    checkKnown(entity);
     return roleOf(entity).orElseGet(() -> {
       final Role role = new Role(entity);
       attach(role);

@@ -6,19 +6,41 @@ import ch.heig.sipa.slyum.app.diagram.Tool;
 import ch.heig.sipa.slyum.geometry.Rectangle;
 import ch.heig.sipa.slyum.geometry.Rgb;
 import ch.heig.sipa.slyum.model.project.Diagram;
+import ch.heig.sipa.slyum.model.project.EdgeLayout;
 import ch.heig.sipa.slyum.model.project.NodeLayout;
+import ch.heig.sipa.slyum.model.project.Project;
+import ch.heig.sipa.slyum.model.uml14.ClassDisplay;
+import ch.heig.sipa.slyum.model.uml14.ClassEntity;
+import ch.heig.sipa.slyum.model.uml14.ClassModel;
+import ch.heig.sipa.slyum.model.uml14.Entity;
+import ch.heig.sipa.slyum.model.uml14.EntityDisplay;
+import ch.heig.sipa.slyum.model.uml14.Inheritance;
+import ch.heig.sipa.slyum.model.uml14.InterfaceEntity;
+import ch.heig.sipa.slyum.model.uml14.Method;
+import ch.heig.sipa.slyum.model.uml14.ParametersView;
+import ch.heig.sipa.slyum.model.uml14.Relation;
+import ch.heig.sipa.slyum.model.uml14.Type;
+import ch.heig.sipa.slyum.model.uml14.UmlElement;
+import ch.heig.sipa.slyum.model.uml14.ViewEntity;
+import ch.heig.sipa.slyum.model.uml14.Visibility;
+import ch.heig.sipa.slyum.persistence.ProjectFormat;
+import ch.heig.sipa.slyum.persistence.Drawing;
 import ch.heig.sipa.slyum.persistence.Settings;
 import ch.heig.sipa.slyum.persistence.SettingsStore;
+import ch.heig.sipa.slyum.update.Version;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.CheckMenuItem;
+import javafx.scene.control.ColorPicker;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.RadioButton;
+import javafx.scene.control.Spinner;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
@@ -27,11 +49,13 @@ import javafx.scene.control.ToggleButton;
 import javafx.scene.control.TreeCell;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
+import javafx.scene.Node;
 import javafx.scene.input.KeyCombination;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
+import javafx.scene.paint.Color;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 import org.junit.jupiter.api.DisplayName;
@@ -47,7 +71,10 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -95,6 +122,8 @@ final class MainWindowTest {
 
   /** The width of the logo of Slyum in the window about it, as in Slyum 5.x. */
   private static final double LOGO_SIZE = 148;
+  /** A delay, in milliseconds, after the last change of a file. */
+  private static final long LATER = 10_000;
   /** A position of the window saved in the settings. */
   private static final Rectangle SAVED_WINDOW = new Rectangle(20, 30, 1000, 700);
 
@@ -632,22 +661,53 @@ final class MainWindowTest {
   @DisplayName("The settings change the appearance and are saved")
   void testSettings(final FxRobot robot) throws Exception {
     final MainWindow window = window(robot, AppContext.OsKind.LINUX);
+    final List<String> texts = new ArrayList<>();
     natives.answer(false);
     UiSupport.menu(robot, "menu.settings.linux");
     natives.answer(alert -> {
-      final VBox content = (VBox) alert.getDialogPane().getContent();
-      content.getChildren().stream().filter(RadioButton.class::isInstance).map(RadioButton.class::cast)
-             .filter(button -> button.getUserData() == Settings.Theme.DARK).findFirst().orElseThrow()
-             .setSelected(true);
-      content.getChildren().stream().filter(CheckBox.class::isInstance).map(CheckBox.class::cast)
-             .forEach(box -> box.setSelected(!box.isSelected()));
+      final TabPane content = (TabPane) alert.getDialogPane().getContent();
+      ((RadioButton) field(content, "dark")).setSelected(true);
+      for (final String box : List.of("updates", "creationErrors", "gridAutomatic", "autoRoute", "enumValues",
+                                      "types")) {
+        ((CheckBox) field(content, box)).setSelected(!((CheckBox) field(content, box)).isSelected());
+      }
+      ((ColorPicker) field(content, "classColor")).setValue(Color.WHITE);
+      ((ColorPicker) field(content, "gridColor")).setValue(Color.RED);
+      ((Spinner<?>) field(content, "fontSize")).increment(2);
+      ((Spinner<?>) field(content, "gridOpacity")).decrement(1);
+      ((Spinner<?>) field(content, "recentColors")).increment(1);
+      final ComboBox<?> jumps = (ComboBox<?>) field(content, "jumps");
+      jumps.getSelectionModel().selectLast();
+      final ComboBox<?> entities = (ComboBox<?>) field(content, "entities");
+      entities.getSelectionModel().selectLast();
+      final ComboBox<?> parameters = (ComboBox<?>) field(content, "parameters");
+      parameters.getSelectionModel().selectLast();
+      @SuppressWarnings("unchecked")
+      final ComboBox<Object> any = (ComboBox<Object>) jumps;
+      texts.add(any.getConverter().toString(null));
+      texts.add(any.getConverter().toString(any.getValue()));
+      texts.add(String.valueOf(any.getConverter().fromString("") == any.getValue()));
     }, true);
     UiSupport.menu(robot, "menu.settings.linux");
+    final boolean routed = view(robot).preferences().autoRoute();
     window.shutdown();
     final Settings saved = new SettingsStore(folder.resolve("settings")).load();
+    final Drawing drawing = saved.drawing();
     assertAll(
         () -> assertEquals(Settings.Theme.DARK, saved.theme()),
         () -> assertFalse(saved.checkUpdates()),
+        () -> assertFalse(drawing.creationErrors()),
+        () -> assertFalse(drawing.autoRoute()),
+        () -> assertFalse(routed),
+        () -> assertEquals(Rgb.WHITE, drawing.classColor()),
+        () -> assertEquals(Rgb.parse("#ff0000"), drawing.gridColor()),
+        () -> assertEquals(Drawing.FONT_SIZE + 2, drawing.fontSize()),
+        () -> assertTrue(drawing.gridOpacity() < Drawing.MAX_OPACITY),
+        () -> assertEquals(Drawing.RECENT_COLORS + 1, drawing.recentColors()),
+        () -> assertEquals(Drawing.Jumps.LARGE, drawing.jumps()),
+        () -> assertEquals(new ClassDisplay(ViewEntity.NOTHING, ParametersView.NOTHING, false, false),
+                           drawing.display()),
+        () -> assertEquals(List.of("", "Large", "true"), texts),
         () -> assertTrue(stage.getScene().getStylesheets().stream().anyMatch(sheet -> sheet.contains("dark"))));
   }
 
@@ -1218,10 +1278,10 @@ final class MainWindowTest {
     natives.answer(alert -> ((javafx.scene.control.ColorPicker) alert.getDialogPane().getContent())
         .setValue(javafx.scene.paint.Color.web("#336699")), true);
     UiSupport.menu(robot, "menu.edit.color");
-    robot.interact(view::resetColor);
+    robot.interact(view.actions()::resetColor);
     robot.interact(recent.getItems().getFirst()::fire);
     final Rgb fromMenu = view.diagram().node(id).orElseThrow().color();
-    robot.interact(view::resetColor);
+    robot.interact(view.actions()::resetColor);
     final HBox bar = robot.lookup("#recentColors").queryAs(HBox.class);
     robot.interact(((Button) bar.getChildren().getFirst())::fire);
     final Rgb fromBar = view.diagram().node(id).orElseThrow().color();
@@ -1311,6 +1371,260 @@ final class MainWindowTest {
    */
   private static Button toolBarButton(final FxRobot robot, final String key) {
     return robot.lookup((javafx.scene.Node node) -> ("toolbar." + key).equals(node.getId())).queryAs(Button.class);
+  }
+
+  /**
+   * Saves a project in the folder of the test and shows it in the main window of Linux.
+   *
+   * @param robot the TestFX robot.
+   * @param project the project.
+   * @param name the name of its file.
+   *
+   * @return the window.
+   *
+   * @throws Exception if the project is not saved or opened in time.
+   */
+  private MainWindow opened(final FxRobot robot, final Project project, final String name) throws Exception {
+    final Path file = folder.resolve(name);
+    ProjectFormat.save(project, file);
+    final MainWindow window = UiSupport.window(robot, stage, UiSupport.context(folder, natives,
+                                                                               AppContext.OsKind.LINUX,
+                                                                               FakeUpdater.NONE), file);
+    UiSupport.await(() -> !classifiers(robot).isEmpty());
+    return window;
+  }
+
+  /**
+   * Returns a project of one diagram showing classifiers in a row, linked by the relations given.
+   *
+   * @param entities the classifiers, of a new model.
+   * @param relations the relations between them, of the same model.
+   *
+   * @return the project.
+   */
+  private static Project project(final List<Entity> entities, final List<Relation> relations) {
+    final Project project = new Project("Shapes");
+    final Diagram diagram = project.addDiagram(new Diagram("Main"));
+    double x = X;
+    for (final Entity entity : entities) {
+      project.getModel().add(entity);
+      diagram.putNode(entity.getId(), new NodeLayout(new Rectangle(x, X, X, X), Rgb.WHITE, EntityDisplay.DEFAULT));
+      x += 2 * X;
+    }
+    for (final Relation relation : relations) {
+      project.getModel().add(relation);
+      diagram.putEdge(relation.getId(), EdgeLayout.of(Rgb.BLACK));
+    }
+    return project;
+  }
+
+  /**
+   * The manual opens in the language of the interface; the notes of a release are those of its version on GitHub,
+   * those of a development version the history of the changes.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Help: the manual in the language of the interface, the notes of the version installed")
+  void testGuideAndNotes(final FxRobot robot) {
+    window(robot, AppContext.OsKind.LINUX);
+    UiSupport.menu(robot, "menu.help.guide");
+    UiSupport.menu(robot, "menu.help.whatsNew");
+    UiSupport.window(robot, stage, UiSupport.context(folder, natives, AppContext.OsKind.MAC, new FakeUpdater(
+        Version.parse("6.0.0-SNAPSHOT"), null, null, null)), null);
+    UiSupport.menu(robot, "menu.help.whatsNew");
+    assertEquals(List.of("https://github.com/HEIG-GAPS/slyum/blob/master/guides/en/README.md",
+                         "https://github.com/HEIG-GAPS/slyum/releases/tag/slyum-1.0.0",
+                         "https://github.com/HEIG-GAPS/slyum/blob/master/changelog.md"), natives.opened());
+  }
+
+  /**
+   * The folder of a saved project is shown by the file manager; a project never saved has none, which a notice says.
+   *
+   * @param robot the TestFX robot.
+   *
+   * @throws Exception if the project is not saved in time.
+   */
+  @Test
+  @DisplayName("Show in the file manager: the folder of the project, once saved")
+  void testShowFolder(final FxRobot robot) throws Exception {
+    window(robot, AppContext.OsKind.LINUX);
+    UiSupport.menu(robot, "menu.file.reveal.LINUX");
+    final String unsaved = UiSupport.text(robot, "status");
+    natives.choose(folder.resolve("Shown.slyum").toFile());
+    UiSupport.menu(robot, "menu.file.save");
+    UiSupport.await(() -> "Shown.slyum – Slyum".equals(stage.getTitle()));
+    UiSupport.menu(robot, "menu.file.reveal.LINUX");
+    assertAll(
+        () -> assertEquals("Save the project first: it has no folder yet.", unsaved),
+        () -> assertEquals(List.of(folder.toUri().toString()), natives.opened()));
+  }
+
+  /**
+   * A file changed by another program is opened again on request, with a warning when the changes of the window
+   * would be lost; an unchanged or deleted file asks nothing.
+   *
+   * @param robot the TestFX robot.
+   *
+   * @throws Exception if the project is not opened in time.
+   */
+  @Test
+  @DisplayName("A file changed by another program is opened again on request, as Slyum 5")
+  void testExternalChange(final FxRobot robot) throws Exception {
+    final ClassModel model = new ClassModel();
+    final Project first = project(List.of(new ClassEntity(model.nextId(), "A")), List.of());
+    final MainWindow window = opened(robot, first, "Changed.slyum");
+    final Path file = folder.resolve("Changed.slyum");
+    robot.interact(window::checkExternalChange);
+    final int unchanged = natives.questions().size();
+    final ClassModel other = new ClassModel();
+    ProjectFormat.save(project(List.of(new ClassEntity(other.nextId(), "A"), new ClassEntity(other.nextId(), "B")),
+                               List.of()), file);
+    Files.setLastModifiedTime(file, FileTime.fromMillis(Files.getLastModifiedTime(file).toMillis() + LATER));
+    natives.answer(true);
+    robot.interact(window::checkExternalChange);
+    UiSupport.await(() -> classifiers(robot).size() == 2);
+    createClass(robot);
+    Files.setLastModifiedTime(file, FileTime.fromMillis(Files.getLastModifiedTime(file).toMillis() + LATER));
+    natives.answer(false);
+    robot.interact(window::checkExternalChange);
+    Files.delete(file);
+    robot.interact(window::checkExternalChange);
+    assertAll(
+        () -> assertEquals(0, unchanged),
+        () -> assertEquals(List.of("Open “Changed.slyum” again?", "Open “Changed.slyum” again and lose your changes?"),
+                           natives.questions().stream().map(Alert::getHeaderText).toList()),
+        () -> assertEquals(List.of("A", "B", "Class"), classifiers(robot)));
+  }
+
+  /**
+   * A change refused by the model is explained by a message, or by a notice when the settings ask for none; a new
+   * project shows its members as the settings ask.
+   *
+   * @param robot the TestFX robot.
+   *
+   * @throws Exception if the project is not opened in time.
+   */
+  @Test
+  @DisplayName("A refusal is explained by a message or a notice; a new project takes the display of the settings")
+  void testRefusal(final FxRobot robot) throws Exception {
+    final ClassModel model = new ClassModel();
+    final ClassEntity c = new ClassEntity(model.nextId(), "C");
+    final InterfaceEntity i = new InterfaceEntity(model.nextId(), "I");
+    final Inheritance realization = new Inheritance(model.nextId(), c, i);
+    final Drawing quiet = new Drawing(
+        Rgb.WHITE, Rgb.WHITE, null, Drawing.MAX_OPACITY, Drawing.FONT_SIZE, Drawing.Jumps.NONE,
+        1, true, false, new ClassDisplay(ViewEntity.NOTHING, ParametersView.NAME, false, false));
+    final Project project = project(List.of(c, i), List.of(realization));
+    opened(robot, project, "Refused.slyum");
+    robot.interact(() -> view(robot).selection().setAll(Selected.element(realization.getId())));
+    UiSupport.menu(robot, "menu.diagram.reverse");
+    final List<String> messages = natives.notices().stream().map(Alert::getContentText).toList();
+    new SettingsStore(folder.resolve("settings")).save(Settings.DEFAULT.withDrawing(quiet));
+    opened(robot, project, "Again.slyum");
+    robot.interact(() -> view(robot).selection().setAll(Selected.element(realization.getId())));
+    UiSupport.menu(robot, "menu.diagram.reverse");
+    final String notice = UiSupport.text(robot, "status");
+    UiSupport.menu(robot, "menu.file.new");
+    natives.choose(folder.resolve("New.slyum").toFile());
+    UiSupport.menu(robot, "menu.file.save");
+    UiSupport.await(() -> Files.isRegularFile(folder.resolve("New.slyum")));
+    assertAll(
+        () -> assertTrue(messages.getFirst().startsWith("An interface cannot inherit from a class")),
+        () -> assertEquals(messages.size(), natives.notices().size()),
+        () -> assertTrue(notice.startsWith("Not created: An interface cannot inherit from a class")),
+        () -> assertEquals(quiet.display(), ProjectFormat.open(folder.resolve("New.slyum")).getDisplay()));
+  }
+
+  /**
+   * The overrides of a generalization are chosen in a list of check boxes; a cancelled choice changes nothing; a
+   * parent without operation is said to have nothing to redefine.
+   *
+   * @param robot the TestFX robot.
+   *
+   * @throws Exception if the project is not opened in time.
+   */
+  @Test
+  @DisplayName("Overrides: the operations of the parent are chosen in check boxes and added to the child")
+  void testOverrides(final FxRobot robot) throws Exception {
+    final ClassModel model = new ClassModel();
+    final ClassEntity a = new ClassEntity(model.nextId(), "A");
+    a.setAbstract(true);
+    final Method area = new Method("area", Type.VOID, Visibility.PUBLIC);
+    area.setAbstract(true);
+    a.addMethod(area);
+    a.addMethod(new Method("move", Type.VOID, Visibility.PUBLIC));
+    final ClassEntity b = new ClassEntity(model.nextId(), "B");
+    final ClassEntity e = new ClassEntity(model.nextId(), "E");
+    final Inheritance inheritance = new Inheritance(model.nextId(), b, a);
+    final Inheritance empty = new Inheritance(model.nextId(), a, e);
+    opened(robot, project(List.of(a, b, e), List.of(inheritance, empty)), "Overrides.slyum");
+    final DiagramView view = view(robot);
+    final List<String> boxes = new ArrayList<>();
+    robot.interact(() -> view.selection().setAll(Selected.element(inheritance.getId())));
+    natives.answer(false);
+    UiSupport.menu(robot, "menu.diagram.overrides");
+    natives.answer(alert -> {
+      final VBox content = (VBox) ((javafx.scene.control.ScrollPane) alert.getDialogPane().getContent()).getContent();
+      content.getChildren().stream().map(CheckBox.class::cast).forEach(box -> {
+        boxes.add(box.getText());
+        box.setSelected(true);
+      });
+    }, true);
+    UiSupport.menu(robot, "menu.diagram.overrides");
+    robot.interact(() -> view.selection().setAll(Selected.element(empty.getId())));
+    UiSupport.menu(robot, "menu.diagram.overrides");
+    UiSupport.menu(robot, "menu.file.save");
+    UiSupport.await(() -> "“Overrides.slyum” saved.".equals(UiSupport.text(robot, "status")));
+    final UmlElement child = ProjectFormat.open(folder.resolve("Overrides.slyum")).getModel().find(b.getId())
+                                          .orElseThrow();
+    assertAll(
+        () -> assertEquals(List.of("+ area () : void — A, abstract: to implement", "+ move () : void — A"), boxes),
+        () -> assertEquals(List.of("area", "move"),
+                           ((ClassEntity) child).getMethods().stream().map(Method::getName).toList()),
+        () -> assertEquals(List.of("Nothing to redefine"), natives.headers()));
+  }
+
+  /**
+   * The Diagram and View menus arrange the selection and zoom on it.
+   *
+   * @param robot the TestFX robot.
+   *
+   * @throws Exception if the project is not opened in time.
+   */
+  @Test
+  @DisplayName("Menus: the selection is aligned, brought to the front and zoomed from the menus")
+  void testArrangeMenus(final FxRobot robot) throws Exception {
+    final ClassModel model = new ClassModel();
+    final ClassEntity a = new ClassEntity(model.nextId(), "A");
+    final ClassEntity b = new ClassEntity(model.nextId(), "B");
+    opened(robot, project(List.of(a, b), List.of()), "Arranged.slyum");
+    final DiagramView view = view(robot);
+    robot.interact(() -> {
+      view.diagram().putNode(b.getId(), view.diagram().node(b.getId()).orElseThrow().withBounds(
+          new Rectangle(X + X + X, 2 * X, X, X)));
+      view.refresh();
+      view.selection().setAll(Selected.element(a.getId()), Selected.element(b.getId()));
+    });
+    UiSupport.menu(robot, "menu.align.TOP");
+    UiSupport.menu(robot, "menu.order.BACK");
+    UiSupport.menu(robot, "menu.view.zoomSelection");
+    assertAll(
+        () -> assertEquals(X, view.diagram().node(b.getId()).orElseThrow().bounds().y()),
+        () -> assertEquals(1, view.zoomProperty().get()));
+  }
+
+  /**
+   * Finds a control of the settings by its identifier, in the pages of their tabs.
+   *
+   * @param tabs the tabs of the settings.
+   * @param id the identifier of the control.
+   *
+   * @return the control.
+   */
+  private static Node field(final TabPane tabs, final String id) {
+    return tabs.getTabs().stream().map(tab -> tab.getContent().lookup("#" + id)).filter(Objects::nonNull)
+               .findFirst().orElseThrow();
   }
 
 }

@@ -2,6 +2,9 @@ package ch.heig.sipa.slyum.persistence;
 
 import ch.heig.sipa.slyum.geometry.Rectangle;
 import ch.heig.sipa.slyum.geometry.Rgb;
+import ch.heig.sipa.slyum.model.uml14.ClassDisplay;
+import ch.heig.sipa.slyum.model.uml14.ParametersView;
+import ch.heig.sipa.slyum.model.uml14.ViewEntity;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -15,6 +18,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Properties;
 
 /**
@@ -53,8 +57,32 @@ public final class SettingsStore {
   private static final String COLOR = "color.";
   /** The key of the last folder. */
   private static final String LAST_FOLDER = "lastFolder";
-  /** The key of the gradient. */
-  private static final String GRADIENT = "gradient";
+  /** The key of the colour of a new classifier. */
+  private static final String CLASS_COLOR = "classColor";
+  /** The key of the colour of the background of the diagrams. */
+  private static final String BACKGROUND = "background";
+  /** The key of the colour of the dots of the grid, missing for the automatic colour. */
+  private static final String GRID_COLOR = "gridColor";
+  /** The key of the opacity of the dots of the grid, in percent. */
+  private static final String GRID_OPACITY = "gridOpacity";
+  /** The key of the size of the font of the diagrams. */
+  private static final String FONT_SIZE = "fontSize";
+  /** The key of the size of the jumps of the lines. */
+  private static final String JUMPS = "jumps";
+  /** The key of the number of recent colours. */
+  private static final String RECENT_COLORS = "recentColors";
+  /** The key of the automatic route of the new generalizations. */
+  private static final String AUTO_ROUTE = "autoRoute";
+  /** The key of the messages of a creation refused. */
+  private static final String CREATION_ERRORS = "creationErrors";
+  /** The key of the display of the attributes and operations of a new project. */
+  private static final String DISPLAY_ENTITIES = "display.entities";
+  /** The key of the display of the parameters of a new project. */
+  private static final String DISPLAY_PARAMETERS = "display.parameters";
+  /** The key of the display of the literals of the enumerations of a new project. */
+  private static final String DISPLAY_ENUM_VALUES = "display.enumValues";
+  /** The key of the display of the types of a new project. */
+  private static final String DISPLAY_TYPES = "display.types";
   /** The key of the visibility of the grid. */
   private static final String GRID = "grid";
   /** The number of values of the bounds of the window. */
@@ -129,10 +157,8 @@ public final class SettingsStore {
     return new Settings(theme(properties.getProperty(THEME)),
                         bool(properties, CHECK_UPDATES, defaults.checkUpdates()),
                         window(properties.getProperty(WINDOW)), bool(properties, MAXIMIZED, defaults.maximized()),
-                        panels(properties), recent,
-                        path(properties.getProperty(LAST_FOLDER)), bool(properties, GRADIENT,
-                                                                         defaults.gradient()),
-                        bool(properties, GRID, defaults.grid()), colors);
+                        panels(properties), recent, path(properties.getProperty(LAST_FOLDER)),
+                        bool(properties, GRID, defaults.grid()), colors, drawing(properties));
   }
 
   /**
@@ -177,8 +203,8 @@ public final class SettingsStore {
     if (settings.lastFolder() != null) {
       properties.setProperty(LAST_FOLDER, settings.lastFolder().toString());
     }
-    properties.setProperty(GRADIENT, String.valueOf(settings.gradient()));
     properties.setProperty(GRID, String.valueOf(settings.grid()));
+    putDrawing(properties, settings.drawing());
     for (int index = 0; index < settings.colors().size(); index++) {
       properties.setProperty(COLOR + index, settings.colors().get(index).toHex());
     }
@@ -195,6 +221,104 @@ public final class SettingsStore {
       }
     } finally {
       Files.deleteIfExists(temporary);
+    }
+  }
+
+  /**
+   * Writes the preferences of the diagrams.
+   *
+   * @param properties the properties written.
+   * @param drawing the preferences.
+   */
+  private static void putDrawing(final Properties properties, final Drawing drawing) {
+    properties.setProperty(CLASS_COLOR, drawing.classColor().toHex());
+    properties.setProperty(BACKGROUND, drawing.background().toHex());
+    if (drawing.gridColor() != null) {
+      properties.setProperty(GRID_COLOR, drawing.gridColor().toHex());
+    }
+    properties.setProperty(GRID_OPACITY, String.valueOf(drawing.gridOpacity()));
+    properties.setProperty(FONT_SIZE, String.valueOf(drawing.fontSize()));
+    properties.setProperty(JUMPS, drawing.jumps().name());
+    properties.setProperty(RECENT_COLORS, String.valueOf(drawing.recentColors()));
+    properties.setProperty(AUTO_ROUTE, String.valueOf(drawing.autoRoute()));
+    properties.setProperty(CREATION_ERRORS, String.valueOf(drawing.creationErrors()));
+    final ClassDisplay display = drawing.display();
+    properties.setProperty(DISPLAY_ENTITIES, display.entities().name());
+    properties.setProperty(DISPLAY_PARAMETERS, display.parameters().name());
+    properties.setProperty(DISPLAY_ENUM_VALUES, String.valueOf(display.enumValues()));
+    properties.setProperty(DISPLAY_TYPES, String.valueOf(display.types()));
+  }
+
+  /**
+   * Reads the preferences of the diagrams: a missing or invalid value takes its default.
+   *
+   * @param properties the properties read.
+   *
+   * @return the preferences.
+   */
+  private static Drawing drawing(final Properties properties) {
+    final Drawing defaults = Drawing.DEFAULT;
+    final ClassDisplay display = defaults.display();
+    final ParametersView parameters = constant(properties.getProperty(DISPLAY_PARAMETERS), ParametersView.class,
+                                               display.parameters());
+    return new Drawing(
+        Objects.requireNonNullElse(color(properties.getProperty(CLASS_COLOR)), defaults.classColor()),
+        Objects.requireNonNullElse(color(properties.getProperty(BACKGROUND)), defaults.background()),
+        color(properties.getProperty(GRID_COLOR)),
+        (int) number(properties.getProperty(GRID_OPACITY), Drawing.MIN_OPACITY,
+                     Drawing.MAX_OPACITY, defaults.gridOpacity()),
+        number(properties.getProperty(FONT_SIZE), Drawing.MIN_FONT_SIZE, Drawing.MAX_FONT_SIZE,
+               defaults.fontSize()),
+        constant(properties.getProperty(JUMPS), Drawing.Jumps.class, defaults.jumps()),
+        (int) number(properties.getProperty(RECENT_COLORS), 1, Settings.MAX_COLORS, defaults.recentColors()),
+        bool(properties, AUTO_ROUTE, defaults.autoRoute()), bool(properties, CREATION_ERRORS,
+                                                                 defaults.creationErrors()),
+        new ClassDisplay(constant(properties.getProperty(DISPLAY_ENTITIES), ViewEntity.class, display.entities()),
+                         parameters == ParametersView.DEFAULT ? display.parameters() : parameters,
+                         bool(properties, DISPLAY_ENUM_VALUES, display.enumValues()),
+                         bool(properties, DISPLAY_TYPES, display.types())));
+  }
+
+  /**
+   * Reads a number in a range: a missing, invalid or out of range value takes the fallback.
+   *
+   * @param value the value, or {@code null}.
+   * @param min the smallest value accepted.
+   * @param max the largest value accepted.
+   * @param fallback the value when missing or invalid.
+   *
+   * @return the number.
+   */
+  private static double number(final String value, final double min, final double max, final double fallback) {
+    if (value == null) {
+      return fallback;
+    }
+    try {
+      final double number = Double.parseDouble(value);
+      return number >= min && number <= max ? number : fallback;
+    } catch (NumberFormatException _) {
+      return fallback;
+    }
+  }
+
+  /**
+   * Reads a constant of an enumeration: a missing or unknown value takes the fallback.
+   *
+   * @param value the value, or {@code null}.
+   * @param type the enumeration.
+   * @param fallback the value when missing or unknown.
+   * @param <E> the type of the enumeration.
+   *
+   * @return the constant.
+   */
+  private static <E extends Enum<E>> E constant(final String value, final Class<E> type, final E fallback) {
+    if (value == null) {
+      return fallback;
+    }
+    try {
+      return Enum.valueOf(type, value);
+    } catch (IllegalArgumentException _) {
+      return fallback;
     }
   }
 
@@ -243,11 +367,7 @@ public final class SettingsStore {
    * @return the appearance, {@link Settings.Theme#SYSTEM} if missing or unknown.
    */
   private static Settings.Theme theme(final String value) {
-    try {
-      return value == null ? Settings.Theme.SYSTEM : Settings.Theme.valueOf(value);
-    } catch (IllegalArgumentException _) {
-      return Settings.Theme.SYSTEM;
-    }
+    return constant(value, Settings.Theme.class, Settings.Theme.SYSTEM);
   }
 
   /**

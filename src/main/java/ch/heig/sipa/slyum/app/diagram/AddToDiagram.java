@@ -42,8 +42,8 @@ public final class AddToDiagram {
 
   /** The width of a new classifier, as Slyum 5.x. */
   public static final double NEW_WIDTH = 150;
-  /** The default colour of a new classifier, as Slyum 5.x (white). */
-  public static final Rgb NEW_COLOR = Rgb.WHITE;
+  /** The default colour of a new classifier, as Slyum 5.x (cream). */
+  public static final Rgb NEW_COLOR = ViewPreferences.DEFAULT.classColor();
   /** The default colour of a new link, as Slyum 5.x. */
   public static final Rgb NEW_LINK_COLOR = Rgb.parse("#404040");
 
@@ -84,16 +84,18 @@ public final class AddToDiagram {
    * @param diagram the diagram.
    * @param element a classifier or a relation of the model of the project.
    * @param location the top left corner of a classifier.
+   * @param color the colour of a classifier that no other diagram shows.
    *
    * @return {@link Result#ADDED}, or why nothing changed.
    */
-  static Result add(final Project project, final Diagram diagram, final UmlElement element, final Point location) {
+  static Result add(final Project project, final Diagram diagram, final UmlElement element, final Point location,
+                    final Rgb color) {
     if (diagram.node(element.getId()).isPresent() || (element instanceof Relation && diagram.shows(element.getId()))) {
       return Result.SHOWN;
     }
     if (element instanceof Entity entity) {
       final NodeLayout node = otherDiagram(project, other -> other.node(entity.getId()))
-          .orElse(new NodeLayout(Rectangle.EMPTY, NEW_COLOR, EntityDisplay.DEFAULT));
+          .orElse(new NodeLayout(Rectangle.EMPTY, color, EntityDisplay.DEFAULT));
       final double width = node.bounds().width() > 0 ? node.bounds().width() : NEW_WIDTH;
       diagram.putNode(entity.getId(), node.withBounds(new Rectangle(location.x(), location.y(), width,
                                                                     node.bounds().height())));

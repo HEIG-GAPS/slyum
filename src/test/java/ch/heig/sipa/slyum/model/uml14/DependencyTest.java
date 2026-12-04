@@ -62,4 +62,33 @@ final class DependencyTest {
         () -> assertThrows(NullPointerException.class, () -> dependency.setTarget(null)));
   }
 
+  /**
+   * A dependency of a model links only classifiers of the model; a rejected change leaves it unchanged.
+   */
+  @Test
+  @DisplayName("Dependency: the client and the supplier of a dependency of a model are elements of the model")
+  void testUnknownElement() {
+    final Dependency dependency = model.add(new Dependency(model.nextId(), client, supplier));
+    final ClassEntity outside = new ClassEntity(model.nextId(), "Outside");
+    final ModelException source = assertThrows(ModelException.class, () -> dependency.setSource(outside));
+    final ModelException target = assertThrows(ModelException.class, () -> dependency.setTarget(outside));
+    assertAll(
+        () -> assertEquals(ValidationError.UNKNOWN_ELEMENT, source.getError()),
+        () -> assertEquals(ValidationError.UNKNOWN_ELEMENT, target.getError()),
+        () -> assertSame(client, dependency.getSource()),
+        () -> assertSame(supplier, dependency.getTarget()));
+  }
+
+  /**
+   * Reversing a dependency exchanges the client and the supplier.
+   */
+  @Test
+  @DisplayName("Dependency: reversing a dependency exchanges the client and the supplier")
+  void testReverse() {
+    final Dependency dependency = new Dependency(model.nextId(), client, supplier);
+    dependency.reverse();
+    assertAll(
+        () -> assertSame(supplier, dependency.getSource()),
+        () -> assertSame(client, dependency.getTarget()));
+  }
 }

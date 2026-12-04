@@ -10,9 +10,6 @@ import ch.heig.sipa.slyum.render.TextMeasurer;
 import javafx.geometry.VPos;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.paint.Color;
-import javafx.scene.paint.CycleMethod;
-import javafx.scene.paint.LinearGradient;
-import javafx.scene.paint.Stop;
 import javafx.scene.shape.StrokeLineCap;
 import javafx.scene.shape.StrokeLineJoin;
 
@@ -155,20 +152,6 @@ public final class FxPainter implements Painter {
    */
   @Override
   public void fillRectangle(final Rectangle bounds) {
-    gc.fillRect(bounds.x(), bounds.y(), bounds.width(), bounds.height());
-  }
-
-  /**
-   * Fills a rectangle with a vertical gradient.
-   *
-   * @param bounds the rectangle.
-   * @param top the colour at the top.
-   * @param bottom the colour at the bottom.
-   */
-  @Override
-  public void fillGradient(final Rectangle bounds, final Rgb top, final Rgb bottom) {
-    gc.setFill(new LinearGradient(0, bounds.y(), 0, bounds.maxY(), false, CycleMethod.NO_CYCLE,
-                                  new Stop(0, fx(top)), new Stop(1, fx(bottom))));
     gc.fillRect(bounds.x(), bounds.y(), bounds.width(), bounds.height());
   }
 

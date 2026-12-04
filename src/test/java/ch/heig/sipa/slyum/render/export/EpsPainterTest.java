@@ -42,16 +42,6 @@ final class EpsPainterTest {
   private static final FontSpec FONT = new FontSpec("Ubuntu", 12, false, false);
   /** A width of line. */
   private static final double LINE_WIDTH = 1.5;
-  /** The height of a gradient drawn in three strips. */
-  private static final double THREE_STRIPS = 2.5;
-  /** The number of strips of that gradient. */
-  private static final int STRIPS = 3;
-  /** The height of a gradient drawn in the largest number of strips. */
-  private static final double TALL = 1000;
-  /** The middle of a range. */
-  private static final double MIDDLE = 0.5;
-  /** A grey, the middle of black and white. */
-  private static final int GREY = 128;
   /** A scale. */
   private static final double SCALE = 1.25;
 
@@ -206,35 +196,6 @@ final class EpsPainterTest {
     assertAll(() -> assertEquals("(\\(\\)\\\\)", EpsPainter.string("()\\")),
               () -> assertEquals("(\\351\\011\\177 \\253)", EpsPainter.string("é\t\u007F «")),
               () -> assertEquals("(??A)", EpsPainter.string("€\uD83D\uDE00A")));
-  }
-
-  /**
-   * A gradient is drawn as clipped strips of one unit at most, at least one, at most the largest number.
-   */
-  @Test
-  @DisplayName("EPS: a gradient is drawn as clipped strips, between one and 256")
-  void testGradient() {
-    painter.fillGradient(new Rectangle(0, 0, 1, THREE_STRIPS), Rgb.BLACK, Rgb.WHITE);
-    final String three = painter.document();
-    setUp();
-    painter.fillGradient(new Rectangle(0, 0, 1, 0), Rgb.BLACK, Rgb.WHITE);
-    final String one = painter.document();
-    setUp();
-    painter.fillGradient(new Rectangle(0, 0, 1, TALL), Rgb.BLACK, Rgb.WHITE);
-    final String tall = painter.document();
-    assertAll(() -> assertEquals(STRIPS, count(three, "rectfill")),
-              () -> assertTrue(three.contains("gsave 0 0 1 2.5 rectclip\n")),
-              () -> assertEquals(1, count(one, "rectfill")),
-              () -> assertEquals(EpsPainter.MAX_STRIPS, count(tall, "rectfill")));
-  }
-
-  /**
-   * Two colours are interpolated channel by channel.
-   */
-  @Test
-  @DisplayName("EPS: the colours of a gradient are interpolated")
-  void testMix() {
-    assertEquals(new Rgb(GREY, GREY, GREY, Rgb.MAX), EpsPainter.mix(Rgb.BLACK, Rgb.WHITE, MIDDLE));
   }
 
   /**

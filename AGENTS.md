@@ -51,7 +51,8 @@ codebase. All rules below are **mandatory** unless explicitly overridden by a hu
   job `github_sync` of `.gitlab-ci.yml` publishes the tree **without the private paths** as a new commit on top of the
   GitHub history (no commit, message or author of GitLab published; its message is made of the entries of
   `changelog.md` added or changed since the last snapshot, titled by their names, or the section of the version for a
-  tag). The releases (installers) are built and published on GitHub. CI: `.gitlab-ci.yml` on GitLab (quality gate,
+  tag), then deletes the other branches of GitHub, except the branch of an open pull request. The releases
+  (installers) are built and published on GitHub; a release closes the open issues of GitHub cited in its notes. CI: `.gitlab-ci.yml` on GitLab (quality gate,
   SAST, Secret Detection, publication), `.github/workflows/` on GitHub only (quality gate, CodeQL, dependency review,
   release).
 - **Private paths**: `wiki/` (submodule, the wiki of the GitLab project), `.gitmodules` (its declaration),
@@ -122,15 +123,15 @@ Section "Static Structure Diagrams" of the specification. The rules relevant to 
 | Element | Notation (UML 1.4) | Impact on the code |
 |---------|--------------------|--------------------|
 | Class | Rectangle with three compartments: name, attributes, operations; an abstract class has its name in *italics*. | `ClassEntity`, `EntityFigure`; the compartments can be hidden (`ViewEntity`). |
-| Interface | Class with the stereotype «interface». | `InterfaceEntity`, `EntityFigure`. |
+| Interface | Class with the stereotype «interface»; its operations are abstract. | `InterfaceEntity`, `EntityFigure`; `CONCRETE_METHOD_IN_INTERFACE`. |
 | Enumeration | Class with the stereotype «enumeration» and its literals. | `EnumEntity`, `EnumValue`, `EntityFigure`. |
-| Association class | Class attached to its association by a dashed line. | `AssociationClass`, `EntityFigure`, `LinkFigure`. |
+| Association class | Class attached to its association by a dashed line; it is never an end of its own association, directly nor through the association of another association class (§2.5.3, AssociationClass: "cannot be defined between itself and something else"), but may be an end of another association that has its own association class (decided by the maintainer, 2026-12-04). | `AssociationClass`, `EntityFigure`, `LinkFigure`; `ASSOCIATION_CLASS_CYCLE`. |
 | Feature | `visibility name : type`; operation `visibility name(parameters) : return type`; a feature of class scope (static) is <u>underlined</u>, an abstract operation in *italics*. | `Attribute`, `Method`, `Parameter`, `Type`, `Visibility`. |
 | Visibility | `+` public, `#` protected, `-` private, `~` package. | `Visibility`. |
 | Multiplicity | `lower..upper`, `*` for an unlimited upper bound, `lower ≤ upper`. | `Multiplicity`. |
 | Association | Solid line between two classes (binary) or a diamond joining several classes (n-ary), with the role names and the multiplicities at the ends; an arrow shows the navigability. | `Binary`, `Multi`, `Role`, `Navigation`, `LinkFigure`. |
 | Aggregation / composition | Hollow diamond (aggregation) or filled diamond (composition) at the end of the aggregate. | `Binary` with `AggregationKind.AGGREGATION` or `COMPOSITION`. |
-| Generalization | Solid line with a hollow triangle towards the parent, between two classes or two interfaces. | `Inheritance`. |
+| Generalization | Solid line with a hollow triangle towards the parent, between two classes or two interfaces; no classifier inherits from itself, directly or through other generalizations (§2.5.3, GeneralizableElement: "circular inheritance is not allowed"). | `Inheritance`, `ClassModel.inherits`; `INHERITANCE_CYCLE`. |
 | Realization | A class realizing an interface: dashed generalization arrow (dashed line, hollow triangle towards the interface), as Slyum 5.x; between two interfaces it is a generalization, solid: UML prevails over Slyum 5.x (decided by the maintainer, 2026-12-03). | `Inheritance` whose parent is an `InterfaceEntity` and whose child is not, `ClassDiagramFigures.styleOf`. |
 | Dependency | Dashed line with an open arrow towards the supplier. | `Dependency`. |
 | Inner class | Line with a circled cross (anchor) at the end of the enclosing class. | `InnerClass`. |

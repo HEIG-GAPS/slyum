@@ -8,8 +8,9 @@ import java.util.List;
 
 /**
  * The jumps of a link over the links drawn before it, as Slyum 5.x drew the crossings of its lines: where a segment of
- * the route crosses a segment of a link under it, the line leaves the segment and draws a half circle of radius
- * {@value #RADIUS} on its left side (above a line drawn from left to right), then comes back on the segment.
+ * the route crosses a segment of a link under it, the line leaves the segment and draws a half circle of the radius
+ * chosen in the settings ({@link DiagramStyle#jumps()}) on its left side (above a line drawn from left to right), then
+ * comes back on the segment; a radius of zero draws no jump.
  *
  * <p><b>Algorithm</b> ({@link #path}): for each segment of the route, the crossings with every segment of the routes
  * under it are computed (proper intersections only: parallel or touching segments do not jump), sorted along the
@@ -26,12 +27,8 @@ final class Jumps {
   // Constants
   // *******************************************************************************************************************
 
-  /** The radius of a jump, the default size ("medium") of Slyum 5.x. */
-  public static final double RADIUS = 6;
   /** The number of segments of the half circle of a jump. */
   public static final int STEPS = 8;
-  /** The width of a jump, the diameter of its half circle. */
-  private static final double DIAMETER = 2 * RADIUS;
 
   // *******************************************************************************************************************
   // Construction & Initialization
@@ -52,11 +49,12 @@ final class Jumps {
    *
    * @param route the route of the link, at least two points.
    * @param under the routes of the links drawn before it, over which it jumps.
+   * @param radius the radius of a jump, positive, or zero for no jump.
    *
-   * @return the points of the line: the route itself when it crosses nothing.
+   * @return the points of the line: the route itself when it crosses nothing or the radius is zero.
    */
-  static List<Point> path(final List<Point> route, final List<List<Point>> under) {
-    if (under.isEmpty()) {
+  static List<Point> path(final List<Point> route, final List<List<Point>> under, final double radius) {
+    if (under.isEmpty() || radius <= 0) {
       return route;
     }
     final List<Point> path = new ArrayList<>();
@@ -64,7 +62,7 @@ final class Jumps {
     for (int index = 1; index < route.size(); index++) {
       final Point from = route.get(index - 1);
       final Point to = route.get(index);
-      jumpsOn(from, to, under, path);
+      jumpsOn(from, to, under, radius, path);
       path.add(to);
     }
     return path.size() == route.size() ? route : List.copyOf(path);
@@ -77,12 +75,13 @@ final class Jumps {
    * @param from the start of the segment.
    * @param to the end of the segment.
    * @param under the routes under the link.
+   * @param radius the radius of a jump, positive.
    * @param path receives the points of the half circles.
    */
-  private static void jumpsOn(final Point from, final Point to, final List<List<Point>> under,
+  private static void jumpsOn(final Point from, final Point to, final List<List<Point>> under, final double radius,
                               final List<Point> path) {
     final double length = from.distance(to);
-    if (length <= DIAMETER) {
+    if (length <= radius + radius) {
       return;
     }
     final List<Double> crossings = new ArrayList<>();
@@ -95,11 +94,11 @@ final class Jumps {
       }
     }
     crossings.sort(null);
-    double last = RADIUS;
+    double last = radius;
     for (final double at : crossings) {
-      if (at - RADIUS >= last && at + RADIUS <= length - RADIUS) {
-        halfCircle(from, to, at, length, path);
-        last = at + RADIUS;
+      if (at - radius >= last && at + radius <= length - radius) {
+        halfCircle(from, to, at, length, radius, path);
+        last = at + radius;
       }
     }
   }
@@ -112,18 +111,19 @@ final class Jumps {
    * @param to the end of the segment.
    * @param at the distance of the centre from the start of the segment.
    * @param length the length of the segment, positive.
+   * @param radius the radius of the half circle, positive.
    * @param path receives the points.
    */
   private static void halfCircle(final Point from, final Point to, final double at, final double length,
-                                 final List<Point> path) {
+                                 final double radius, final List<Point> path) {
     final double ux = (to.x() - from.x()) / length;
     final double uy = (to.y() - from.y()) / length;
     final double cx = from.x() + ux * at;
     final double cy = from.y() + uy * at;
     for (int step = 0; step <= STEPS; step++) {
       final double angle = Math.PI * step / STEPS;
-      final double along = -Math.cos(angle) * RADIUS;
-      final double aside = Math.sin(angle) * RADIUS;
+      final double along = -Math.cos(angle) * radius;
+      final double aside = Math.sin(angle) * radius;
       path.add(new Point(cx + ux * along + uy * aside, cy + uy * along - ux * aside));
     }
   }

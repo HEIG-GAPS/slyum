@@ -66,11 +66,50 @@ public final class Role {
    *
    * @param newEntity the classifier.
    *
+   * @throws ModelException with {@link ValidationError#UNKNOWN_ELEMENT} if the association is in a model that does not
+   *     hold the classifier, with {@link ValidationError#DUPLICATE_ELEMENT} if the association is a
+   *     multi-association of which the classifier is already another end, with
+   *     {@link ValidationError#ASSOCIATION_CLASS_CYCLE} if an association class of the association would be reached
+   *     from the classifier ({@link AssociationClass#reaches}); the role is then unchanged.
    * @throws NullPointerException if the classifier is {@code null}.
    */
   public void setEntity(final Entity newEntity) {
-    entity = Objects.requireNonNull(newEntity, "entity");
+    Objects.requireNonNull(newEntity, "entity");
+    if (association != null) {
+      check(association, newEntity);
+    }
+    entity = newEntity;
     changed();
+  }
+
+  /**
+   * Checks a new classifier of this end against its association and the model of the association.
+   *
+   * @param owner the association of this role.
+   * @param newEntity the classifier.
+   *
+   * @throws ModelException as {@link #setEntity}.
+   */
+  private void check(final Association owner, final Entity newEntity) {
+    owner.checkKnown(newEntity);
+    if (owner instanceof Multi && owner.roleOf(newEntity).filter(role -> role != this).isPresent()) {
+      throw new ModelException(ValidationError.DUPLICATE_ELEMENT);
+    }
+    if (owner.getModel() != null && owner.getModel().elementsOf(AssociationClass.class).stream()
+        .filter(associationClass -> associationClass.getAssociation() == owner)
+        .anyMatch(associationClass -> AssociationClass.reaches(newEntity, associationClass))) {
+      throw new ModelException(ValidationError.ASSOCIATION_CLASS_CYCLE);
+    }
+  }
+
+  /**
+   * Replaces the classifier at this end without check, for the exchange of the ends of an association, whose
+   * classifiers stay the same.
+   *
+   * @param newEntity the classifier, already an end of the association.
+   */
+  void replaceEntity(final Entity newEntity) {
+    entity = newEntity;
   }
 
   /**

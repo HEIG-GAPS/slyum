@@ -1,11 +1,15 @@
 package ch.heig.sipa.slyum.model.uml14;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
@@ -76,8 +80,9 @@ public final class ClassModel {
    * @return the element itself.
    *
    * @throws ModelException with {@link ValidationError#DUPLICATE_ELEMENT} if the element is in a model or its
-   *                        identifier is taken, or {@link ValidationError#UNKNOWN_ELEMENT} if it refers to an element
-   *                        outside this model.
+   *                        identifier is taken, {@link ValidationError#UNKNOWN_ELEMENT} if it refers to an element
+   *                        outside this model, or {@link ValidationError#INHERITANCE_CYCLE} if it is a
+   *                        generalization whose parent already inherits from its child.
    */
   public <T extends UmlElement> T add(final T element) {
     if (element.getModel() != null || elements.containsKey(element.getId())) {
@@ -85,6 +90,9 @@ public final class ClassModel {
     }
     if (!references(element).stream().allMatch(this::contains)) {
       throw new ModelException(ValidationError.UNKNOWN_ELEMENT);
+    }
+    if (element instanceof Inheritance inheritance && inherits(inheritance.getParent(), inheritance.getChild(), null)) {
+      throw new ModelException(ValidationError.INHERITANCE_CYCLE);
     }
     elements.put(element.getId(), element);
     element.setModel(this);
@@ -289,6 +297,38 @@ public final class ClassModel {
   public List<SimpleEntity> childrenOf(final Entity entity) {
     return elementsOf(Inheritance.class).stream().filter(inheritance -> inheritance.getParent() == entity)
                                         .map(Inheritance::getChild).toList();
+  }
+
+  /**
+   * Tells whether a classifier inherits from another one through the generalizations of the model, directly or
+   * through other classifiers: a depth-first walk from the classifier up its parents, each classifier visited once, so
+   * that it ends even on a model that would hold a cycle.
+   *
+   * @param from the classifier whose ancestors are looked for.
+   * @param ancestor the ancestor looked for.
+   * @param ignored a generalization not followed (the one being changed), or {@code null}.
+   *
+   * @return {@code true} if the ancestor is reached.
+   */
+  boolean inherits(final SimpleEntity from, final SimpleEntity ancestor, final Inheritance ignored) {
+    final List<Inheritance> generalizations = elementsOf(Inheritance.class);
+    final Set<SimpleEntity> visited = new HashSet<>();
+    final Deque<SimpleEntity> pending = new ArrayDeque<>(List.of(from));
+    while (!pending.isEmpty()) {
+      final SimpleEntity current = pending.pop();
+      for (final Inheritance generalization : generalizations) {
+        if (generalization == ignored || generalization.getChild() != current) {
+          continue;
+        }
+        if (generalization.getParent() == ancestor) {
+          return true;
+        }
+        if (visited.add(generalization.getParent())) {
+          pending.push(generalization.getParent());
+        }
+      }
+    }
+    return false;
   }
 
   /**

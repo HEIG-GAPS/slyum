@@ -3,6 +3,12 @@ package ch.heig.sipa.slyum.persistence;
 import ch.heig.sipa.slyum.model.project.Diagram;
 import ch.heig.sipa.slyum.model.project.DiagramType;
 import ch.heig.sipa.slyum.model.project.Project;
+import ch.heig.sipa.slyum.model.uml14.AggregationKind;
+import ch.heig.sipa.slyum.model.uml14.AssociationClass;
+import ch.heig.sipa.slyum.model.uml14.Binary;
+import ch.heig.sipa.slyum.model.uml14.ClassEntity;
+import ch.heig.sipa.slyum.model.uml14.ClassModel;
+import ch.heig.sipa.slyum.model.uml14.Inheritance;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -200,6 +206,34 @@ final class ProjectFormatTest {
         () -> assertTrue(document.contains("<diagram name=\"Domain\" type=\"uml14.class\"")),
         () -> assertEquals(DiagramType.UML14_CLASS,
                            ProjectFormat.read(new ByteArrayInputStream(archive)).getDiagrams().getFirst().getType()));
+  }
+
+  /**
+   * An association class may be an end of an association that has its own association class, and of other relations:
+   * each element is written after those it refers to, so that the project is read back whole.
+   *
+   * @throws IOException if the project cannot be written or read.
+   */
+  @Test
+  @DisplayName("Write: a chain of association classes is written in an order the reader accepts, and read back")
+  void testAssociationClassChain() throws IOException {
+    final Project project = new Project("Library");
+    final ClassModel model = project.getModel();
+    final ClassEntity reader = model.add(new ClassEntity(model.nextId(), "Reader"));
+    final ClassEntity book = model.add(new ClassEntity(model.nextId(), "Book"));
+    final ClassEntity desk = model.add(new ClassEntity(model.nextId(), "Desk"));
+    final Binary borrows = model.add(new Binary(model.nextId(), AggregationKind.NONE, reader, book));
+    final AssociationClass loan = model.add(new AssociationClass(model.nextId(), "Loan", borrows));
+    final Binary handled = model.add(new Binary(model.nextId(), AggregationKind.NONE, loan, desk));
+    final AssociationClass receipt = model.add(new AssociationClass(model.nextId(), "Receipt", handled));
+    model.add(new Inheritance(model.nextId(), receipt, loan));
+    final ClassModel read = ProjectFormat.read(new ByteArrayInputStream(bytes(project))).getModel();
+    assertAll(
+        () -> assertEquals(model.getElements().size(), read.getElements().size()),
+        () -> assertEquals(handled.getId(), ((AssociationClass) read.find(receipt.getId()).orElseThrow())
+            .getAssociation().getId()),
+        () -> assertInstanceOf(AssociationClass.class,
+                               ((Binary) read.find(handled.getId()).orElseThrow()).getFirst().getEntity()));
   }
 
   /**

@@ -1,5 +1,7 @@
 package ch.heig.sipa.slyum.model.uml14;
 
+import java.util.Objects;
+
 /**
  * An interface: a classifier with the stereotype «interface» (§2.1 of AGENTS.md).
  *
@@ -48,7 +50,7 @@ public final class InterfaceEntity extends SimpleEntity {
   }
 
   /**
-   * Adds an attribute, made of class scope.
+   * Adds an attribute, made of class scope once the position is checked: a rejected attribute is left unchanged.
    *
    * @param attribute the attribute, not attached to a classifier.
    * @param index the position, from 0 to the number of attributes.
@@ -59,12 +61,14 @@ public final class InterfaceEntity extends SimpleEntity {
   @Override
   public void addAttribute(final Attribute attribute, final int index) {
     checkFree(attribute);
+    Objects.checkIndex(index, getAttributes().size() + 1);
     attribute.setStatic(true);
     super.addAttribute(attribute, index);
   }
 
   /**
-   * Adds an operation, made abstract unless it is a constructor.
+   * Adds an operation, made abstract unless it is a constructor, once the position is checked: a rejected operation
+   * is left unchanged.
    *
    * @param method the operation, not attached to a classifier.
    * @param index the position, from 0 to the number of operations.
@@ -75,6 +79,7 @@ public final class InterfaceEntity extends SimpleEntity {
   @Override
   public void addMethod(final Method method, final int index) {
     checkFree(method);
+    Objects.checkIndex(index, getMethods().size() + 1);
     method.forceAbstract(true);
     super.addMethod(method, index);
   }

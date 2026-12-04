@@ -100,6 +100,33 @@ All notable changes of Slyum are recorded here. The section of a version is the 
   (#96).
 - **Types of diagram**: each diagram of a project has a notation and a type, shown as a tag next to its name in the
   tree of the project, e.g. "[UML 1.4 · classes]"; the class diagram of UML 1.4 is the only type yet.
+- **Alignment**: as in Slyum 5, Diagram › Arrange and the context menu align the selected classes and notes on the
+  top, the bottom, the left or the right, and spread them evenly.
+- **Order of drawing**: as in Slyum 5, the selected classes are brought to the front, brought forward, sent backward
+  or sent to the back; the order is saved with the diagram.
+- **Reverse the direction**: as "Change orientation" in Slyum 5, a relation between two classes is turned around from
+  the Diagram menu or its context menu; its roles, multiplicities, diamond and navigability stay at their end.
+- **Overrides and implementations**: as in Slyum 5, the operations inherited by the child of a generalization or a
+  realization are chosen in a list and added to it, implemented in a concrete class.
+- **Note attached**: as in Slyum 5, "New note" in the context menu of an element creates a note already linked to it.
+- **Members from the diagram**: as in Slyum 5, the context menu of an attribute or an operation makes it static or
+  abstract and moves it up or down; the context menu of a class makes it abstract.
+- **Zoom to the selection**: View › Zoom to the selection fits the selected elements in the window.
+- **Show in the file manager**: File › Show in Finder (Explorer, file manager) opens the folder of the project.
+- **File changed elsewhere**: as in Slyum 5, when another program changes the file of the open project, Slyum offers
+  to open it again.
+- **Help**: Help › Slyum help opens the user manual on GitHub, in the language of the interface; Help › What's new
+  opens the notes of the version installed. The manual is in the folder `guides`.
+- **Settings**: as in Slyum 5, the settings choose the colour of the new classes, the background of the diagrams, the
+  colour and the opacity of the grid, the size of the text, the size of the jumps of the lines (or none), the number of
+  recent colours, the automatic route of the new generalizations, the messages when a relation cannot be created, and
+  how the members of a new project are shown. The settings are in three tabs.
+- **Colour of a new class**: a new class is cream again, as in Slyum 5, instead of white; "Default colour" gives it
+  back the colour chosen in the settings.
+- **Gradient removed**: the option filling the classes with a gradient is removed; they are filled with their colour.
+- **Rules of UML 1.4**: a classifier can no longer inherit from itself, directly or through other generalizations;
+  the operations of an interface stay abstract; an association class may be an end of an association that has its
+  own association class, but never an end of its own association; a relation only links elements of its project.
 
 ## [5.1.2] - 2023-04-12
 

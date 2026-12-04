@@ -64,10 +64,13 @@ public final class InnerClass extends Relation {
    *
    * @param newChild the child.
    *
+   * @throws ModelException with {@link ValidationError#UNKNOWN_ELEMENT} if the relation is in a model that does not
+   *     hold the classifier; the relation is then unchanged.
    * @throws NullPointerException if the classifier is {@code null}.
    */
   public void setChild(final Entity newChild) {
-    child = Objects.requireNonNull(newChild, "child");
+    checkKnown(newChild);
+    child = newChild;
     changed();
   }
 
@@ -76,10 +79,13 @@ public final class InnerClass extends Relation {
    *
    * @param newParent the parent.
    *
+   * @throws ModelException with {@link ValidationError#UNKNOWN_ELEMENT} if the relation is in a model that does not
+   *     hold the classifier; the relation is then unchanged.
    * @throws NullPointerException if the classifier is {@code null}.
    */
   public void setParent(final Entity newParent) {
-    parent = Objects.requireNonNull(newParent, "parent");
+    checkKnown(newParent);
+    parent = newParent;
     changed();
   }
 
@@ -101,6 +107,17 @@ public final class InnerClass extends Relation {
   @Override
   public Entity getTarget() {
     return getParent();
+  }
+
+  /**
+   * Reverses the relation, as "Change orientation" of Slyum 5.x: the enclosing classifier becomes the inner one and
+   * the inner one the enclosing one.
+   */
+  public void reverse() {
+    final Entity former = child;
+    child = parent;
+    parent = former;
+    changed();
   }
 
 }

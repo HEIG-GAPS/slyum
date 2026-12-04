@@ -184,14 +184,12 @@ final class PdfPainterTest {
     painter.fillRectangle(BOUNDS);
     painter.strokeOval(BOUNDS);
     painter.fillOval(BOUNDS);
-    painter.fillGradient(BOUNDS, Rgb.WHITE, TRANSLUCENT);
     try (PDDocument document = Loader.loadPDF(written())) {
       final PDPage page = document.getPage(0);
       final PDResources resources = page.getResources();
       final List<String> operators = operators(page);
       assertAll(() -> assertTrue(resources.getExtGStateNames().iterator().hasNext()),
-                () -> assertTrue(resources.getShadingNames().iterator().hasNext()),
-                () -> assertTrue(operators.contains("sh")), () -> assertTrue(operators.contains("W")),
+                () -> assertTrue(operators.contains("W")),
                 () -> assertTrue(operators.contains("d")), () -> assertTrue(operators.contains("c")),
                 () -> assertTrue(operators.contains("re")), () -> assertTrue(operators.contains("gs")),
                 () -> assertEquals(operators.stream().filter("q"::equals).count(),

@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!--
+  The settings of Slyum (DESIGN.md §2.1): the appearance and the update check, the preferences of the diagrams, and
+  the display of the members of a new project. The controller is SettingsForm, set by its loader; the texts come from
+  the bundle of the application.
+-->
+
+<?import javafx.scene.control.CheckBox?>
+<?import javafx.scene.control.ColorPicker?>
+<?import javafx.scene.control.ComboBox?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.RadioButton?>
+<?import javafx.scene.control.Spinner?>
+<?import javafx.scene.control.Tab?>
+<?import javafx.scene.control.TabPane?>
+<?import javafx.scene.control.ToggleGroup?>
+<?import javafx.scene.layout.GridPane?>
+<?import javafx.scene.layout.VBox?>
+
+<TabPane xmlns:fx="http://javafx.com/fxml/1" fx:id="root" styleClass="settings" tabClosingPolicy="UNAVAILABLE">
+  <fx:define>
+    <ToggleGroup fx:id="themes"/>
+  </fx:define>
+  <Tab text="%settings.tab.general">
+    <VBox styleClass="settings-page">
+      <Label styleClass="group-header" text="%settings.appearance"/>
+      <RadioButton fx:id="system" text="%settings.theme.SYSTEM" toggleGroup="$themes"/>
+      <RadioButton fx:id="light" text="%settings.theme.LIGHT" toggleGroup="$themes"/>
+      <RadioButton fx:id="dark" text="%settings.theme.DARK" toggleGroup="$themes"/>
+      <Label styleClass="group-header" text="%settings.general"/>
+      <CheckBox fx:id="updates" text="%settings.updates"/>
+      <CheckBox fx:id="creationErrors" text="%settings.creationErrors"/>
+    </VBox>
+  </Tab>
+  <Tab text="%settings.tab.diagrams">
+    <GridPane styleClass="settings-page, settings-form">
+      <ColorPicker fx:id="classColor" GridPane.columnIndex="1" GridPane.rowIndex="0"/>
+      <Label text="%settings.classColor" labelFor="$classColor" GridPane.columnIndex="0" GridPane.rowIndex="0"/>
+      <ColorPicker fx:id="background" GridPane.columnIndex="1" GridPane.rowIndex="1"/>
+      <Label text="%settings.background" labelFor="$background" GridPane.columnIndex="0" GridPane.rowIndex="1"/>
+      <CheckBox fx:id="gridAutomatic" text="%settings.gridAutomatic" GridPane.columnIndex="1" GridPane.rowIndex="2"/>
+      <ColorPicker fx:id="gridColor" GridPane.columnIndex="1" GridPane.rowIndex="3"/>
+      <Label text="%settings.gridColor" labelFor="$gridColor" GridPane.columnIndex="0" GridPane.rowIndex="3"/>
+      <Spinner fx:id="gridOpacity" editable="true" GridPane.columnIndex="1" GridPane.rowIndex="4"/>
+      <Label text="%settings.gridOpacity" labelFor="$gridOpacity" GridPane.columnIndex="0" GridPane.rowIndex="4"/>
+      <Spinner fx:id="fontSize" editable="true" GridPane.columnIndex="1" GridPane.rowIndex="5"/>
+      <Label text="%settings.fontSize" labelFor="$fontSize" GridPane.columnIndex="0" GridPane.rowIndex="5"/>
+      <ComboBox fx:id="jumps" GridPane.columnIndex="1" GridPane.rowIndex="6"/>
+      <Label text="%settings.jumps" labelFor="$jumps" GridPane.columnIndex="0" GridPane.rowIndex="6"/>
+      <Spinner fx:id="recentColors" editable="true" GridPane.columnIndex="1" GridPane.rowIndex="7"/>
+      <Label text="%settings.recentColors" labelFor="$recentColors" GridPane.columnIndex="0" GridPane.rowIndex="7"/>
+      <CheckBox fx:id="autoRoute" text="%settings.autoRoute" GridPane.columnIndex="1" GridPane.rowIndex="8"/>
+    </GridPane>
+  </Tab>
+  <Tab text="%settings.tab.newProjects">
+    <GridPane styleClass="settings-page, settings-form">
+      <Label styleClass="caption" text="%settings.newProjects" wrapText="true" GridPane.columnIndex="0"
+             GridPane.columnSpan="2" GridPane.rowIndex="0"/>
+      <ComboBox fx:id="entities" GridPane.columnIndex="1" GridPane.rowIndex="1"/>
+      <Label text="%properties.display.entities" labelFor="$entities" GridPane.columnIndex="0" GridPane.rowIndex="1"/>
+      <ComboBox fx:id="parameters" GridPane.columnIndex="1" GridPane.rowIndex="2"/>
+      <Label text="%properties.display.parameters" labelFor="$parameters" GridPane.columnIndex="0"
+             GridPane.rowIndex="2"/>
+      <CheckBox fx:id="enumValues" text="%properties.display.enumValues" GridPane.columnIndex="1"
+                GridPane.rowIndex="3"/>
+      <CheckBox fx:id="types" text="%properties.display.types" GridPane.columnIndex="1" GridPane.rowIndex="4"/>
+    </GridPane>
+  </Tab>
+</TabPane>

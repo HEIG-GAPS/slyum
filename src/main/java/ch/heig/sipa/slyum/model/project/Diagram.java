@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
@@ -222,6 +223,27 @@ public final class Diagram {
   public void putNode(final int id, final NodeLayout layout) {
     nodes.put(id, Objects.requireNonNull(layout, LAYOUT));
     changed();
+  }
+
+  /**
+   * Changes the order in which the classifiers are drawn: the one drawn last is on top of the others.
+   *
+   * @param ids the identifiers of the classifiers moved; those not shown by the diagram are ignored.
+   * @param order the change of order.
+   *
+   * @return {@code true} if the order changed, the listeners then told.
+   */
+  public boolean order(final Set<Integer> ids, final ZOrder order) {
+    final List<Integer> before = List.copyOf(nodes.keySet());
+    final List<Integer> after = order.apply(before, ids);
+    if (after.equals(before)) {
+      return false;
+    }
+    final Map<Integer, NodeLayout> copy = new LinkedHashMap<>(nodes);
+    nodes.clear();
+    after.forEach(id -> nodes.put(id, copy.get(id)));
+    changed();
+    return true;
   }
 
   /**

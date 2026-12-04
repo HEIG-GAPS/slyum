@@ -256,7 +256,8 @@ public final class ClassDiagramFigures {
   }
 
   /**
-   * Makes a line jump over the lines drawn before it of the same style, then adds it to them.
+   * Makes a line jump over the lines drawn before it of the same style, with the radius of the style of the drawing,
+   * then adds it to them.
    *
    * @param line the line.
    * @param inheritance {@code true} for a generalization, which does not jump over a generalization.
@@ -264,13 +265,13 @@ public final class ClassDiagramFigures {
    *
    * @return the line with its jumps.
    */
-  private static LinkFigure over(final LinkFigure line, final boolean inheritance, final List<Drawn> drawn) {
+  private LinkFigure over(final LinkFigure line, final boolean inheritance, final List<Drawn> drawn) {
     final List<List<Point>> under = drawn.stream()
                                          .filter(other -> other.style() == line.style()
                                                           && !(inheritance && other.inheritance()))
                                          .map(Drawn::route).toList();
     drawn.add(new Drawn(line.points(), line.style(), inheritance));
-    return line.over(under);
+    return line.over(under, style.jumps());
   }
 
   /**

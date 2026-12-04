@@ -114,4 +114,20 @@ final class InterfaceEntityTest {
         () -> assertTrue(copy.getMethods().getFirst().isAbstract()));
   }
 
+  /**
+   * A member added at a position outside the lists is rejected before being changed.
+   */
+  @Test
+  @DisplayName("Interface: a member added at an invalid position is rejected unchanged")
+  void testInvalidPosition() {
+    final InterfaceEntity entity = new InterfaceEntity(1, "Runnable");
+    final Attribute attribute = new Attribute("count", INT);
+    final Method method = new Method("run", Type.VOID, Visibility.PUBLIC);
+    assertAll(
+        () -> assertThrows(IndexOutOfBoundsException.class, () -> entity.addAttribute(attribute, 1)),
+        () -> assertThrows(IndexOutOfBoundsException.class, () -> entity.addMethod(method, -1)),
+        () -> assertFalse(attribute.isStatic()),
+        () -> assertFalse(method.isAbstract()),
+        () -> assertTrue(entity.getMembers().isEmpty()));
+  }
 }

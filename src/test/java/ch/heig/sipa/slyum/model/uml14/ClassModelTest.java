@@ -209,4 +209,22 @@ final class ClassModelTest {
         () -> assertSame(model, unrelated.getModel()));
   }
 
+  /**
+   * The search of the ancestors of a classifier visits each of them once, through a diamond of generalizations.
+   */
+  @Test
+  @DisplayName("Model: the ancestors of a classifier are found through every generalization, each once")
+  void testInherits() {
+    final ClassEntity root = model.add(new ClassEntity(model.nextId(), "Root"));
+    model.add(new Inheritance(model.nextId(), first, second));
+    model.add(new Inheritance(model.nextId(), first, third));
+    model.add(new Inheritance(model.nextId(), second, root));
+    model.add(new Inheritance(model.nextId(), third, root));
+    final ClassEntity other = model.add(new ClassEntity(model.nextId(), "Other"));
+    assertAll(
+        () -> assertTrue(model.inherits(first, root, null)),
+        () -> assertFalse(model.inherits(first, other, null)),
+        () -> assertFalse(model.inherits(root, first, null)));
+  }
+
 }

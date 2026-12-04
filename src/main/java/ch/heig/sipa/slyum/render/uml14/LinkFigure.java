@@ -168,11 +168,12 @@ public final class LinkFigure {
    * Returns this figure jumping over the links under it, at each crossing of its route with theirs, as Slyum 5.x.
    *
    * @param under the routes of the links drawn before it, over which it jumps.
+   * @param radius the radius of a jump, positive, or zero for no jump.
    *
    * @return the figure, with the same route, ends and labels.
    */
-  public LinkFigure over(final List<List<Point>> under) {
-    return new LinkFigure(points, color, style, start, end, labels, Jumps.path(points, under));
+  public LinkFigure over(final List<List<Point>> under, final double radius) {
+    return new LinkFigure(points, color, style, start, end, labels, Jumps.path(points, under, radius));
   }
 
   /**

@@ -33,3 +33,14 @@
 .about > .v-box {
     -fx-spacing: 12;
 }
+
+/* The settings (settings.fxml): a page per tab, its controls aligned in a form. */
+.settings-page {
+    -fx-padding: 12 0 0 0;
+    -fx-spacing: 8;
+}
+
+.settings-form {
+    -fx-hgap: 12;
+    -fx-vgap: 8;
+}

@@ -32,9 +32,7 @@ import java.util.Objects;
  * {@code grestore}, a clip {@code rectclip}.</p>
  *
  * <p><b>Limits of PostScript</b>: it has no transparency, so a translucent colour is drawn opaque and a fully
- * transparent one is not drawn. A gradient is drawn as thin horizontal strips of one unit at most (and 256 at most),
- * each of the colour interpolated at its middle, clipped to the rectangle: the strips work with every interpreter of
- * level 2, whereas the smooth shadings need level 3. The characters outside ISO Latin 1 are replaced by {@code ?};
+ * transparent one is not drawn. The characters outside ISO Latin 1 are replaced by {@code ?};
  * the strings are written in 7-bit ASCII, the other bytes as octal escapes.</p>
  *
  * <p><b>Preconditions</b>: the lists of points hold at least two points (lines) or three (polygons). <b>Postconditions
@@ -53,14 +51,10 @@ public final class EpsPainter implements Painter {
   public static final String ITALIC = "/Slyum-Italic";
   /** The name of the bold italic face, Helvetica-BoldOblique re-encoded. */
   public static final String BOLD_ITALIC = "/Slyum-BoldItalic";
-  /** The greatest number of strips of a gradient. */
-  public static final int MAX_STRIPS = 256;
   /** The operator that starts a new path, followed by a space. */
   private static final String NEWPATH = "newpath ";
   /** The operator that restores the saved graphics state, on its own line. */
   private static final String GRESTORE = "grestore\n";
-  /** The overlap of a strip of a gradient on the next one, so that no gap shows between them. */
-  private static final double STRIP_OVERLAP = 0.5;
   /** The position of the middle of a strip, as a fraction of the strip. */
   private static final double HALF = 0.5;
   /** The last character written as it is in a string, the following ones being escaped. */
@@ -160,21 +154,6 @@ public final class EpsPainter implements Painter {
     if (filling()) {
       body.append(rectangle(bounds)).append("rectfill\n");
     }
-  }
-
-  @Override
-  public void fillGradient(final Rectangle bounds, final Rgb top, final Rgb bottom) {
-    final int strips = Math.clamp((long) Math.ceil(bounds.height()), 1, MAX_STRIPS);
-    final double strip = bounds.height() / strips;
-    body.append("gsave ").append(rectangle(bounds)).append("rectclip\n");
-    for (int index = 0; index < strips; index++) {
-      final double middle = (index + HALF) / strips;
-      body.append(color(mix(top, bottom, middle)))
-          .append(rectangle(new Rectangle(bounds.x(), bounds.y() + index * strip, bounds.width(),
-                                          strip + STRIP_OVERLAP)))
-          .append("rectfill\n");
-    }
-    body.append(GRESTORE);
   }
 
   @Override
@@ -338,33 +317,6 @@ public final class EpsPainter implements Painter {
    */
   private static String channel(final int value) {
     return Decimals.format(value / (double) Rgb.MAX);
-  }
-
-  /**
-   * Interpolates two colours.
-   *
-   * @param from the colour at 0.
-   * @param to the colour at 1.
-   * @param ratio the position, between 0 and 1.
-   *
-   * @return the colour at the position.
-   */
-  static Rgb mix(final Rgb from, final Rgb to, final double ratio) {
-    return new Rgb(mix(from.red(), to.red(), ratio), mix(from.green(), to.green(), ratio),
-                   mix(from.blue(), to.blue(), ratio), mix(from.alpha(), to.alpha(), ratio));
-  }
-
-  /**
-   * Interpolates two channels.
-   *
-   * @param from the channel at 0.
-   * @param to the channel at 1.
-   * @param ratio the position, between 0 and 1.
-   *
-   * @return the channel at the position, rounded.
-   */
-  private static int mix(final int from, final int to, final double ratio) {
-    return (int) Math.round(from + (to - from) * ratio);
   }
 
   /**

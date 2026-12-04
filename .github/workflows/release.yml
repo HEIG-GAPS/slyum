@@ -21,6 +21,8 @@
 # installer named by ch.heig.sipa.slyum.update.Target,
 # slyum-<version>-<platform>.<extension> (the full version,
 # slyum-X.Y.Z-beta.N-... for a pre-release), so these names must not change.
+# Once the release is published, the open issues of GitHub cited in its notes
+# (#N) are closed with a comment naming the release.
 name: Release
 
 "on":
@@ -210,6 +212,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      issues: write
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -237,3 +240,33 @@ jobs:
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
             --verify-tag $PRERELEASE --title "Slyum $VERSION" \
             --notes-file release/release-notes.md release/*
+      # The issues of GitHub cited in the notes of the release (#N, the
+      # entries of changelog.md that fix them, AGENTS.md, 5) are closed with
+      # a comment naming the release, once it is published: a pre-release
+      # closes the issues it fixes too. A number of a pull request, or of an
+      # issue already closed, is skipped.
+      - name: Close the issues fixed by the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          KIND="Slyum $VERSION"
+          case "$VERSION" in
+            *-*) KIND="the pre-release Slyum $VERSION" ;;
+          esac
+          REPOSITORY="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          URL="$REPOSITORY/releases/tag/$GITHUB_REF_NAME"
+          NUMBERS=$(grep -o '#[0-9]\+' release/release-notes.md \
+            | tr -d '#' | sort -un)
+          for NUMBER in $NUMBERS; do
+            QUERY='if .pull_request then "pull" else .state end'
+            STATE=$(gh api "repos/$GITHUB_REPOSITORY/issues/$NUMBER" \
+              --jq "$QUERY" 2>/dev/null || echo "missing")
+            if [ "$STATE" = "open" ]; then
+              gh issue close "$NUMBER" --repo "$GITHUB_REPOSITORY" \
+                --reason completed --comment "Fixed in $KIND: $URL"
+              echo "Closed #$NUMBER."
+            else
+              echo "#$NUMBER skipped ($STATE)."
+            fi
+          done

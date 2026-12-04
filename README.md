@@ -45,13 +45,18 @@ automatic update.
   generalization is routed automatically with right angles; the elements snap to a grid of dots whose spacing is
   chosen per diagram; the properties panel, on the right of the diagram, edits
   the selection, and lists the attributes, operations, parameters or literals of a classifier in tables to edit, add,
-  duplicate, reorder and remove them; classifiers are duplicated (Ctrl+D) with their members; undo and redo of every
+  duplicate, reorder and remove them; the context menu of a member makes it static or abstract and moves it;
+  classifiers are duplicated (Ctrl+D) with their members; the selection is aligned and brought to the front or sent
+  to the back (Diagram › Arrange); a relation is reversed; the operations inherited by a class are chosen and added to
+  it (Overrides and implementations); a note is attached to an element from its context menu; undo and redo of every
   change.
-- **Colours**: each element has its colour, reset to its default on request; the last three colours chosen are offered
-  again by the Edit menu, the context menu and the tool bar.
-- **Display**: zoom by the menus, Ctrl/⌘ and the wheel, or a pinch of a touchpad; the display of the attributes,
+- **Colours**: each element has its colour, reset to its default on request; a new class is cream, as in Slyum 5, or
+  of the colour chosen in the settings; the last colours chosen (three by default) are offered again by the Edit
+  menu, the context menu and the tool bar.
+- **Display**: zoom by the menus (to fit the diagram or the selection), Ctrl/⌘ and the wheel, or a pinch of a
+  touchpad; the display of the attributes,
   operations and parameters is chosen per project; light and dark appearance, following the system or not; the lines
-  jump over each other where they cross; the project tree and the properties panel keep their widths, and are hidden,
+  jump over each other where they cross (their size, or none, chosen in the settings); the project tree and the properties panel keep their widths, and are hidden,
   alone or together to show the diagram only, from the View menu or a shortcut.
 - **Search**: a field of the tool bar (Ctrl+F, ⌘F on macOS) finds the elements of the current diagram whose texts
   hold a query, without case nor accent, selects them and centres the diagram on them; F3 or Enter (⌘G on macOS) shows
@@ -71,6 +76,13 @@ automatic update.
 - **Projects of Slyum 5**: every `.sly` file saved by Slyum 1.x to 5.x opens, after a clear warning, and is converted
   into the new format; a whole folder can be converted at once. A copy of each original file is kept, named
   `<name> (Slyum 5).sly`.
+- **Settings**: appearance, update check, colour of the new classes, background of the diagrams, colour and opacity
+  of the grid, size of the text, jumps of the lines, number of recent colours, automatic route of the new
+  generalizations, messages when a relation cannot be created, display of the members of a new project.
+- **Files**: the folder of the project is shown by the file manager of the system; when another program changes the
+  file of the open project, Slyum offers to open it again.
+- **Help**: the user manual, in the folder [`guides`](guides/README.md), opens on GitHub in the language of the
+  interface (Help › Slyum help); Help › What's new shows the notes of the version installed.
 - **Native integration**: menu bar, shortcuts, dialogs and folders of each system (macOS, Windows, Linux).
 - **Languages**: English, French, German and Italian, chosen from the language of the system.
 - **Offline**: Slyum works without network access. Its only network calls are the check of the releases on GitHub

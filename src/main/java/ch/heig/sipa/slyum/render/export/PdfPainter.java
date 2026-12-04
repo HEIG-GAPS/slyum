@@ -7,21 +7,11 @@ import ch.heig.sipa.slyum.render.FontSpec;
 import ch.heig.sipa.slyum.render.LineStyle;
 import ch.heig.sipa.slyum.render.Painter;
 import ch.heig.sipa.slyum.render.TextMeasurer;
-import org.apache.pdfbox.cos.COSArray;
-import org.apache.pdfbox.cos.COSBoolean;
-import org.apache.pdfbox.cos.COSDictionary;
-import org.apache.pdfbox.cos.COSFloat;
-import org.apache.pdfbox.cos.COSInteger;
-import org.apache.pdfbox.cos.COSName;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
-import org.apache.pdfbox.pdmodel.common.function.PDFunctionType2;
 import org.apache.pdfbox.pdmodel.font.PDType0Font;
-import org.apache.pdfbox.pdmodel.graphics.color.PDDeviceRGB;
-import org.apache.pdfbox.pdmodel.graphics.shading.PDShading;
-import org.apache.pdfbox.pdmodel.graphics.shading.PDShadingType2;
 import org.apache.pdfbox.pdmodel.graphics.state.PDExtendedGraphicsState;
 import org.apache.pdfbox.pdmodel.graphics.state.RenderingMode;
 import org.apache.pdfbox.util.Matrix;
@@ -45,8 +35,7 @@ import java.util.Objects;
  * the diagram, y growing downwards, are used as they are; each text is flipped back by its text matrix. Each operation
  * of the {@link Painter} sets the colour, its opacity (an extended graphics state, shared by the operations of the
  * same opacity) and for a line its width and dashes, before it draws, so that the state of PDF never needs to be
- * tracked; save and restore are {@code q} and {@code Q}. A gradient is an axial shading, clipped to its rectangle,
- * drawn with the opacity of its top colour.</p>
+ * tracked; save and restore are {@code q} and {@code Q}.</p>
  *
  * <p><b>Texts</b>: the font bundled with the application, Ubuntu regular ({@link #FONT_RESOURCE}, Ubuntu Font Licence
  * 1.0), is embedded as a subset of the glyphs used, whatever the family asked: a PDF document then looks the same on
@@ -78,8 +67,6 @@ public final class PdfPainter implements Painter, AutoCloseable {
   private static final float MIN_WIDTH = 1e-3F;
   /** The line cap of PDF that projects the lines by half their width: the square cap of the canvas. */
   private static final int SQUARE_CAP = 2;
-  /** The type of PDF function that interpolates exponentially between two colours. */
-  private static final int EXPONENTIAL_FUNCTION = 2;
   /** The factor of the half of a size. */
   private static final double HALF = 0.5;
   /** The factor of the control points of the four cubic curves that approximate an ellipse. */
@@ -201,18 +188,6 @@ public final class PdfPainter implements Painter, AutoCloseable {
       filling(pen.fill());
       rectangle(bounds);
       content.fill();
-    });
-  }
-
-  @Override
-  public void fillGradient(final Rectangle bounds, final Rgb top, final Rgb bottom) {
-    run(() -> {
-      content.saveGraphicsState();
-      content.setGraphicsStateParameters(opacity(top.alpha()));
-      rectangle(bounds);
-      content.clip();
-      content.shadingFill(shading(bounds, top, bottom));
-      content.restoreGraphicsState();
     });
   }
 
@@ -376,49 +351,6 @@ public final class PdfPainter implements Painter, AutoCloseable {
       state.setNonStrokingAlphaConstant(value);
       return state;
     });
-  }
-
-  /**
-   * Returns the axial shading of a vertical gradient.
-   *
-   * @param bounds the rectangle of the gradient.
-   * @param top the colour of its top side.
-   * @param bottom the colour of its bottom side.
-   *
-   * @return the shading, in the coordinates of the diagram.
-   */
-  private static PDShading shading(final Rectangle bounds, final Rgb top, final Rgb bottom) {
-    final COSDictionary function = new COSDictionary();
-    function.setInt(COSName.FUNCTION_TYPE, EXPONENTIAL_FUNCTION);
-    function.setItem(COSName.DOMAIN, numbers(0, 1));
-    function.setItem(COSName.C0, numbers(red(top), green(top), blue(top)));
-    function.setItem(COSName.C1, numbers(red(bottom), green(bottom), blue(bottom)));
-    function.setItem(COSName.N, COSInteger.ONE);
-    final PDShadingType2 shading = new PDShadingType2(new COSDictionary());
-    shading.setShadingType(PDShading.SHADING_TYPE2);
-    shading.setColorSpace(PDDeviceRGB.INSTANCE);
-    shading.setCoords(numbers((float) bounds.x(), (float) bounds.y(), (float) bounds.x(), (float) bounds.maxY()));
-    shading.setFunction(new PDFunctionType2(function));
-    final COSArray extend = new COSArray();
-    extend.add(COSBoolean.TRUE);
-    extend.add(COSBoolean.TRUE);
-    shading.setExtend(extend);
-    return shading;
-  }
-
-  /**
-   * Returns an array of numbers of PDF.
-   *
-   * @param values the numbers.
-   *
-   * @return the array.
-   */
-  private static COSArray numbers(final float... values) {
-    final COSArray array = new COSArray();
-    for (final float value : values) {
-      array.add(new COSFloat(value));
-    }
-    return array;
   }
 
   /**

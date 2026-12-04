@@ -87,4 +87,17 @@ final class MultiTest {
         () -> assertEquals(List.of(RecordingListener.changed(multi)), listener.take()));
   }
 
+  /**
+   * The classifiers added to an n-ary association of a model are elements of the model.
+   */
+  @Test
+  @DisplayName("Association: a classifier added to an n-ary association of a model is an element of the model")
+  void testAddUnknownEntity() {
+    final Multi multi = model.add(new Multi(model.nextId(), List.of(first, second, third)));
+    final ClassEntity outside = new ClassEntity(model.nextId(), "Outside");
+    final ModelException exception = assertThrows(ModelException.class, () -> multi.addEntity(outside));
+    assertAll(
+        () -> assertEquals(ValidationError.UNKNOWN_ELEMENT, exception.getError()),
+        () -> assertEquals(List.of(first, second, third), multi.getEntities()));
+  }
 }

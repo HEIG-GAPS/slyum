@@ -35,8 +35,11 @@ import ch.heig.sipa.slyum.model.uml14.UmlElement;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import javax.xml.stream.XMLOutputFactory;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamWriter;
@@ -137,7 +140,12 @@ final class ProjectWriter {
   }
 
   /**
-   * Writes the model, each element after the elements it refers to.
+   * Writes the model, each element after the elements it refers to, so that the reader adds them in the order of the
+   * document: the classifiers that are not association classes, then the associations between them, then, pass after
+   * pass, the association classes and the other relations whose references are written (an association class after
+   * its association, a relation after its classifiers, an association class being one of them). Within each group and
+   * pass, the elements are sorted by identifier, so that the same project always gives the same document; the model
+   * has no cycle of association classes, so every element is written within as many passes as there are elements.
    *
    * @param model the model.
    *
@@ -145,28 +153,64 @@ final class ProjectWriter {
    */
   private void model(final ClassModel model) throws XMLStreamException {
     xml.writeStartElement("model");
-    final List<Relation> later = new ArrayList<>();
+    final Set<UmlElement> written = new HashSet<>();
+    final List<UmlElement> pending = new ArrayList<>(sorted(model.elementsOf(AssociationClass.class)));
     for (final Entity entity : sorted(model.getEntities())) {
       if (!(entity instanceof AssociationClass)) {
         entity(entity);
+        written.add(entity);
       }
     }
+    final List<UmlElement> later = new ArrayList<>();
     for (final Relation relation : sorted(model.getRelations())) {
-      final boolean first = relation instanceof Association
-                            && relation.getEntities().stream().noneMatch(AssociationClass.class::isInstance);
-      if (first) {
+      if (relation instanceof Association && written.containsAll(relation.getEntities())) {
         relation(relation);
+        written.add(relation);
       } else {
         later.add(relation);
       }
     }
-    for (final AssociationClass associationClass : sorted(model.elementsOf(AssociationClass.class))) {
-      entity(associationClass);
-    }
-    for (final Relation relation : later) {
-      relation(relation);
+    pending.addAll(later);
+    final int passes = pending.size();
+    for (int pass = 0; pass < passes && !pending.isEmpty(); pass++) {
+      final Iterator<UmlElement> iterator = pending.iterator();
+      while (iterator.hasNext()) {
+        final UmlElement element = iterator.next();
+        if (written.containsAll(references(element))) {
+          write(element);
+          written.add(element);
+          iterator.remove();
+        }
+      }
     }
     xml.writeEndElement();
+  }
+
+  /**
+   * Returns the elements an element of the last passes refers to.
+   *
+   * @param element an association class or a relation.
+   *
+   * @return the association of an association class, the classifiers of a relation.
+   */
+  private static List<? extends UmlElement> references(final UmlElement element) {
+    return element instanceof AssociationClass associationClass ? List.of(associationClass.getAssociation())
+                                                                 : ((Relation) element).getEntities();
+  }
+
+  /**
+   * Writes an association class or a relation.
+   *
+   * @param element the element.
+   *
+   * @throws XMLStreamException if the document cannot be written.
+   */
+  private void write(final UmlElement element) throws XMLStreamException {
+    if (element instanceof AssociationClass associationClass) {
+      entity(associationClass);
+    } else {
+      relation((Relation) element);
+    }
   }
 
   /**

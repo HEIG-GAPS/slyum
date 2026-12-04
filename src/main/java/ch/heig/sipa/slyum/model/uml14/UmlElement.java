@@ -1,5 +1,7 @@
 package ch.heig.sipa.slyum.model.uml14;
 
+import java.util.Objects;
+
 /**
  * An element of a class model with an identity: a classifier ({@link Entity}) or a relation ({@link Relation}). The
  * diagrams refer to the elements by their identifier, which is unique in the model and saved in the files.
@@ -70,6 +72,23 @@ public abstract sealed class UmlElement permits Entity, Relation {
    */
   final void setModel(final ClassModel newModel) {
     this.model = newModel;
+  }
+
+  /**
+   * Checks that an element referred to by this one is in the model of this one, as {@link ClassModel#add} does: an
+   * element not yet added to a model may refer to any element.
+   *
+   * @param other the element referred to.
+   *
+   * @throws ModelException with {@link ValidationError#UNKNOWN_ELEMENT} if this element is in a model that does not
+   *     hold the other one.
+   * @throws NullPointerException if the other element is {@code null}.
+   */
+  final void checkKnown(final UmlElement other) {
+    Objects.requireNonNull(other, "element");
+    if (model != null && !model.contains(other)) {
+      throw new ModelException(ValidationError.UNKNOWN_ELEMENT);
+    }
   }
 
   /**

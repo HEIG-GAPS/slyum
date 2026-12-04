@@ -16,18 +16,21 @@ import java.util.Objects;
  * @param text the colour of the texts.
  * @param border the colour of the borders of the classifiers.
  * @param background the colour of the background of the diagram, and inside the hollow ends.
- * @param gradient {@code true} to fill the classifiers with a gradient, as the option of Slyum 5.x.
+ * @param jumps the radius of the jumps of a line over the lines it crosses, as the option of Slyum 5.x; zero for no
+ *     jump.
  */
-public record DiagramStyle(FontSpec font, Rgb text, Rgb border, Rgb background, boolean gradient) {
+public record DiagramStyle(FontSpec font, Rgb text, Rgb border, Rgb background, double jumps) {
 
   /** The family of the font of the diagrams: Ubuntu, bundled with the application under the Ubuntu Font Licence. */
   public static final String FONT_FAMILY = "Ubuntu";
   /** The size of the font of the diagrams, as Slyum 5.x. */
   public static final double FONT_SIZE = 12;
+  /** The radius of the jumps of the lines, the default size ("medium") of Slyum 5.x. */
+  public static final double DEFAULT_JUMPS = 6;
   /** The style of Slyum 5.x. */
   public static final DiagramStyle DEFAULT = new DiagramStyle(new FontSpec(FONT_FAMILY, FONT_SIZE, false, false),
                                                               Rgb.parse("#282828"), Rgb.parse("#414141"),
-                                                              Rgb.parse("#f1f1f3"), false);
+                                                              Rgb.parse("#f1f1f3"), DEFAULT_JUMPS);
   /** The difference of size between the font of the members and the font of the stereotypes. */
   private static final double STEREOTYPE_SIZE_DIFFERENCE = 1;
 
@@ -38,15 +41,19 @@ public record DiagramStyle(FontSpec font, Rgb text, Rgb border, Rgb background, 
    * @param text the colour of the texts.
    * @param border the colour of the borders.
    * @param background the colour of the background.
-   * @param gradient {@code true} for a gradient.
+   * @param jumps the radius of the jumps, zero for none.
    *
    * @throws NullPointerException if a value is {@code null}.
+   * @throws IllegalArgumentException if the radius of the jumps is negative or not finite.
    */
   public DiagramStyle {
     Objects.requireNonNull(font, "font");
     Objects.requireNonNull(text, "text");
     Objects.requireNonNull(border, "border");
     Objects.requireNonNull(background, "background");
+    if (!Double.isFinite(jumps) || jumps < 0) {
+      throw new IllegalArgumentException("The radius of the jumps cannot be negative.");
+    }
   }
 
   /**

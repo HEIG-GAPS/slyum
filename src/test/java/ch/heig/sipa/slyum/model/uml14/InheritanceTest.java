@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -73,8 +74,8 @@ final class InheritanceTest {
     final RecordingListener listener = new RecordingListener();
     model.addListener(listener);
     final ModelException exception = assertThrows(ModelException.class, () -> inheritance.setParent(animal));
-    inheritance.setParent(named);
     inheritance.setChild(dog);
+    inheritance.setParent(named);
     inheritance.setParent(animal);
     final String event = RecordingListener.changed(inheritance);
     assertAll(
@@ -85,4 +86,73 @@ final class InheritanceTest {
         () -> assertEquals(List.of(event, event, event), listener.take()));
   }
 
+  /**
+   * A classifier never inherits from itself.
+   */
+  @Test
+  @DisplayName("Generalization: a classifier cannot inherit from itself")
+  void testSelf() {
+    final int id = model.nextId();
+    final Inheritance inheritance = model.add(new Inheritance(model.nextId(), dog, animal));
+    final ModelException exception = assertThrows(ModelException.class, () -> new Inheritance(id, dog, dog));
+    assertAll(
+        () -> assertEquals(ValidationError.INHERITANCE_CYCLE, exception.getError()),
+        () -> assertThrows(ModelException.class, () -> inheritance.setParent(dog)),
+        () -> assertThrows(ModelException.class, () -> inheritance.setChild(animal)),
+        () -> assertSame(dog, inheritance.getChild()),
+        () -> assertSame(animal, inheritance.getParent()));
+  }
+
+  /**
+   * No cycle of generalizations is created, by an addition or a change (UML 1.4: circular inheritance is not
+   * allowed).
+   */
+  @Test
+  @DisplayName("Generalization: circular inheritance is not allowed")
+  void testCycle() {
+    final ClassEntity puppy = model.add(new ClassEntity(model.nextId(), "Puppy"));
+    model.add(new Inheritance(model.nextId(), puppy, dog));
+    final Inheritance dogAnimal = model.add(new Inheritance(model.nextId(), dog, animal));
+    final Inheritance closing = new Inheritance(model.nextId(), animal, puppy);
+    final ModelException added = assertThrows(ModelException.class, () -> model.add(closing));
+    final ModelException changed = assertThrows(ModelException.class, () -> dogAnimal.setParent(puppy));
+    assertAll(
+        () -> assertEquals(ValidationError.INHERITANCE_CYCLE, added.getError()),
+        () -> assertEquals(ValidationError.INHERITANCE_CYCLE, changed.getError()),
+        () -> assertSame(animal, dogAnimal.getParent()),
+        () -> assertFalse(model.contains(closing)),
+        () -> assertDoesNotThrow(() -> model.add(new Inheritance(model.nextId(), puppy, animal))));
+  }
+
+  /**
+   * The classifiers of a generalization of a model are elements of the model.
+   */
+  @Test
+  @DisplayName("Generalization: the classifiers of a generalization of a model are elements of the model")
+  void testUnknownElement() {
+    final Inheritance inheritance = model.add(new Inheritance(model.nextId(), dog, animal));
+    final ClassEntity outside = new ClassEntity(model.nextId(), "Outside");
+    final ModelException exception = assertThrows(ModelException.class, () -> inheritance.setParent(outside));
+    assertAll(
+        () -> assertEquals(ValidationError.UNKNOWN_ELEMENT, exception.getError()),
+        () -> assertThrows(ModelException.class, () -> inheritance.setChild(outside)),
+        () -> assertSame(animal, inheritance.getParent()));
+  }
+
+  /**
+   * Reversing a generalization exchanges the child and the parent, under the same rules.
+   */
+  @Test
+  @DisplayName("Generalization: reversing a generalization exchanges the child and the parent, under the same rules")
+  void testReverse() {
+    final Inheritance inheritance = model.add(new Inheritance(model.nextId(), dog, animal));
+    final Inheritance realization = model.add(new Inheritance(model.nextId(), dog, pet));
+    inheritance.reverse();
+    final ModelException exception = assertThrows(ModelException.class, realization::reverse);
+    assertAll(
+        () -> assertSame(animal, inheritance.getChild()),
+        () -> assertSame(dog, inheritance.getParent()),
+        () -> assertEquals(ValidationError.INTERFACE_INHERITS_CLASS, exception.getError()),
+        () -> assertSame(dog, realization.getChild()));
+  }
 }

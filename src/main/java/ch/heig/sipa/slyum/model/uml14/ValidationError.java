@@ -23,8 +23,21 @@ public enum ValidationError {
   /** An interface would inherit from a class. */
   INTERFACE_INHERITS_CLASS,
 
-  /** An association class would be one of the ends of an association class. */
-  ASSOCIATION_CLASS_OF_ASSOCIATION_CLASS,
+  /**
+   * An association class would be an end of its own association, directly or through the association of another
+   * association class (UML 1.4, AssociationClass: "an AssociationClass cannot be defined between itself and something
+   * else").
+   */
+  ASSOCIATION_CLASS_CYCLE,
+
+  /**
+   * A classifier would inherit from itself, directly or through other generalizations (UML 1.4, GeneralizableElement:
+   * "circular inheritance is not allowed").
+   */
+  INHERITANCE_CYCLE,
+
+  /** An operation of an interface would not be abstract. */
+  CONCRETE_METHOD_IN_INTERFACE,
 
   /** A multi-association would join fewer than three classifiers. */
   TOO_FEW_CLASSIFIERS,
@@ -32,7 +45,10 @@ public enum ValidationError {
   /** An element refers to an element that is not in the model. */
   UNKNOWN_ELEMENT,
 
-  /** An element is added twice to the model, or two elements have the same identifier. */
+  /**
+   * An element is added twice to the model, two elements have the same identifier, or a classifier would be twice an
+   * end of a multi-association.
+   */
   DUPLICATE_ELEMENT
 
 }

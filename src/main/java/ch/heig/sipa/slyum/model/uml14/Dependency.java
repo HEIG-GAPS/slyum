@@ -92,10 +92,13 @@ public final class Dependency extends Relation {
    *
    * @param newSource the client.
    *
+   * @throws ModelException with {@link ValidationError#UNKNOWN_ELEMENT} if the relation is in a model that does not
+   *     hold the classifier; the relation is then unchanged.
    * @throws NullPointerException if the classifier is {@code null}.
    */
   public void setSource(final Entity newSource) {
-    source = Objects.requireNonNull(newSource, "source");
+    checkKnown(newSource);
+    source = newSource;
     changed();
   }
 
@@ -104,10 +107,24 @@ public final class Dependency extends Relation {
    *
    * @param newTarget the supplier.
    *
+   * @throws ModelException with {@link ValidationError#UNKNOWN_ELEMENT} if the relation is in a model that does not
+   *     hold the classifier; the relation is then unchanged.
    * @throws NullPointerException if the classifier is {@code null}.
    */
   public void setTarget(final Entity newTarget) {
-    target = Objects.requireNonNull(newTarget, "target");
+    checkKnown(newTarget);
+    target = newTarget;
+    changed();
+  }
+
+  /**
+   * Reverses the dependency, as "Change orientation" of Slyum 5.x: the supplier becomes the client and the client the
+   * supplier.
+   */
+  public void reverse() {
+    final Entity former = source;
+    source = target;
+    target = former;
     changed();
   }
 

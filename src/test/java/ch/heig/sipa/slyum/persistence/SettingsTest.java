@@ -2,6 +2,9 @@ package ch.heig.sipa.slyum.persistence;
 
 import ch.heig.sipa.slyum.geometry.Rectangle;
 import ch.heig.sipa.slyum.geometry.Rgb;
+import ch.heig.sipa.slyum.model.uml14.ClassDisplay;
+import ch.heig.sipa.slyum.model.uml14.ParametersView;
+import ch.heig.sipa.slyum.model.uml14.ViewEntity;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -9,6 +12,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.stream.IntStream;
 
@@ -28,6 +32,12 @@ final class SettingsTest {
   private static final Rectangle WINDOW = new Rectangle(10, 20, 800, 600);
   /** Fictitious side panels: widths in pixels, the tree hidden. */
   private static final Settings.Panels PANELS = new Settings.Panels(200, 300, false, true);
+  /** The radii of the jumps of Slyum 5.x: none, small, medium, large. */
+  private static final List<Double> RADII = List.of(0.0, 4.0, 6.0, 8.0);
+  /** Preferences of the diagrams other than the default ones. */
+  private static final Drawing DRAWING = new Drawing(
+      Rgb.WHITE, Rgb.BLACK, Rgb.WHITE, Drawing.MIN_OPACITY, Drawing.MAX_FONT_SIZE,
+      Drawing.Jumps.LARGE, 1, false, false, new ClassDisplay(ViewEntity.NOTHING, ParametersView.NAME, false, false));
 
   /**
    * Returns fictitious project files.
@@ -54,8 +64,8 @@ final class SettingsTest {
               () -> assertEquals(Settings.Panels.DEFAULT, settings.panels()),
               () -> assertTrue(settings.recent().isEmpty()),
               () -> assertNull(settings.lastFolder()),
-              () -> assertFalse(settings.gradient()),
-              () -> assertTrue(settings.grid()));
+              () -> assertTrue(settings.grid()),
+              () -> assertEquals(Drawing.DEFAULT, settings.drawing()));
   }
 
   /**
@@ -66,7 +76,7 @@ final class SettingsTest {
   void testRecentCap() {
     final List<Path> recent = new ArrayList<>(projects(Settings.MAX_RECENT + 2));
     final Settings settings = new Settings(Settings.Theme.DARK, false, null, false, PANELS, recent, null,
-                                           false, true, List.of());
+                                           true, List.of(), Drawing.DEFAULT);
     recent.clear();
     final List<Path> kept = settings.recent();
     assertAll(() -> assertEquals(projects(Settings.MAX_RECENT), kept),
@@ -85,16 +95,20 @@ final class SettingsTest {
                                  () -> Settings.DEFAULT.withTheme(null)),
               () -> assertThrows(NullPointerException.class,
                                  () -> new Settings(Settings.Theme.LIGHT, true, null, false, PANELS, null,
-                                                    null, false, true, List.of())),
+                                                    null, true, List.of(), Drawing.DEFAULT)),
               () -> assertThrows(NullPointerException.class,
                                  () -> new Settings(Settings.Theme.LIGHT, true, null, false, PANELS,
-                                                    withNull, null, false, true, List.of())),
+                                                    withNull, null, true, List.of(),
+                                                    Drawing.DEFAULT)),
               () -> assertThrows(NullPointerException.class,
                                  () -> new Settings(Settings.Theme.LIGHT, true, null, false, PANELS,
-                                                    List.of(), null, false, true, null)),
+                                                    List.of(), null, true, null, Drawing.DEFAULT)),
+              () -> assertThrows(NullPointerException.class,
+                                 () -> new Settings(Settings.Theme.LIGHT, true, null, false, PANELS,
+                                                    List.of(), null, true, List.of(), null)),
               () -> assertThrows(NullPointerException.class,
                                  () -> new Settings(Settings.Theme.LIGHT, true, null, false, null,
-                                                    List.of(), null, false, true, List.of())));
+                                                    List.of(), null, true, List.of(), Drawing.DEFAULT)));
   }
 
   /**
@@ -122,8 +136,8 @@ final class SettingsTest {
               () -> assertEquals(base, base.withTheme(Settings.Theme.DARK).withTheme(Settings.Theme.SYSTEM)),
               () -> assertFalse(base.withCheckUpdates(false).checkUpdates()),
               () -> assertEquals(base, base.withCheckUpdates(false).withCheckUpdates(true)),
-              () -> assertTrue(base.withGradient(true).gradient()),
-              () -> assertEquals(base, base.withGradient(true).withGradient(false)),
+              () -> assertEquals(DRAWING, base.withDrawing(DRAWING).drawing()),
+              () -> assertEquals(base, base.withDrawing(DRAWING).withDrawing(Drawing.DEFAULT)),
               () -> assertFalse(base.withGrid(false).grid()),
               () -> assertEquals(base, base.withGrid(false).withGrid(true)),
               () -> assertEquals(WINDOW, window.window()),
@@ -139,7 +153,8 @@ final class SettingsTest {
   @Test
   @DisplayName("Settings: a colour chosen becomes the first of at most 3 recent colours, once")
   void testWithColor() {
-    final List<Rgb> colors = IntStream.range(0, Settings.MAX_COLORS + 1).mapToObj(index -> Rgb.of(index, 0, 0))
+    final List<Rgb> colors = IntStream.range(0, Drawing.RECENT_COLORS + 1)
+                                      .mapToObj(index -> Rgb.of(index, 0, 0))
                                       .toList();
     final Settings settings = colors.stream().reduce(Settings.DEFAULT, Settings::withColor, (first, second) -> second);
     final Settings again = settings.withColor(colors.get(1));
@@ -188,6 +203,76 @@ final class SettingsTest {
     final Settings cleared = settings.withoutRecent();
     assertAll(() -> assertTrue(cleared.recent().isEmpty()),
               () -> assertEquals(settings.lastFolder(), cleared.lastFolder()));
+  }
+
+  /**
+   * The preferences of the diagrams of the first start are those of Slyum 5.x.
+   */
+  @Test
+  @DisplayName("Settings: the diagrams use the colours, the font, the jumps and the displays of Slyum 5.x")
+  void testDrawingDefault() {
+    final Drawing drawing = Drawing.DEFAULT;
+    assertAll(() -> assertEquals(Rgb.parse("#fff7e1"), drawing.classColor()),
+              () -> assertEquals(Rgb.parse("#f1f1f3"), drawing.background()),
+              () -> assertNull(drawing.gridColor()),
+              () -> assertEquals(Drawing.MAX_OPACITY, drawing.gridOpacity()),
+              () -> assertEquals(Drawing.FONT_SIZE, drawing.fontSize()),
+              () -> assertEquals(Drawing.Jumps.MEDIUM, drawing.jumps()),
+              () -> assertEquals(Drawing.RECENT_COLORS, drawing.recentColors()),
+              () -> assertTrue(drawing.autoRoute()),
+              () -> assertTrue(drawing.creationErrors()),
+              () -> assertEquals(ClassDisplay.DEFAULT, drawing.display()));
+  }
+
+  /**
+   * The numbers of the preferences stay in their ranges, the values but the colour of the grid are required.
+   */
+  @Test
+  @DisplayName("Settings: the preferences of the diagrams stay in their ranges")
+  void testDrawingChecks() {
+    final Drawing d = Drawing.DEFAULT;
+    final Rgb color = d.classColor();
+    final Rgb background = d.background();
+    final int opacity = d.gridOpacity();
+    final double size = d.fontSize();
+    final Drawing.Jumps jumps = d.jumps();
+    final int recent = d.recentColors();
+    final ClassDisplay display = d.display();
+    assertAll(
+        () -> assertThrows(IllegalArgumentException.class, () -> new Drawing(
+            color, background, null, Drawing.MIN_OPACITY - 1, size, jumps, recent, true, true, display)),
+        () -> assertThrows(IllegalArgumentException.class, () -> new Drawing(
+            color, background, null, Drawing.MAX_OPACITY + 1, size, jumps, recent, true, true, display)),
+        () -> assertThrows(IllegalArgumentException.class, () -> new Drawing(
+            color, background, null, opacity, Drawing.MIN_FONT_SIZE - 1, jumps, recent, true, true, display)),
+        () -> assertThrows(IllegalArgumentException.class, () -> new Drawing(
+            color, background, null, opacity, Drawing.MAX_FONT_SIZE + 1, jumps, recent, true, true, display)),
+        () -> assertThrows(IllegalArgumentException.class, () -> new Drawing(
+            color, background, null, opacity, Double.NaN, jumps, recent, true, true, display)),
+        () -> assertThrows(IllegalArgumentException.class, () -> new Drawing(
+            color, background, null, opacity, size, jumps, 0, true, true, display)),
+        () -> assertThrows(IllegalArgumentException.class, () -> new Drawing(
+            color, background, null, opacity, size, jumps, Settings.MAX_COLORS + 1, true, true, display)),
+        () -> assertThrows(NullPointerException.class, () -> new Drawing(
+            null, background, null, opacity, size, jumps, 1, true, true, display)),
+        () -> assertThrows(NullPointerException.class, () -> new Drawing(
+            color, null, null, opacity, size, jumps, 1, true, true, display)),
+        () -> assertThrows(NullPointerException.class, () -> new Drawing(
+            color, background, null, opacity, size, null, 1, true, true, display)),
+        () -> assertThrows(NullPointerException.class, () -> new Drawing(
+            color, background, null, opacity, size, jumps, 1, true, true, null)));
+  }
+
+  /**
+   * Fewer recent colours drop the oldest ones; the jumps have the sizes of Slyum 5.x.
+   */
+  @Test
+  @DisplayName("Settings: fewer recent colours drop the oldest ones, the jumps have the sizes of Slyum 5.x")
+  void testRecentColorsAndJumps() {
+    final Settings settings = Settings.DEFAULT.withColor(Rgb.BLACK).withColor(Rgb.WHITE);
+    final Settings fewer = settings.withDrawing(DRAWING);
+    assertAll(() -> assertEquals(List.of(Rgb.WHITE), fewer.colors()),
+              () -> assertEquals(RADII, Arrays.stream(Drawing.Jumps.values()).map(Drawing.Jumps::radius).toList()));
   }
 
 }

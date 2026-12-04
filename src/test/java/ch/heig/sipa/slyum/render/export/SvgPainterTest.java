@@ -182,30 +182,6 @@ final class SvgPainterTest {
   }
 
   /**
-   * A gradient is a vertical linear gradient defined once and referenced by a rectangle.
-   *
-   * @throws Exception if the document cannot be parsed.
-   */
-  @Test
-  @DisplayName("SVG: a gradient is a vertical linearGradient of the defs, with the opacity of its colours")
-  void testGradient() throws Exception {
-    painter.fillGradient(BOUNDS, BLUE, TRANSLUCENT);
-    final Document document = parse(painter.document());
-    final Element gradient = single(document, "linearGradient");
-    final NodeList stops = gradient.getElementsByTagNameNS(SVG, "stop");
-    final Element bottom = (Element) stops.item(1);
-    assertAll(() -> assertEquals("defs", gradient.getParentNode().getLocalName()),
-              () -> assertEquals("0", gradient.getAttribute("x2")),
-              () -> assertEquals("1", gradient.getAttribute("y2")),
-              () -> assertEquals("#0000ff", ((Element) stops.item(0)).getAttribute("stop-color")),
-              () -> assertEquals("1", ((Element) stops.item(0)).getAttribute("stop-opacity")),
-              () -> assertEquals("#ff0000", bottom.getAttribute("stop-color")),
-              () -> assertEquals("0.502", bottom.getAttribute("stop-opacity")),
-              () -> assertEquals("url(#" + gradient.getAttribute("id") + ")",
-                                 single(document, "rect").getAttribute("fill")));
-  }
-
-  /**
    * A text keeps its spaces, is fitted to the width measured and has the font asked, its markup escaped.
    *
    * @throws Exception if the document cannot be parsed.

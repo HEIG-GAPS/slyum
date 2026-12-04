@@ -115,4 +115,36 @@ final class RoleTest {
         () -> assertDoesNotThrow(() -> new Role(person).setName("alone")));
   }
 
+  /**
+   * The classifier of an end of an association of a model is an element of the model; a rejected change leaves the
+   * end unchanged.
+   */
+  @Test
+  @DisplayName("Association: the classifier of an end of an association of a model is an element of the model")
+  void testUnknownElement() {
+    final Binary works = model.add(new Binary(model.nextId(), AggregationKind.NONE, person, company));
+    final ClassEntity outside = new ClassEntity(model.nextId(), "Outside");
+    final Role first = works.getFirst();
+    final ModelException exception = assertThrows(ModelException.class, () -> first.setEntity(outside));
+    assertAll(
+        () -> assertEquals(ValidationError.UNKNOWN_ELEMENT, exception.getError()),
+        () -> assertSame(person, works.getFirst().getEntity()));
+  }
+
+  /**
+   * An n-ary association joins distinct classifiers: an end cannot take the classifier of another end; it may keep
+   * its own.
+   */
+  @Test
+  @DisplayName("Association: an end of an n-ary association cannot take the classifier of another end")
+  void testDistinctEndsOfMulti() {
+    final ClassEntity shop = model.add(new ClassEntity(model.nextId(), "Shop"));
+    final Multi multi = model.add(new Multi(model.nextId(), List.of(person, company, shop)));
+    final Role first = multi.getRoles().getFirst();
+    final ModelException exception = assertThrows(ModelException.class, () -> first.setEntity(company));
+    first.setEntity(person);
+    assertAll(
+        () -> assertEquals(ValidationError.DUPLICATE_ELEMENT, exception.getError()),
+        () -> assertSame(person, first.getEntity()));
+  }
 }

@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -276,6 +277,27 @@ final class DiagramTest {
     final List<Point> route = List.of(Point.ORIGIN, new Point(SIZE, SIZE));
     diagram.putEdge(EDGE, EDGE_LAYOUT.withPoints(route));
     assertEquals(route, diagram.edge(EDGE).orElseThrow().points());
+  }
+
+  /**
+   * The order of drawing of the classifiers changes, and only a real change is notified.
+   */
+  @Test
+  @DisplayName("Order: the classifiers of a diagram are brought to the front or sent to the back")
+  void testOrder() {
+    final List<Diagram> changes = new ArrayList<>();
+    final Diagram diagram = recorded(changes);
+    diagram.putNode(NODE, NODE_LAYOUT);
+    diagram.putNode(HIDDEN, NODE_LAYOUT);
+    changes.clear();
+    final boolean front = diagram.order(Set.of(NODE), ZOrder.FRONT);
+    final boolean again = diagram.order(Set.of(NODE), ZOrder.FRONT);
+    assertAll(
+        () -> assertTrue(front),
+        () -> assertFalse(again),
+        () -> assertEquals(List.of(HIDDEN, NODE), List.copyOf(diagram.getNodes().keySet())),
+        () -> assertSame(NODE_LAYOUT, diagram.node(NODE).orElseThrow()),
+        () -> assertEquals(1, changes.size()));
   }
 
 }

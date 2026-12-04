@@ -7,7 +7,6 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
@@ -28,13 +27,13 @@ final class DiagramStyleTest {
    * The default style is the one of Slyum 5.x: Ubuntu 12, plain, without gradient.
    */
   @Test
-  @DisplayName("Style: the default style is Ubuntu 12, plain, without gradient")
+  @DisplayName("Style: the default style is Ubuntu 12, plain, with medium jumps")
   void testDefault() {
     assertAll(
         () -> assertEquals(new FontSpec(DiagramStyle.FONT_FAMILY, DiagramStyle.FONT_SIZE, false, false),
                            STYLE.font()),
         () -> assertEquals(Rgb.parse("#f1f1f3"), STYLE.background()),
-        () -> assertFalse(STYLE.gradient()));
+        () -> assertEquals(DiagramStyle.DEFAULT_JUMPS, STYLE.jumps()));
   }
 
   /**
@@ -44,7 +43,7 @@ final class DiagramStyleTest {
   @DisplayName("Style: the stereotypes are one point smaller, but at least one point")
   void testStereotypeFont() {
     final DiagramStyle tiny = new DiagramStyle(new FontSpec("Ubuntu", TINY, false, false), STYLE.text(),
-                                               STYLE.border(), STYLE.background(), true);
+                                               STYLE.border(), STYLE.background(), 0);
     assertAll(
         () -> assertEquals(STEREOTYPE_SIZE, STYLE.stereotypeFont().size()),
         () -> assertEquals(1, tiny.stereotypeFont().size()));
@@ -70,13 +69,30 @@ final class DiagramStyleTest {
     final FontSpec font = STYLE.font();
     assertAll(
         () -> assertThrows(NullPointerException.class, () -> new DiagramStyle(null, Rgb.BLACK, Rgb.BLACK, Rgb.WHITE,
-                                                                               false)),
+                                                                               0)),
         () -> assertThrows(NullPointerException.class, () -> new DiagramStyle(font, null, Rgb.BLACK, Rgb.WHITE,
-                                                                               false)),
+                                                                               0)),
         () -> assertThrows(NullPointerException.class, () -> new DiagramStyle(font, Rgb.BLACK, null, Rgb.WHITE,
-                                                                               false)),
+                                                                               0)),
         () -> assertThrows(NullPointerException.class, () -> new DiagramStyle(font, Rgb.BLACK, Rgb.BLACK, null,
-                                                                               false)));
+                                                                               0)));
+  }
+
+  /**
+   * The radius of the jumps is zero (no jump) or positive.
+   */
+  @Test
+  @DisplayName("Style: the radius of the jumps cannot be negative")
+  void testJumps() {
+    final FontSpec font = STYLE.font();
+    assertAll(
+        () -> assertEquals(0, new DiagramStyle(font, Rgb.BLACK, Rgb.BLACK, Rgb.WHITE, 0).jumps()),
+        () -> assertThrows(IllegalArgumentException.class,
+                           () -> new DiagramStyle(font, Rgb.BLACK, Rgb.BLACK, Rgb.WHITE, -1)),
+        () -> assertThrows(IllegalArgumentException.class,
+                           () -> new DiagramStyle(font, Rgb.BLACK, Rgb.BLACK, Rgb.WHITE, Double.NaN)),
+        () -> assertThrows(IllegalArgumentException.class,
+                           () -> new DiagramStyle(font, Rgb.BLACK, Rgb.BLACK, Rgb.WHITE, Double.POSITIVE_INFINITY)));
   }
 
 }

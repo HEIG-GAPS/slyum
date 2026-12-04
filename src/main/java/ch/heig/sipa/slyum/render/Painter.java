@@ -77,15 +77,6 @@ public interface Painter {
   void fillRectangle(Rectangle bounds);
 
   /**
-   * Fills a rectangle with a vertical gradient, from a colour at the top to another at the bottom.
-   *
-   * @param bounds the rectangle.
-   * @param top the colour of the top side.
-   * @param bottom the colour of the bottom side.
-   */
-  void fillGradient(Rectangle bounds, Rgb top, Rgb bottom);
-
-  /**
    * Draws the outline of the ellipse inscribed in a rectangle.
    *
    * @param bounds the rectangle.

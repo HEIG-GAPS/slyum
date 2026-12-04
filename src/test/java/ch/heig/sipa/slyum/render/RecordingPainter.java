@@ -26,8 +26,6 @@ public final class RecordingPainter implements Painter {
   public static final String STROKE_RECTANGLE = "strokeRectangle";
   /** The name of {@link #fillRectangle}. */
   public static final String FILL_RECTANGLE = "fillRectangle";
-  /** The name of {@link #fillGradient}. */
-  public static final String FILL_GRADIENT = "fillGradient";
   /** The name of {@link #strokeOval}. */
   public static final String STROKE_OVAL = "strokeOval";
   /** The name of {@link #fillOval}. */
@@ -202,18 +200,6 @@ public final class RecordingPainter implements Painter {
   @Override
   public void fillRectangle(final Rectangle bounds) {
     log(FILL_RECTANGLE, bounds);
-  }
-
-  /**
-   * Records a gradient.
-   *
-   * @param bounds the rectangle.
-   * @param top the colour at the top.
-   * @param bottom the colour at the bottom.
-   */
-  @Override
-  public void fillGradient(final Rectangle bounds, final Rgb top, final Rgb bottom) {
-    log(FILL_GRADIENT, bounds, top, bottom);
   }
 
   /**

@@ -54,8 +54,6 @@ public final class EntityFigure {
   public static final double MIN_WIDTH = 100;
   /** The width of the border, as Slyum 5.x. */
   private static final double BORDER_WIDTH = 1.2;
-  /** The ratio of the colour at the bottom of a gradient. */
-  private static final double GRADIENT_DARKER = 0.85;
   /** The factor of the half of a length. */
   private static final double HALF = 0.5;
   /** The index of the line of the stereotype. */
@@ -325,12 +323,8 @@ public final class EntityFigure {
    * @param style the style of the diagram.
    */
   public void paint(final Painter painter, final DiagramStyle style) {
-    if (style.gradient()) {
-      painter.fillGradient(bounds, fill, darker(fill));
-    } else {
-      painter.setFill(fill);
-      painter.fillRectangle(bounds);
-    }
+    painter.setFill(fill);
+    painter.fillRectangle(bounds);
     painter.setStroke(style.border(), BORDER_WIDTH, LineStyle.SOLID);
     painter.strokeRectangle(bounds);
     for (final double y : separators) {
@@ -347,18 +341,6 @@ public final class EntityFigure {
         painter.strokeLine(start, start.translate(width, 0));
       }
     }
-  }
-
-  /**
-   * Returns a darker colour, for the bottom of a gradient.
-   *
-   * @param color the colour.
-   *
-   * @return the colour darkened.
-   */
-  private static Rgb darker(final Rgb color) {
-    return new Rgb((int) (color.red() * GRADIENT_DARKER), (int) (color.green() * GRADIENT_DARKER),
-                   (int) (color.blue() * GRADIENT_DARKER), color.alpha());
   }
 
 }

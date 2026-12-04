@@ -276,4 +276,23 @@ final class MethodTest {
         () -> assertEquals("+ Person ()", constructor.toText(ParametersView.DEFAULT, true)));
   }
 
+  /**
+   * An operation of an interface stays abstract; it may be made concrete once detached.
+   */
+  @Test
+  @DisplayName("Feature: an operation of an interface cannot be made concrete")
+  void testConcreteInInterface() {
+    final InterfaceEntity runnable = new InterfaceEntity(1, "Runnable");
+    final Method method = new Method("run", Type.VOID, Visibility.PUBLIC);
+    runnable.addMethod(method);
+    final ModelException exception = assertThrows(ModelException.class, () -> method.setAbstract(false));
+    method.setAbstract(true);
+    final boolean kept = method.isAbstract();
+    runnable.removeMethod(method);
+    method.setAbstract(false);
+    assertAll(
+        () -> assertEquals(ValidationError.CONCRETE_METHOD_IN_INTERFACE, exception.getError()),
+        () -> assertTrue(kept),
+        () -> assertFalse(method.isAbstract()));
+  }
 }

@@ -2,6 +2,9 @@ package ch.heig.sipa.slyum.persistence;
 
 import ch.heig.sipa.slyum.geometry.Rectangle;
 import ch.heig.sipa.slyum.geometry.Rgb;
+import ch.heig.sipa.slyum.model.uml14.ClassDisplay;
+import ch.heig.sipa.slyum.model.uml14.ParametersView;
+import ch.heig.sipa.slyum.model.uml14.ViewEntity;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -39,6 +42,11 @@ final class SettingsStoreTest {
   private static final double MAX_WIDTH = 10_000;
   /** Fictitious side panels: widths in pixels, the properties hidden. */
   private static final Settings.Panels PANELS = new Settings.Panels(250.5, 320, true, false);
+  /** Preferences of the diagrams where every value differs from the default one. */
+  private static final Drawing DRAWING = new Drawing(
+      Rgb.parse("#102030"), Rgb.parse("#405060"), Rgb.parse("#708090"), Drawing.MIN_OPACITY, 14,
+      Drawing.Jumps.SMALL, Settings.MAX_COLORS, false, false,
+      new ClassDisplay(ViewEntity.ONLY_METHODS, ParametersView.TYPE, false, false));
 
   /**
    * Writes the file of the settings of a folder.
@@ -78,7 +86,7 @@ final class SettingsStoreTest {
    * @return the settings.
    */
   private static Settings changed(final Path folder) {
-    Settings settings = Settings.DEFAULT.withTheme(Settings.Theme.DARK).withCheckUpdates(false).withGradient(true)
+    Settings settings = Settings.DEFAULT.withTheme(Settings.Theme.DARK).withCheckUpdates(false).withDrawing(DRAWING)
                                         .withGrid(false)
                                         .withWindow(WINDOW, true, PANELS)
                                         .withColor(Rgb.parse("#112233")).withColor(Rgb.parse("#445566"));
@@ -146,14 +154,14 @@ final class SettingsStoreTest {
   void testPlainMove(@TempDir final Path folder) throws IOException {
     final SettingsStore store = new SettingsStore(folder);
     final List<List<CopyOption>> moves = new ArrayList<>();
-    store.save(Settings.DEFAULT.withGradient(true), (source, target, options) -> {
+    store.save(Settings.DEFAULT.withGrid(false), (source, target, options) -> {
       moves.add(List.of(options));
       if (List.of(options).contains(StandardCopyOption.ATOMIC_MOVE)) {
         throw new AtomicMoveNotSupportedException(source.toString(), target.toString(), "fictitious");
       }
       Files.move(source, target, options);
     });
-    assertAll(() -> assertTrue(store.load().gradient()),
+    assertAll(() -> assertFalse(store.load().grid()),
               () -> assertEquals(List.of(List.of(StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING),
                                          List.of(StandardCopyOption.REPLACE_EXISTING)), moves),
               () -> assertEquals(List.of(SettingsStore.FILE), files(folder)));
@@ -170,11 +178,11 @@ final class SettingsStoreTest {
   @DisplayName("Settings store: a failed save keeps the previous file and removes the temporary file")
   void testFailedMove(@TempDir final Path folder) throws IOException {
     final SettingsStore store = new SettingsStore(folder);
-    store.save(Settings.DEFAULT.withGradient(true));
+    store.save(Settings.DEFAULT.withGrid(false));
     assertThrows(IOException.class, () -> store.save(Settings.DEFAULT, (source, target, options) -> {
       throw new IOException("fictitious");
     }));
-    assertAll(() -> assertTrue(store.load().gradient()),
+    assertAll(() -> assertFalse(store.load().grid()),
               () -> assertEquals(List.of(SettingsStore.FILE), files(folder)));
   }
 
@@ -188,7 +196,7 @@ final class SettingsStoreTest {
   @Test
   @DisplayName("Settings store: a malformed file gives the default settings")
   void testMalformed(@TempDir final Path folder) throws IOException {
-    assertEquals(Settings.DEFAULT, store(folder, "gradient=true", "theme=\\uZZZZ").load());
+    assertEquals(Settings.DEFAULT, store(folder, "grid=false", "theme=\\uZZZZ").load());
   }
 
   /**
@@ -218,7 +226,10 @@ final class SettingsStoreTest {
     final Settings settings = store(folder, "theme=PURPLE", "checkUpdates=maybe", "maximized=true",
                                     "treeWidth=-1", "propertiesWidth=wide", "window=1,2,3",
                                     "recent.0=\\u0000", "recent.1=valid.slyum", "lastFolder=a\\u0000b",
-                                    "gradient=TRUE", "color.0=red", "color.1=#abcdef").load();
+                                    "grid=FALSE", "color.0=red", "color.1=#abcdef", "classColor=red",
+                                    "background=", "gridColor=blue", "gridOpacity=500", "fontSize=big",
+                                    "jumps=HUGE", "recentColors=0", "display.entities=SOME",
+                                    "display.parameters=DEFAULT").load();
     assertAll(() -> assertEquals(Settings.Theme.SYSTEM, settings.theme()),
               () -> assertFalse(settings.checkUpdates()),
               () -> assertTrue(settings.maximized()),
@@ -226,8 +237,9 @@ final class SettingsStoreTest {
               () -> assertNull(settings.window()),
               () -> assertEquals(List.of(Path.of("valid.slyum")), settings.recent()),
               () -> assertNull(settings.lastFolder()),
-              () -> assertTrue(settings.gradient()),
-              () -> assertEquals(List.of(Rgb.parse("#abcdef")), settings.colors()));
+              () -> assertFalse(settings.grid()),
+              () -> assertEquals(List.of(Rgb.parse("#abcdef")), settings.colors()),
+              () -> assertEquals(Drawing.DEFAULT, settings.drawing()));
   }
 
   /**

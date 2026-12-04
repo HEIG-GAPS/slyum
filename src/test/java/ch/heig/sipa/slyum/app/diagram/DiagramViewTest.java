@@ -72,6 +72,8 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -906,8 +908,9 @@ final class DiagramViewTest {
     context(robot, view, center(view, e), "menu.delete");
     assertAll(
         () -> assertEquals(List.of(), nothing),
-        () -> assertEquals(List.of("Add an attribute", "Add an operation", "Adjust the width", "Duplicate", "Colour…",
-                                   "Default colour", "Hide from this diagram", "Delete"), items),
+        () -> assertEquals(List.of("Add an attribute", "Add an operation", "Abstract", "Adjust the width", "Duplicate",
+                                   "Arrange", "New note", "Colour…", "Default colour", "Hide from this diagram",
+                                   "Delete"), items),
         () -> assertEquals("Add a literal", enumItems.getFirst()),
         () -> assertEquals("- size : int", a.getAttributes().getFirst().toText()),
         () -> assertEquals("grow", a.getMethods().getFirst().getName()),
@@ -935,7 +938,7 @@ final class DiagramViewTest {
     final Entity a = model.getEntities().getFirst();
     final DiagramView view = show(robot, project);
     robot.interact(() -> view.selection().clear());
-    robot.interact(view::duplicateSelection);
+    robot.interact(view.actions()::duplicateSelection);
     final List<String> before = List.copyOf(recorded);
     context(robot, view, center(view, a), "menu.duplicate");
     final List<Selected> selected = List.copyOf(view.selection());
@@ -974,22 +977,22 @@ final class DiagramViewTest {
     final DiagramView view = show(robot, project);
     robot.interact(() -> {
       view.selectAll();
-      view.chooseColor();
+      view.actions().chooseColor();
     });
     final List<Rgb> chosen = List.of(diagram.edge(binary.getId()).orElseThrow().color(),
                                      diagram.multi(multi.getId()).orElseThrow().color(),
                                      diagram.getNotes().getFirst().color());
-    robot.interact(view::resetColor);
+    robot.interact(view.actions()::resetColor);
     final List<Rgb> reset = List.of(diagram.edge(binary.getId()).orElseThrow().color(),
                                     diagram.multi(multi.getId()).orElseThrow().color(),
                                     diagram.getNotes().getFirst().color());
     robot.interact(() -> {
       view.selection().setAll(Selected.note(0));
-      view.hideSelection();
+      view.actions().hideSelection();
       view.selection().setAll(Selected.note(0));
-      view.deleteSelection();
+      view.actions().deleteSelection();
       view.selection().clear();
-      view.chooseColor();
+      view.actions().chooseColor();
     });
     assertAll(
         () -> assertEquals(List.of(CHOSEN), chosen.stream().distinct().toList()),
@@ -1018,7 +1021,8 @@ final class DiagramViewTest {
                                                                       false, null)));
     final ContextMenu menu = Window.getWindows().stream().filter(ContextMenu.class::isInstance)
                                    .map(ContextMenu.class::cast).filter(Window::isShowing).findFirst().orElseThrow();
-    final Menu colors = menu.getItems().stream().filter(Menu.class::isInstance).map(Menu.class::cast).findFirst()
+    final Menu colors = menu.getItems().stream().filter(Menu.class::isInstance).map(Menu.class::cast)
+                            .filter(item -> TEXTS.getString("menu.color.recent").equals(item.getText())).findFirst()
                             .orElseThrow();
     final List<String> texts = colors.getItems().stream().map(MenuItem::getText).toList();
     final boolean icons = colors.getItems().getFirst().getGraphic() != null
@@ -1031,7 +1035,7 @@ final class DiagramViewTest {
     robot.interact(() -> {
       view.recentColors().clear();
       view.selection().clear();
-      view.applyColor(CHOSEN);
+      view.actions().applyColor(CHOSEN);
     });
     final List<String> without = context(robot, view, point, null);
     assertAll(
@@ -1116,7 +1120,7 @@ final class DiagramViewTest {
     robot.interact(() -> {
       view.selectAll();
       view.setDiagramStyle(new DiagramStyle(DiagramStyle.DEFAULT.font(), DiagramStyle.DEFAULT.text(),
-                                            DiagramStyle.DEFAULT.border(), DiagramStyle.DEFAULT.background(), true));
+                                            DiagramStyle.DEFAULT.border(), DiagramStyle.DEFAULT.background(), 0));
     });
     assertAll(
         () -> assertEquals(List.of(a), revealed),
@@ -1240,10 +1244,10 @@ final class DiagramViewTest {
     key(robot, view, KeyCode.F2, false);
     final boolean edited = editor().isPresent();
     robot.interact(() -> {
-      view.applyColor(CHOSEN);
-      view.deleteSelection();
+      view.actions().applyColor(CHOSEN);
+      view.actions().deleteSelection();
       view.selection().setAll(Selected.line(id));
-      view.hideSelection();
+      view.actions().hideSelection();
     });
     final Diagram diagram = view.diagram();
     assertAll(
@@ -1255,7 +1259,7 @@ final class DiagramViewTest {
         () -> assertFalse(items.contains(TEXTS.getString("menu.hide"))),
         () -> assertFalse(edited),
         () -> assertEquals(CHOSEN, diagram.edge(id).orElseThrow().color()),
-        () -> assertEquals(Rgb.WHITE, diagram.node(id).orElseThrow().color()),
+        () -> assertEquals(DiagramView.NEW_COLOR, diagram.node(id).orElseThrow().color()),
         () -> assertTrue(project.getModel().find(id).isPresent()),
         () -> assertTrue(diagram.shows(id)),
         () -> assertTrue(recorded.contains("action.bend")));
@@ -1316,7 +1320,7 @@ final class DiagramViewTest {
     final Point first = LinkFigure.middle(noteLine(view, 0).subList(0, 2));
     context(robot, view, first, "menu.bend.remove");
     final int straight = diagram.getNotes().getFirst().links().getFirst().route().points().size();
-    robot.interact(view::chooseColor);
+    robot.interact(view.actions()::chooseColor);
     final Rgb chosen = diagram.getNotes().getFirst().links().getFirst().route().color();
     final List<String> items = context(robot, view, LinkFigure.middle(noteLine(view, 0)), "menu.delete");
     robot.interact(() -> {
@@ -1500,7 +1504,8 @@ final class DiagramViewTest {
     final int dense = pixel(robot, view, dot, dot);
     robot.interact(() -> {
       view.zoomProperty().set(1);
-      view.setDiagramStyle(new DiagramStyle(DiagramStyle.DEFAULT.font(), Rgb.WHITE, Rgb.WHITE, Rgb.BLACK, false));
+      view.setDiagramStyle(new DiagramStyle(DiagramStyle.DEFAULT.font(), Rgb.WHITE, Rgb.WHITE, Rgb.BLACK,
+                                            DiagramStyle.DEFAULT_JUMPS));
     });
     final int dark = pixel(robot, view, dot, dot);
     robot.interact(() -> {
@@ -1518,6 +1523,48 @@ final class DiagramViewTest {
         () -> assertEquals(Rgb.BLACK.argb(), none),
         () -> assertEquals(0, view.diagram().getGridSize()),
         () -> assertEquals(List.of("action.grid"), recorded));
+  }
+
+  /**
+   * The preferences of the settings: a new class takes the colour chosen, a new generalization is not routed when the
+   * automatic route is off, the dots of the grid take the colour chosen, and a link refused is explained by the
+   * handler set.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Preferences: the colour of the new classes, the route of the generalizations, the grid, the refusals")
+  void testPreferences(final FxRobot robot) {
+    final Project project = twoClasses();
+    final Entity a = project.getModel().getEntities().getFirst();
+    final Entity b = project.getModel().getEntities().getLast();
+    final InterfaceEntity i = place(project, project.getDiagrams().getFirst(),
+                                    new InterfaceEntity(project.getModel().nextId(), "I"), LEFT, EMPTY);
+    final DiagramView view = show(robot, project);
+    final List<ModelException> refused = new ArrayList<>();
+    final ViewPreferences preferences = new ViewPreferences(CHOSEN, Rgb.BLACK, 1, false);
+    robot.interact(() -> {
+      view.setPreferences(preferences);
+      view.setOnRefused(refused::add);
+      view.toolProperty().set(Tool.INHERITANCE);
+    });
+    drag(robot, view, center(view, b), center(view, a));
+    robot.interact(() -> view.toolProperty().set(Tool.INHERITANCE));
+    drag(robot, view, center(view, i), center(view, a));
+    robot.interact(() -> view.toolProperty().set(Tool.CLASS));
+    click(robot, view, new Point(EMPTY, TOP));
+    robot.interact(view::commitEdit);
+    final Entity created = project.getModel().getEntities().getLast();
+    final Inheritance inheritance = project.getModel().elementsOf(Inheritance.class).getFirst();
+    final int dot = view.diagram().getGridSize();
+    assertAll(
+        () -> assertSame(preferences, view.preferences()),
+        () -> assertEquals(CHOSEN, view.diagram().node(created.getId()).orElseThrow().color()),
+        () -> assertTrue(view.diagram().edge(inheritance.getId()).orElseThrow().points().isEmpty()),
+        () -> assertEquals(1, refused.size()),
+        () -> assertEquals(Rgb.BLACK.argb(), pixel(robot, view, dot, dot)),
+        () -> assertThrows(NullPointerException.class, () -> view.setOnRefused(null)),
+        () -> assertThrows(NullPointerException.class, () -> view.setPreferences(null)));
   }
 
 }

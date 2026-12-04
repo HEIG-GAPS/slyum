@@ -92,4 +92,16 @@ public final class Binary extends Association {
     return getRoles().getLast();
   }
 
+  /**
+   * Exchanges the classifiers of the two ends, as "Change orientation" of Slyum 5.x: the names, visibilities and
+   * multiplicities of the roles, the kind (the diamond stays at the first end) and the navigability stay at their
+   * place, so that an aggregation or a composition drawn the wrong way is turned around.
+   */
+  public void reverse() {
+    final Entity first = getFirst().getEntity();
+    getFirst().replaceEntity(getSecond().getEntity());
+    getSecond().replaceEntity(first);
+    changed();
+  }
+
 }

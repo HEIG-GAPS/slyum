@@ -271,29 +271,21 @@ final class EntityFigureTest {
         () -> assertEquals(List.of("Book", attribute.text(), figure.lines().get(METHOD_LINE).text()),
                            painter.texts()),
         () -> assertEquals(STYLE.text(), painter.calls(RecordingPainter.FILL_TEXT).getFirst().fill()),
-        () -> assertTrue(painter.calls(RecordingPainter.FILL_GRADIENT).isEmpty()));
+        () -> assertFalse(painter.calls(RecordingPainter.FILL_RECTANGLE).isEmpty()));
   }
 
   /**
-   * With the option of a gradient, the classifier goes from its colour to a darker one; on a dark colour, its texts
-   * are white.
+   * A classifier is filled with its colour; on a dark colour, its texts are white.
    */
   @Test
-  @DisplayName("Classifier: the gradient goes to a darker colour, the texts are white on a dark colour")
-  void testGradient() {
-    final DiagramStyle gradient = new DiagramStyle(STYLE.font(), STYLE.text(), STYLE.border(), STYLE.background(),
-                                                   true);
+  @DisplayName("Classifier: a classifier is filled with its colour, the texts are white on a dark colour")
+  void testDarkFill() {
     final EntityFigure figure = EntityFigure.layout(new ClassEntity(1, "Shelf"), NODE.withColor(DARK),
-                                                    ClassDisplay.DEFAULT, gradient, MEASURER);
+                                                    ClassDisplay.DEFAULT, STYLE, MEASURER);
     final RecordingPainter painter = new RecordingPainter();
-    figure.paint(painter, gradient);
-    final RecordingPainter.Call call = painter.calls(RecordingPainter.FILL_GRADIENT).getFirst();
-    final Rgb bottom = call.argument(2, Rgb.class);
+    figure.paint(painter, STYLE);
     assertAll(
-        () -> assertEquals(DARK, call.argument(1, Rgb.class)),
-        () -> assertTrue(bottom.blue() < DARK.blue()),
-        () -> assertEquals(DARK.alpha(), bottom.alpha()),
-        () -> assertTrue(painter.calls(RecordingPainter.FILL_RECTANGLE).isEmpty()),
+        () -> assertEquals(DARK, painter.calls(RecordingPainter.FILL_RECTANGLE).getFirst().fill()),
         () -> assertEquals(Rgb.WHITE, painter.calls(RecordingPainter.FILL_TEXT).getFirst().fill()));
   }
 

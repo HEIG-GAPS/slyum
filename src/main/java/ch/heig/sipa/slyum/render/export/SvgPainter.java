@@ -22,7 +22,7 @@ import java.util.Objects;
  *
  * <p><b>Algorithm</b>: each operation of the {@link Painter} appends one element to the body of the document, with
  * the current stroke or fill as presentation attributes (colour, opacity when the colour is translucent, width,
- * dashes). A gradient and a clip add a {@code linearGradient} or a {@code clipPath} to the definitions, referenced by
+ * dashes). A clip adds a {@code clipPath} to the definitions, referenced by
  * an identifier. A translation, a scale and a clip open a group ({@code <g transform>}, {@code <g clip-path>}); a
  * restore closes the groups opened since the matching save, so that the nesting of the groups follows the stack of the
  * states. The texts keep their spaces ({@code xml:space="preserve"}) and are fitted to the width given by the
@@ -60,7 +60,7 @@ public final class SvgPainter implements Painter {
   private final double width;
   /** The height of the document. */
   private final double height;
-  /** The definitions: gradients and clips. */
+  /** The definitions: the clips. */
   private final StringBuilder definitions = new StringBuilder();
   /** The elements drawn. */
   private final StringBuilder body = new StringBuilder();
@@ -129,14 +129,6 @@ public final class SvgPainter implements Painter {
   @Override
   public void fillRectangle(final Rectangle bounds) {
     body.append(rectangle(bounds)).append(fillAttributes(pen.fill())).append("/>\n");
-  }
-
-  @Override
-  public void fillGradient(final Rectangle bounds, final Rgb top, final Rgb bottom) {
-    final String id = ID_PREFIX + "gradient-" + newId();
-    definitions.append("<linearGradient id=\"").append(id).append("\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">")
-               .append(stop("0", top)).append(stop("1", bottom)).append("</linearGradient>\n");
-    body.append(rectangle(bounds)).append(" fill=\"url(#").append(id).append(")\"/>\n");
   }
 
   @Override
@@ -286,19 +278,6 @@ public final class SvgPainter implements Painter {
       return paint;
     }
     return paint + " " + name + "-opacity=\"" + opacity(color) + '"';
-  }
-
-  /**
-   * Returns a stop of a gradient.
-   *
-   * @param offset the offset of the stop, {@code 0} or {@code 1}.
-   * @param color its colour.
-   *
-   * @return the element.
-   */
-  private static String stop(final String offset, final Rgb color) {
-    return "<stop offset=\"" + offset + "\" stop-color=\"" + opaque(color) + "\" stop-opacity=\"" + opacity(color)
-           + "\"/>";
   }
 
   /**

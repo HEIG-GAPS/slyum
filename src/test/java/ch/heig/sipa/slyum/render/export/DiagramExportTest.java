@@ -34,6 +34,7 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -55,11 +56,8 @@ final class DiagramExportTest {
       DiagramExport.MARGIN, new DiagramExport.TitleBlock(List.of(new DiagramExport.Field("View", TITLE),
                                                                  new DiagramExport.Field("Description", DESCRIPTION))),
       true);
-  /** The style of Slyum 5.x with the gradient. */
-  private static final DiagramStyle GRADIENT = new DiagramStyle(DiagramStyle.DEFAULT.font(),
-                                                                DiagramStyle.DEFAULT.text(),
-                                                                DiagramStyle.DEFAULT.border(),
-                                                                DiagramStyle.DEFAULT.background(), true);
+  /** The style of Slyum 5.x. */
+  private static final DiagramStyle STYLE = DiagramStyle.DEFAULT;
   /** The precision of the sizes read back. */
   private static final double PRECISION = 1e-2;
   /** The pixels of a small picture. */
@@ -82,7 +80,7 @@ final class DiagramExportTest {
   void setUp() throws IOException, URISyntaxException {
     final URL url = Objects.requireNonNull(DiagramExportTest.class.getResource(DIAGRAM), DIAGRAM);
     final Project project = SlyImporter.read(Path.of(url.toURI()), "Diagram").project();
-    figures = ClassDiagramFigures.layout(project, project.getDiagrams().getFirst(), GRADIENT, measurer);
+    figures = ClassDiagramFigures.layout(project, project.getDiagrams().getFirst(), STYLE, measurer);
   }
 
   /**
@@ -97,7 +95,7 @@ final class DiagramExportTest {
    */
   private byte[] export(final DiagramExport.Format format, final DiagramExport.Options options) throws IOException {
     final ByteArrayOutputStream out = new ByteArrayOutputStream();
-    DiagramExport.write(format, figures, GRADIENT, measurer, options, out);
+    DiagramExport.write(format, figures, STYLE, measurer, options, out);
     return out.toByteArray();
   }
 
@@ -154,7 +152,7 @@ final class DiagramExportTest {
   @Test
   @DisplayName("Export: the page is the bounds of the figures grown by the margin of Slyum 5.x")
   void testSize() {
-    final Dimension size = DiagramExport.size(figures, GRADIENT, measurer, DiagramExport.Options.DEFAULT);
+    final Dimension size = DiagramExport.size(figures, STYLE, measurer, DiagramExport.Options.DEFAULT);
     assertAll(() -> assertEquals(figures.bounds().width() + 2 * DiagramExport.MARGIN, size.width(), PRECISION),
               () -> assertEquals(figures.bounds().height() + 2 * DiagramExport.MARGIN, size.height(), PRECISION));
   }
@@ -169,11 +167,11 @@ final class DiagramExportTest {
   void testSvg() throws Exception {
     final String svg = new String(export(DiagramExport.Format.SVG, DECORATED), StandardCharsets.UTF_8);
     final Element root = SvgPainterTest.parse(svg).getDocumentElement();
-    final Dimension size = DiagramExport.size(figures, GRADIENT, measurer, DECORATED);
+    final Dimension size = DiagramExport.size(figures, STYLE, measurer, DECORATED);
     assertAll(() -> assertEquals(Decimals.format(size.width()), root.getAttribute("width")),
               () -> assertTrue(svg.contains(">" + TITLE + "</text>")),
               () -> assertTrue(svg.contains(">on two lines</text>")),
-              () -> assertTrue(svg.contains("linearGradient")));
+              () -> assertFalse(svg.contains("linearGradient")));
   }
 
   /**
@@ -184,9 +182,9 @@ final class DiagramExportTest {
   @Test
   @DisplayName("Export: paint draws the same page as the export, for the PNG pictures of the application")
   void testPaint() throws IOException {
-    final Dimension size = DiagramExport.size(figures, GRADIENT, measurer, DECORATED);
+    final Dimension size = DiagramExport.size(figures, STYLE, measurer, DECORATED);
     final SvgPainter painter = new SvgPainter(measurer, size.width(), size.height());
-    DiagramExport.paint(painter, figures, GRADIENT, DECORATED);
+    DiagramExport.paint(painter, figures, STYLE, DECORATED);
     assertEquals(painter.document(), new String(export(DiagramExport.Format.SVG, DECORATED), StandardCharsets.UTF_8));
   }
 
@@ -200,7 +198,7 @@ final class DiagramExportTest {
   void testEps() throws IOException {
     final String eps = new String(export(DiagramExport.Format.EPS, DiagramExport.Options.DEFAULT),
                                   StandardCharsets.US_ASCII);
-    final Dimension size = DiagramExport.size(figures, GRADIENT, measurer, DiagramExport.Options.DEFAULT);
+    final Dimension size = DiagramExport.size(figures, STYLE, measurer, DiagramExport.Options.DEFAULT);
     assertAll(() -> assertTrue(eps.startsWith("%!PS-Adobe-3.0 EPSF-3.0\n")),
               () -> assertTrue(eps.contains("%%BoundingBox: 0 0 " + (long) Math.ceil(size.width()) + ' '
                                             + (long) Math.ceil(size.height()) + '\n')));
@@ -214,7 +212,7 @@ final class DiagramExportTest {
   @Test
   @DisplayName("Export: PDF is one page of the size of the page, with the name extractable")
   void testPdf() throws IOException {
-    final Dimension size = DiagramExport.size(figures, GRADIENT, measurer, DECORATED);
+    final Dimension size = DiagramExport.size(figures, STYLE, measurer, DECORATED);
     try (PDDocument document = Loader.loadPDF(export(DiagramExport.Format.PDF, DECORATED))) {
       final PDRectangle page = document.getPage(0).getMediaBox();
       assertAll(() -> assertEquals(size.width(), page.getWidth(), PRECISION),
@@ -235,7 +233,7 @@ final class DiagramExportTest {
   void testSave(@TempDir final Path folder) throws IOException {
     final Path file = folder.resolve("diagram.svg");
     Files.writeString(file, "previous");
-    DiagramExport.save(DiagramExport.Format.SVG, figures, GRADIENT, measurer, DECORATED, file);
+    DiagramExport.save(DiagramExport.Format.SVG, figures, STYLE, measurer, DECORATED, file);
     assertAll(() -> assertArrayEquals(export(DiagramExport.Format.SVG, DECORATED), Files.readAllBytes(file)),
               () -> assertEquals(List.of("diagram.svg"), files(folder)));
   }

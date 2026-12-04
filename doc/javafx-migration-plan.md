@@ -70,7 +70,7 @@ replaced by:
 |---|---|
 | `java.awt.Point`, `Rectangle`, `Dimension`, `Polygon`, `geom.*` | `geometry.Point`, `Rectangle`, `Dimension`, `Polygon`, `Line` (same mutable API subset, so that the arithmetic of the components is kept) |
 | `java.awt.Color` | `geometry.Rgb` (record, ARGB), converted to `javafx.scene.paint.Color` by the `app` |
-| `Graphics2D` | `render.Painter` (lines, rectangles, round rectangles, polygons, ellipses, text, strokes and dashes, gradients, transforms, clip, alpha) |
+| `Graphics2D` | `render.Painter` (lines, rectangles, round rectangles, polygons, ellipses, text, strokes and dashes, transforms, clip, alpha) |
 | `FontMetrics` | `render.TextMeasurer` (width, ascent, descent, line height of a `render.FontSpec`), measured by JavaFX `Text` in the `app` |
 | `JComponent.paintComponent`, `repaint(Rectangle)` | `app.diagram.DiagramView` (a `ScrollPane` holding the `Canvas`), redrawn after each change |
 | `MouseListener`, `MouseMotionListener` | The JavaFX `MouseEvent`, `ScrollEvent`, `ZoomEvent` and `ContextMenuEvent`, handled by `DiagramView`, their position divided by the zoom |
@@ -195,7 +195,7 @@ on GitHub ([`AGENTS.md`](../AGENTS.md) §7): `slyum-6.0.0-alpha.N` while feature
 |---|---|---|
 | Opening from the Finder | JavaFX has no open-file events on macOS; only `java.awt.Desktop` (forbidden) provides them | Decision of the maintainer pending ([`DESIGN.md`](../DESIGN.md) §14) |
 | Text measure | `Graphics2D` and JavaFX measure text differently: the widths of the entities change slightly; the saved bounds of 5.x stay valid (the entities are resized to their content when needed) | Accepted |
-| Gradients | 5.x paints the entities and the background with optional gradients: kept through `Painter.fillLinearGradient` | Kept |
+| Gradients | 5.x paints the entities and the background with optional gradients | Dropped (decided 2026-12-04): the classifiers are filled with their colour |
 | EPS export | Batik + FOP removed; a simple PostScript back-end (`EpsPainter`) replaces them | Kept |
 | Shortcuts | Some shortcuts of 5.x conflict with the conventions of the systems ([`DESIGN.md`](../DESIGN.md) §14) | Decided (2026-11-30): the shortcuts of each system |
 | Name of the project format | Extension of the new format and MIME type, used by the file associations of the installers | Decided (2026-11-30): `.slyum`, `application/x-slyum-project` |
@@ -214,7 +214,7 @@ on GitHub ([`AGENTS.md`](../AGENTS.md) §7): `slyum-6.0.0-alpha.N` while feature
 | 0 — Foundations | Done: documents, wiki submodule, `pom.xml`, Checkstyle, legacy build files removed, legacy sources under `legacy/`; automatic update (phase 6, core) ported from Jass Tournament with its tests |
 | 1 — Repackaging and toolkit-free core | Done for `geometry`, `model.uml14` (100 % covered), `model.project`; integrity gaps of the model listed in §8 |
 | 2 — Diagram on a JavaFX canvas | First version: `render` (Painter, figures of the classifiers, links, notes, n-ary associations, hit test), `app.diagram` (canvas, selection, move, resize, tools, two-click links, inline edition, context menu, zoom) |
-| 3 — Application shell | First version: `Launcher`, `SlyumApplication`, `MainWindow` (menus per system, tools, tree, tabs, properties, status bar, recent projects, drag and drop, settings, about), `Session` with undo/redo by snapshots, conversion with warning and copy, folder conversion, search (#113), duplicate, printing and page setup |
+| 3 — Application shell | First version: `Launcher`, `SlyumApplication`, `MainWindow` (menus per system, tools, tree, tabs, properties, status bar, recent projects, drag and drop, settings, about), `Session` with undo/redo by snapshots, conversion with warning and copy, folder conversion, search (#113), duplicate, printing and page setup; the remaining features of 5.x ported on 2026-12-04 (alignment, order of drawing, reversal of a relation, overrides and implementations, note attached, flags and order of a member from the diagram, zoom to the selection, folder of the project, file changed elsewhere, user manual in `guides/` and notes of the version, the settings of the diagrams); "Clean diagram" left to a decision of the maintainer, the grips mode, the zoom presets and the copy as an image dropped |
 | 4 — Persistence, exports, printing | Done: `.sly` importer (41 files of 2011–2023), project format (ZIP + XSD, lossless round trip of every file), conversion with copy, folder conversion, exports PNG/SVG/EPS/PDF (`render.export`, 100 % covered), printing on one page through `javafx.print` (`Printing`, printer of the system behind `Dialogs.Natives`) |
 | 5 — Internationalization | Bundles en-GB, fr-CH, de-CH, it-CH (330 keys) |
 | 6 — Automatic update | Core done (package `update`, tests); `UpdateController` with the application |
@@ -242,27 +242,25 @@ of each step are specified with the maintainer before it starts.
 
 ---
 
-## 8. Gaps found in the model (to fix)
+## 8. Gaps found in the model (fixed)
 
-Found by the tests of `model.uml14`; each one changes a behaviour, so it is fixed with a test naming the rule:
+Found by the tests of `model.uml14`, fixed on 2026-12-04 with a test naming each rule:
 
-- The setters of the relations (`Role.setEntity`, `Inheritance.setChild`/`setParent`, the setters of `InnerClass` and
-  `Dependency`, `AssociationClass.setAssociation`, `Multi.addEntity`) do not check that the classifier is in the model
-  (`UNKNOWN_ELEMENT`), as `ClassModel.add` does.
-- `Role.setEntity` can make an association class an end of its own association, and give an n-ary association the
-  same classifier twice.
-- `InterfaceEntity.addAttribute`/`addMethod` change the member before the position is checked.
-- `Method.setAbstract(false)` is accepted on an operation of an interface.
-- No check against a classifier inheriting from itself or a cycle of generalizations (no rule of Slyum 5.x; to be
-  decided by the maintainer).
-
----
+- The setters of the relations (`Role.setEntity`, `Inheritance`, `InnerClass`, `Dependency`,
+  `AssociationClass.setAssociation`, `Multi.addEntity`) check that the classifier or the association is in the model
+  (`UNKNOWN_ELEMENT`), as `ClassModel.add`.
+- An association class is never an end of its own association, even through other association classes
+  (`ASSOCIATION_CLASS_CYCLE`); it may be an end of another association with its own association class (decided by the
+  maintainer). An end of an n-ary association cannot take the classifier of another end (`DUPLICATE_ELEMENT`).
+- `InterfaceEntity.addAttribute`/`addMethod` check the position before changing the member.
+- `Method.setAbstract(false)` is refused on an operation of an interface (`CONCRETE_METHOD_IN_INTERFACE`).
+- No classifier inherits from itself, directly or through a cycle of generalizations (`INHERITANCE_CYCLE`).
 
 ## 9. Issues of GitHub
 
 The open issues of `github.com/HEIG-GAPS/slyum` (read on 2026-11-29) are taken into account by the migration: each
 one is fixed by the new version, or planned. An issue is closed on GitHub with the release that fixes it, its number
-cited in `changelog.md`.
+cited in `changelog.md`: the release workflow closes the open issues cited in the notes of the release.
 
 | Issue | Subject | Status in 6.0 |
 |---|---|---|

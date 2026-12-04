@@ -10,7 +10,7 @@ import java.util.Objects;
 
 /**
  * The settings of the user interface and its state: appearance, update check, window, panels, recent projects,
- * recent colours.
+ * recent colours, and the preferences of the diagrams ({@link Drawing}).
  *
  * <p>Immutable, safe for concurrent use: the window replaces its settings when they change.</p>
  *
@@ -21,21 +21,20 @@ import java.util.Objects;
  * @param panels the widths of the tree of the project and of the properties panel, and whether they are shown.
  * @param recent the recent projects, the most recent first, at most {@value #MAX_RECENT}.
  * @param lastFolder the folder of the last project opened or saved, or {@code null}.
- * @param gradient {@code true} to fill the classifiers with a gradient.
  * @param grid {@code true} to draw the dots of the grid of the diagrams, as Slyum 5.x.
- * @param colors the colours chosen last, the most recent first, at most {@value #MAX_COLORS}, as Slyum 5.x.
+ * @param colors the colours chosen last, the most recent first, at most {@link Drawing#recentColors()}, as Slyum 5.x.
+ * @param drawing the preferences of the diagrams.
  */
 public record Settings(Theme theme, boolean checkUpdates, Rectangle window, boolean maximized, Panels panels,
-                       List<Path> recent, Path lastFolder, boolean gradient,
-                       boolean grid, List<Rgb> colors) {
+                       List<Path> recent, Path lastFolder, boolean grid, List<Rgb> colors, Drawing drawing) {
 
   /** The largest number of recent projects (DESIGN.md §2.1). */
   public static final int MAX_RECENT = 10;
-  /** The largest number of recent colours, as the default of Slyum 5.x. */
-  public static final int MAX_COLORS = 3;
+  /** The largest number of recent colours that can be chosen in the settings. */
+  public static final int MAX_COLORS = 10;
   /** The settings at the first start. */
   public static final Settings DEFAULT = new Settings(Theme.SYSTEM, true, null, false, Panels.DEFAULT, List.of(),
-                                                      null, false, true, List.of());
+                                                      null, true, List.of(), Drawing.DEFAULT);
 
   /**
    * The side panels of the window, on both sides of the diagram: the tree of the project on the left, the properties
@@ -90,7 +89,8 @@ public record Settings(Theme theme, boolean checkUpdates, Rectangle window, bool
   }
 
   /**
-   * Checks the settings and copies the recent projects and colours.
+   * Checks the settings and copies the recent projects and colours, keeping the number of recent colours of the
+   * preferences.
    *
    * @param theme the appearance.
    * @param checkUpdates {@code true} to look for a new release.
@@ -99,18 +99,19 @@ public record Settings(Theme theme, boolean checkUpdates, Rectangle window, bool
    * @param panels the side panels.
    * @param recent the recent projects.
    * @param lastFolder the last folder, or {@code null}.
-   * @param gradient {@code true} for a gradient.
    * @param grid {@code true} to draw the grid.
    * @param colors the recent colours.
+   * @param drawing the preferences of the diagrams.
    *
-   * @throws NullPointerException if the theme, the panels, a list, a recent project or a recent colour is
-   *     {@code null}.
+   * @throws NullPointerException if the theme, the panels, the preferences, a list, a recent project or a recent
+   *     colour is {@code null}.
    */
   public Settings {
     Objects.requireNonNull(theme, "theme");
     Objects.requireNonNull(panels, "panels");
+    Objects.requireNonNull(drawing, "drawing");
     recent = List.copyOf(recent.subList(0, Math.min(MAX_RECENT, recent.size())));
-    colors = List.copyOf(colors.subList(0, Math.min(MAX_COLORS, colors.size())));
+    colors = List.copyOf(colors.subList(0, Math.min(drawing.recentColors(), colors.size())));
   }
 
   /**
@@ -121,8 +122,7 @@ public record Settings(Theme theme, boolean checkUpdates, Rectangle window, bool
    * @return the settings.
    */
   public Settings withTheme(final Theme newTheme) {
-    return new Settings(newTheme, checkUpdates, window, maximized, panels, recent, lastFolder,
-                        gradient, grid, colors);
+    return new Settings(newTheme, checkUpdates, window, maximized, panels, recent, lastFolder, grid, colors, drawing);
   }
 
   /**
@@ -133,8 +133,7 @@ public record Settings(Theme theme, boolean checkUpdates, Rectangle window, bool
    * @return the settings.
    */
   public Settings withCheckUpdates(final boolean newCheckUpdates) {
-    return new Settings(theme, newCheckUpdates, window, maximized, panels, recent, lastFolder,
-                        gradient, grid, colors);
+    return new Settings(theme, newCheckUpdates, window, maximized, panels, recent, lastFolder, grid, colors, drawing);
   }
 
   /**
@@ -147,8 +146,8 @@ public record Settings(Theme theme, boolean checkUpdates, Rectangle window, bool
    * @return the settings.
    */
   public Settings withWindow(final Rectangle newWindow, final boolean newMaximized, final Panels newPanels) {
-    return new Settings(theme, checkUpdates, newWindow, newMaximized, newPanels, recent, lastFolder, gradient, grid,
-                        colors);
+    return new Settings(theme, checkUpdates, newWindow, newMaximized, newPanels, recent, lastFolder, grid, colors,
+                        drawing);
   }
 
   /**
@@ -163,8 +162,8 @@ public record Settings(Theme theme, boolean checkUpdates, Rectangle window, bool
     final List<Path> list = new ArrayList<>(recent);
     list.remove(absolute);
     list.addFirst(absolute);
-    return new Settings(theme, checkUpdates, window, maximized, panels, list,
-                        absolute.getParent(), gradient, grid, colors);
+    return new Settings(theme, checkUpdates, window, maximized, panels, list, absolute.getParent(), grid, colors,
+                        drawing);
   }
 
   /**
@@ -173,20 +172,7 @@ public record Settings(Theme theme, boolean checkUpdates, Rectangle window, bool
    * @return the settings.
    */
   public Settings withoutRecent() {
-    return new Settings(theme, checkUpdates, window, maximized, panels, List.of(), lastFolder,
-                        gradient, grid, colors);
-  }
-
-  /**
-   * Returns these settings with the gradient of the classifiers on or off.
-   *
-   * @param newGradient {@code true} for a gradient.
-   *
-   * @return the settings.
-   */
-  public Settings withGradient(final boolean newGradient) {
-    return new Settings(theme, checkUpdates, window, maximized, panels, recent, lastFolder,
-                        newGradient, grid, colors);
+    return new Settings(theme, checkUpdates, window, maximized, panels, List.of(), lastFolder, grid, colors, drawing);
   }
 
   /**
@@ -197,13 +183,12 @@ public record Settings(Theme theme, boolean checkUpdates, Rectangle window, bool
    * @return the settings.
    */
   public Settings withGrid(final boolean newGrid) {
-    return new Settings(theme, checkUpdates, window, maximized, panels, recent, lastFolder,
-                        gradient, newGrid, colors);
+    return new Settings(theme, checkUpdates, window, maximized, panels, recent, lastFolder, newGrid, colors, drawing);
   }
 
   /**
-   * Returns these settings with a colour chosen: first of the recent colours, the oldest dropped beyond
-   * {@value #MAX_COLORS}.
+   * Returns these settings with a colour chosen: first of the recent colours, the oldest dropped beyond the number of
+   * recent colours of the preferences.
    *
    * @param color the colour.
    *
@@ -213,8 +198,19 @@ public record Settings(Theme theme, boolean checkUpdates, Rectangle window, bool
     final List<Rgb> list = new ArrayList<>(colors);
     list.remove(color);
     list.addFirst(color);
-    return new Settings(theme, checkUpdates, window, maximized, panels, recent, lastFolder,
-                        gradient, grid, list);
+    return new Settings(theme, checkUpdates, window, maximized, panels, recent, lastFolder, grid, list, drawing);
+  }
+
+  /**
+   * Returns these settings with other preferences of the diagrams; the recent colours beyond their new number are
+   * dropped.
+   *
+   * @param newDrawing the preferences.
+   *
+   * @return the settings.
+   */
+  public Settings withDrawing(final Drawing newDrawing) {
+    return new Settings(theme, checkUpdates, window, maximized, panels, recent, lastFolder, grid, colors, newDrawing);
   }
 
 }

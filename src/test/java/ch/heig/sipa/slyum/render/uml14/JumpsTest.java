@@ -17,6 +17,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 final class JumpsTest {
 
+  /** The radius of the jumps, the medium size of Slyum 5.x. */
+  private static final double RADIUS = DiagramStyle.DEFAULT_JUMPS;
+
   /** The precision of the comparisons of coordinates. */
   private static final double EPSILON = 1e-9;
   /** The length of the route of the tests. */
@@ -77,11 +80,13 @@ final class JumpsTest {
    * A line without line under it, or crossing none, is its route.
    */
   @Test
-  @DisplayName("Jumps: a line crossing no line under it is drawn as its route")
+  @DisplayName("Jumps: a line crossing no line under it, or without jumps, is drawn as its route")
   void testNoJump() {
     assertAll(
-        () -> assertSame(ROUTE, Jumps.path(ROUTE, List.of())),
-        () -> assertSame(ROUTE, Jumps.path(ROUTE, List.of(List.of(new Point(0, OFFSET), new Point(LENGTH, OFFSET))))));
+        () -> assertSame(ROUTE, Jumps.path(ROUTE, List.of(vertical(MIDDLE)), 0)),
+        () -> assertSame(ROUTE, Jumps.path(ROUTE, List.of(), RADIUS)),
+        () -> assertSame(ROUTE, Jumps.path(ROUTE, List.of(List.of(new Point(0, OFFSET), new Point(LENGTH, OFFSET))),
+                                           RADIUS)));
   }
 
   /**
@@ -90,17 +95,17 @@ final class JumpsTest {
   @Test
   @DisplayName("Jumps: a line jumps over a line under it with a half circle of radius 6, above it")
   void testJump() {
-    final List<Point> path = Jumps.path(ROUTE, List.of(vertical(MIDDLE)));
+    final List<Point> path = Jumps.path(ROUTE, List.of(vertical(MIDDLE)), RADIUS);
     final Point top = path.get(1 + Jumps.STEPS / 2);
     assertAll(
         () -> assertEquals(2 + ARC_POINTS, path.size()),
         () -> assertEquals(ROUTE.getFirst(), path.getFirst()),
         () -> assertEquals(ROUTE.getLast(), path.getLast()),
-        () -> assertEquals(MIDDLE - Jumps.RADIUS, path.get(1).x(), EPSILON),
+        () -> assertEquals(MIDDLE - RADIUS, path.get(1).x(), EPSILON),
         () -> assertEquals(0, path.get(1).y(), EPSILON),
         () -> assertEquals(MIDDLE, top.x(), EPSILON),
-        () -> assertEquals(-Jumps.RADIUS, top.y(), EPSILON),
-        () -> assertEquals(MIDDLE + Jumps.RADIUS, path.get(ARC_POINTS).x(), EPSILON));
+        () -> assertEquals(-RADIUS, top.y(), EPSILON),
+        () -> assertEquals(MIDDLE + RADIUS, path.get(ARC_POINTS).x(), EPSILON));
   }
 
   /**
@@ -111,13 +116,13 @@ final class JumpsTest {
   @DisplayName("Jumps: in order along the line, none near a bend or overlapping the previous one")
   void testSkipped() {
     final List<Point> path = Jumps.path(ROUTE, List.of(vertical(SECOND), vertical(NEAR_START), vertical(FIRST),
-                                                       vertical(TOO_CLOSE), vertical(NEAR_END)));
+                                                       vertical(TOO_CLOSE), vertical(NEAR_END)), RADIUS);
     final List<Point> shortRoute = List.of(Point.ORIGIN, new Point(OFFSET, 0));
     assertAll(
         () -> assertEquals(2 + 2 * ARC_POINTS, path.size()),
-        () -> assertEquals(FIRST - Jumps.RADIUS, path.get(1).x(), EPSILON),
-        () -> assertEquals(SECOND - Jumps.RADIUS, path.get(1 + ARC_POINTS).x(), EPSILON),
-        () -> assertSame(shortRoute, Jumps.path(shortRoute, List.of(vertical(OFFSET / 2)))));
+        () -> assertEquals(FIRST - RADIUS, path.get(1).x(), EPSILON),
+        () -> assertEquals(SECOND - RADIUS, path.get(1 + ARC_POINTS).x(), EPSILON),
+        () -> assertSame(shortRoute, Jumps.path(shortRoute, List.of(vertical(OFFSET / 2)), RADIUS)));
   }
 
   /**
@@ -129,7 +134,7 @@ final class JumpsTest {
     final List<Point> route = List.of(Point.ORIGIN, new Point(LENGTH, 0), new Point(LENGTH, LENGTH));
     final List<Point> under = List.of(new Point(MIDDLE, -MIDDLE), new Point(MIDDLE, MIDDLE),
                                       new Point(LENGTH + MIDDLE, MIDDLE));
-    assertEquals(route.size() + 2 * ARC_POINTS, Jumps.path(route, List.of(under)).size());
+    assertEquals(route.size() + 2 * ARC_POINTS, Jumps.path(route, List.of(under), RADIUS).size());
   }
 
 }

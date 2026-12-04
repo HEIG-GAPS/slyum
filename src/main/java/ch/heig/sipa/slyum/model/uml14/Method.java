@@ -212,7 +212,9 @@ public final class Method extends Member {
    * @param newAbstract {@code true} for an abstract operation.
    *
    * @throws ModelException with {@link ValidationError#ABSTRACT_METHOD_IN_CONCRETE_CLASS} if the operation becomes
-   *                        abstract in a classifier that is not abstract.
+   *                        abstract in a classifier that is not abstract, with
+   *                        {@link ValidationError#CONCRETE_METHOD_IN_INTERFACE} if an operation of an interface
+   *                        would stop being abstract.
    */
   public void setAbstract(final boolean newAbstract) {
     if (constructor) {
@@ -220,6 +222,9 @@ public final class Method extends Member {
     }
     if (newAbstract && getOwner() instanceof SimpleEntity entity && !entity.isAbstract()) {
       throw new ModelException(ValidationError.ABSTRACT_METHOD_IN_CONCRETE_CLASS);
+    }
+    if (!newAbstract && getOwner() instanceof InterfaceEntity) {
+      throw new ModelException(ValidationError.CONCRETE_METHOD_IN_INTERFACE);
     }
     isAbstract = newAbstract;
     changed();

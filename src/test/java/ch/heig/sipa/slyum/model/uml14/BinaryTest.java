@@ -111,4 +111,25 @@ final class BinaryTest {
         () -> assertEquals(2, works.size()));
   }
 
+  /**
+   * Reversing a binary association exchanges the classifiers of its ends; the roles, the kind and the navigability
+   * stay at their place, as "Change orientation" of Slyum 5.x.
+   */
+  @Test
+  @DisplayName("Association: reversing a binary association exchanges the classifiers of its ends")
+  void testReverse() {
+    final Binary owns = model.add(new Binary(model.nextId(), AggregationKind.COMPOSITION, person, company));
+    owns.getFirst().setName("owner");
+    owns.setNavigation(Navigation.FIRST_TO_SECOND);
+    final RecordingListener listener = new RecordingListener();
+    model.addListener(listener);
+    owns.reverse();
+    assertAll(
+        () -> assertSame(company, owns.getFirst().getEntity()),
+        () -> assertSame(person, owns.getSecond().getEntity()),
+        () -> assertEquals("owner", owns.getFirst().getName()),
+        () -> assertEquals(AggregationKind.COMPOSITION, owns.getKind()),
+        () -> assertEquals(Navigation.FIRST_TO_SECOND, owns.getNavigation()),
+        () -> assertEquals(List.of(RecordingListener.changed(owns)), listener.take()));
+  }
 }

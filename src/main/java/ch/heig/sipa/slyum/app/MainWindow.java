@@ -1,21 +1,29 @@
 package ch.heig.sipa.slyum.app;
 
 import ch.heig.sipa.slyum.app.diagram.AddToDiagram;
+import ch.heig.sipa.slyum.app.diagram.Align;
 import ch.heig.sipa.slyum.app.diagram.DiagramSearch;
 import ch.heig.sipa.slyum.app.diagram.DiagramView;
 import ch.heig.sipa.slyum.app.diagram.FxPainter;
 import ch.heig.sipa.slyum.app.diagram.FxTextMeasurer;
+import ch.heig.sipa.slyum.app.diagram.Overrides;
+import ch.heig.sipa.slyum.app.diagram.SelectionActions;
 import ch.heig.sipa.slyum.app.diagram.Selected;
 import ch.heig.sipa.slyum.app.diagram.Tool;
+import ch.heig.sipa.slyum.app.diagram.ViewPreferences;
 import ch.heig.sipa.slyum.app.icons.Icons;
 import ch.heig.sipa.slyum.geometry.Rectangle;
 import ch.heig.sipa.slyum.geometry.Rgb;
 import ch.heig.sipa.slyum.model.project.Diagram;
 import ch.heig.sipa.slyum.model.project.DiagramType;
 import ch.heig.sipa.slyum.model.project.Project;
+import ch.heig.sipa.slyum.model.project.ZOrder;
+import ch.heig.sipa.slyum.model.uml14.Method;
 import ch.heig.sipa.slyum.model.uml14.ModelException;
+import ch.heig.sipa.slyum.model.uml14.ParametersView;
 import ch.heig.sipa.slyum.model.uml14.UmlElement;
 import ch.heig.sipa.slyum.persistence.ProjectFormat;
+import ch.heig.sipa.slyum.persistence.Drawing;
 import ch.heig.sipa.slyum.persistence.Settings;
 import ch.heig.sipa.slyum.persistence.SettingsStore;
 import ch.heig.sipa.slyum.persistence.legacy.LegacyConversion;
@@ -23,6 +31,7 @@ import ch.heig.sipa.slyum.persistence.legacy.Notice;
 import ch.heig.sipa.slyum.persistence.legacy.SlyImporter;
 import ch.heig.sipa.slyum.render.export.DiagramExport;
 import ch.heig.sipa.slyum.render.uml14.DiagramStyle;
+import ch.heig.sipa.slyum.update.Version;
 import javafx.application.HostServices;
 import javafx.beans.binding.BooleanBinding;
 import javafx.beans.property.BooleanProperty;
@@ -33,6 +42,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonBase;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.ColorPicker;
 import javafx.scene.control.ContentDisplay;
@@ -42,6 +52,7 @@ import javafx.scene.control.Menu;
 import javafx.scene.control.MenuBar;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.RadioMenuItem;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Separator;
 import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.Tab;
@@ -63,13 +74,16 @@ import javafx.scene.layout.VBox;
 import javafx.stage.Screen;
 import javafx.stage.Stage;
 
+import java.io.IOException;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -169,6 +183,8 @@ final class MainWindow {
   private Theme theme;
   /** The project open. */
   private Session session;
+  /** The time of the last change of the file of the project known to the window, or {@code null}. */
+  private FileTime fileStamp;
   /** The main windows of the application, this one included once started, in their order of start; shared. */
   private final List<MainWindow> windows;
 
@@ -261,6 +277,11 @@ final class MainWindow {
       closeWindow();
     });
     tabs.getSelectionModel().selectedItemProperty().addListener((observable, before, after) -> selectionChanged());
+    stage.focusedProperty().addListener((observable, before, focused) -> {
+      if (Boolean.TRUE.equals(focused)) {
+        checkExternalChange();
+      }
+    });
     setSession(new Session(emptyProject(), null, null));
     stage.show();
     if (file != null) {
@@ -423,6 +444,9 @@ final class MainWindow {
       all.add(menu("menu.tools", item("menu.settings.windows", null, this::showSettings)));
     }
     all.add(menu("menu.help",
+        item("menu.help.guide", mac ? null : "F1", () -> browse(messages.get("url.guide"))),
+        item("menu.help.whatsNew", null, () -> browse(releaseNotes())),
+        new SeparatorMenuItem(),
         item("menu.help.update", null, () -> new UpdateController(this, context.updater()).checkNow()),
         item("menu.help.projectPage", null, () -> browse(messages.get("url.project"))),
         item("menu.help.issues", null, () -> browse(messages.get("url.issues"))),
@@ -447,6 +471,7 @@ final class MainWindow {
         new SeparatorMenuItem(),
         item("menu.file.save", "Shortcut+S", this::save),
         item("menu.file.saveAs", "Shortcut+Shift+S", this::saveAs),
+        item("menu.file.reveal." + context.system().name(), null, this::revealFile),
         new SeparatorMenuItem(),
         menu("menu.file.export",
              item("menu.file.export.png", null, () -> exportImage(false)),
@@ -489,11 +514,11 @@ final class MainWindow {
                            item("menu.edit.selectNone", "Shortcut+Shift+A",
                                 () -> view().ifPresent(view -> view.selection().clear())),
                            new SeparatorMenuItem(),
-                           item("menu.edit.color", null, () -> view().ifPresent(DiagramView::chooseColor)),
+                           item("menu.edit.color", null, () -> view().ifPresent(v -> v.actions().chooseColor())),
                            recentColorsMenu,
                            item("menu.edit.duplicate", "Shortcut+D",
-                                () -> view().ifPresent(DiagramView::duplicateSelection)),
-                           item("menu.edit.hide", null, () -> view().ifPresent(DiagramView::hideSelection)),
+                                () -> view().ifPresent(v -> v.actions().duplicateSelection())),
+                           item("menu.edit.hide", null, () -> view().ifPresent(v -> v.actions().hideSelection())),
                            item("menu.edit.delete", deleteShortcut, this::deleteSelection),
                            new SeparatorMenuItem(),
                            item("menu.edit.find", "Shortcut+F", this::focusSearch),
@@ -524,6 +549,7 @@ final class MainWindow {
             1 / DiagramView.ZOOM_STEP))),
         item("menu.view.zoomReset", "Shortcut+0", () -> view().ifPresent(diagram -> diagram.zoomProperty().set(1))),
         item("menu.view.zoomFit", "Shortcut+Shift+0", () -> view().ifPresent(DiagramView::zoomToFit)),
+        item("menu.view.zoomSelection", null, () -> act(SelectionActions::zoomToSelection)),
         new SeparatorMenuItem(),
         panelToggle("menu.view.tree", treeKey, panels.treeShownProperty()),
         panelToggle("menu.view.properties", propertiesKey, panels.propertiesShownProperty()),
@@ -546,11 +572,42 @@ final class MainWindow {
         item("menu.diagram.delete", null, this::deleteDiagram),
         new SeparatorMenuItem(),
         gridMenu(),
-        item("menu.diagram.adjustWidth", null, () -> view().ifPresent(DiagramView::adjustWidth)));
+        item("menu.diagram.adjustWidth", null, () -> act(SelectionActions::adjustWidth)),
+        arrangeMenu(),
+        item("menu.diagram.reverse", null, () -> act(SelectionActions::reverseSelection)),
+        item("menu.diagram.overrides", null, () -> act(SelectionActions::overridesOfSelection)),
+        new SeparatorMenuItem());
     for (final Tool tool : Tool.values()) {
       diagram.getItems().add(item(tool.textKey(), null, () -> view().ifPresent(v -> v.toolProperty().set(tool))));
     }
     return diagram;
+  }
+
+  /**
+   * Creates the menu of the arrangement of the selection of the current view: its alignments ({@link Align}) and its
+   * orders of drawing ({@link ZOrder}).
+   *
+   * @return the menu.
+   */
+  private Menu arrangeMenu() {
+    final Menu arrange = menu("menu.arrange");
+    for (final Align align : Align.values()) {
+      arrange.getItems().add(item("menu.align." + align.name(), null, () -> act(actions -> actions.align(align))));
+    }
+    arrange.getItems().add(new SeparatorMenuItem());
+    for (final ZOrder order : ZOrder.values()) {
+      arrange.getItems().add(item("menu.order." + order.name(), null, () -> act(actions -> actions.order(order))));
+    }
+    return arrange;
+  }
+
+  /**
+   * Runs an action on the selection of the current view, if a diagram is open.
+   *
+   * @param action the action.
+   */
+  private void act(final Consumer<SelectionActions> action) {
+    view().ifPresent(current -> action.accept(current.actions()));
   }
 
   /**
@@ -657,7 +714,7 @@ final class MainWindow {
    * @return the item.
    */
   private CheckMenuItem toggle(final String key, final boolean selected,
-                               final java.util.function.Consumer<Boolean> action) {
+                               final Consumer<Boolean> action) {
     final CheckMenuItem item = new CheckMenuItem(messages.get(key));
     item.setId(key);
     item.setSelected(selected);
@@ -707,9 +764,9 @@ final class MainWindow {
     final Region spacer = new Region();
     HBox.setHgrow(spacer, Priority.ALWAYS);
     bar.getItems().addAll(new Separator(),
-                          button("menu.edit.duplicate", () -> view().ifPresent(DiagramView::duplicateSelection)),
+                          button("menu.edit.duplicate", () -> view().ifPresent(v -> v.actions().duplicateSelection())),
                           button("menu.edit.delete", this::deleteSelection),
-                          button("menu.edit.color", () -> view().ifPresent(DiagramView::chooseColor)),
+                          button("menu.edit.color", () -> view().ifPresent(v -> v.actions().chooseColor())),
                           recentColorsBar, spacer, searchField());
     return bar;
   }
@@ -887,12 +944,13 @@ final class MainWindow {
   // *******************************************************************************************************************
 
   /**
-   * Returns a new project with one empty diagram.
+   * Returns a new project with one empty diagram, showing the members as the settings ask.
    *
    * @return the project.
    */
   private Project emptyProject() {
     final Project project = new Project(messages.get("project.unnamed"));
+    project.setDisplay(settings.drawing().display());
     project.addDiagram(new Diagram(messages.get(DEFAULT_DIAGRAM)));
     return project;
   }
@@ -904,6 +962,7 @@ final class MainWindow {
    */
   private void setSession(final Session newSession) {
     session = newSession;
+    fileStamp = stamp(newSession.file());
     session.onReplaced(project -> showProject());
     session.onState(this::updateState);
     showProject();
@@ -941,6 +1000,9 @@ final class MainWindow {
     view.selection().addListener((javafx.collections.ListChangeListener<Selected>) c -> selectionChanged());
     view.recentColors().setAll(settings.colors());
     view.setGridVisible(settings.grid());
+    view.setPreferences(preferences());
+    view.setOnRefused(this::refused);
+    view.actions().setOverridesChooser(this::chooseOverrides);
     view.zoomProperty().addListener((observable, before, after) -> updateZoom());
     view.toolProperty().addListener((observable, before, after) -> toolChanged(before, after));
     final Tab tab = new Tab(diagram.getName(), view);
@@ -963,8 +1025,34 @@ final class MainWindow {
    */
   private DiagramStyle style() {
     final DiagramStyle defaults = DiagramStyle.DEFAULT;
-    return new DiagramStyle(defaults.font(), defaults.text(), defaults.border(), defaults.background(),
-                            settings.gradient());
+    final Drawing drawing = settings.drawing();
+    return new DiagramStyle(defaults.font().withSize(drawing.fontSize()), defaults.text(), defaults.border(),
+                            drawing.background(), drawing.jumps().radius());
+  }
+
+  /**
+   * Returns the preferences of the views, from the settings.
+   *
+   * @return the preferences.
+   */
+  private ViewPreferences preferences() {
+    final Drawing drawing = settings.drawing();
+    return new ViewPreferences(drawing.classColor(), drawing.gridColor(),
+                               drawing.gridOpacity() / (double) Drawing.MAX_OPACITY, drawing.autoRoute());
+  }
+
+  /**
+   * Explains a creation refused by the model: a message when the settings ask for it, as Slyum 5.x, a notice in the
+   * status bar otherwise.
+   *
+   * @param refusal the refusal.
+   */
+  private void refused(final ModelException refusal) {
+    if (settings.drawing().creationErrors()) {
+      error(refusal);
+    } else {
+      notice("status.refused", messages.error(refusal));
+    }
   }
 
   /**
@@ -1090,7 +1178,7 @@ final class MainWindow {
    * @param initial the colour shown first.
    * @param chosen receives the colour chosen; not called if cancelled.
    */
-  private void chooseColor(final Rgb initial, final java.util.function.Consumer<Rgb> chosen) {
+  private void chooseColor(final Rgb initial, final Consumer<Rgb> chosen) {
     final ColorPicker picker = new ColorPicker(FxPainter.fx(initial));
     if (dialogs.panel("color.title", picker, "color.action")) {
       final Rgb color = FxPainter.rgb(picker.getValue());
@@ -1110,13 +1198,13 @@ final class MainWindow {
     recentColorsBar.getChildren().clear();
     for (final Rgb color : settings.colors()) {
       final MenuItem item = new MenuItem(color.toHex(), Icons.swatch(color));
-      item.setOnAction(event -> view().ifPresent(view -> view.applyColor(color)));
+      item.setOnAction(event -> view().ifPresent(view -> view.actions().applyColor(color)));
       recentColorsMenu.getItems().add(item);
       final Button button = new Button(color.toHex(), Icons.swatch(color));
       button.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
       button.setTooltip(new Tooltip(messages.get("color.recent", color.toHex())));
       button.setAccessibleText(button.getTooltip().getText());
-      button.setOnAction(event -> view().ifPresent(view -> view.applyColor(color)));
+      button.setOnAction(event -> view().ifPresent(view -> view.actions().applyColor(color)));
       recentColorsBar.getChildren().add(button);
     }
     recentColorsMenu.setDisable(settings.colors().isEmpty());
@@ -1299,6 +1387,9 @@ final class MainWindow {
       return file;
     }, saved -> {
       saving.saved(saved);
+      if (saving == session) {
+        fileStamp = stamp(saved);
+      }
       remember(saved);
       notice("save.done", saved.getFileName().toString());
       then.run();
@@ -1439,7 +1530,7 @@ final class MainWindow {
     final java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
     try {
       DiagramExport.write(format, view.figures(), style(), measurer, exportOptions(view), out);
-    } catch (final java.io.IOException e) {
+    } catch (final IOException e) {
       error(e);
       return;
     }
@@ -1552,7 +1643,7 @@ final class MainWindow {
    *
    * @throws java.io.IOException if the file cannot be written.
    */
-  private static void writeAtomically(final Path file, final byte[] bytes) throws java.io.IOException {
+  private static void writeAtomically(final Path file, final byte[] bytes) throws IOException {
     final Path temporary = Files.createTempFile(file.toAbsolutePath().getParent(), ".slyum-", ".tmp");
     try {
       Files.write(temporary, bytes);
@@ -1635,8 +1726,104 @@ final class MainWindow {
       if (shownElsewhere > 0 && !dialogs.confirmDestructive("delete.shared", shownElsewhere)) {
         return;
       }
-      view.deleteSelection();
+      view.actions().deleteSelection();
     });
+  }
+
+  // *******************************************************************************************************************
+  // File of the project, help, overrides
+  // *******************************************************************************************************************
+
+  /**
+   * Shows the folder of the project in the file manager of the system (Finder, Explorer, the file manager of the
+   * desktop), as "Locate" of Slyum 5.x; a project never saved has no folder, which a notice says.
+   */
+  private void revealFile() {
+    if (session.file() == null) {
+      notice("reveal.unsaved");
+      return;
+    }
+    browse(session.file().toAbsolutePath().getParent().toUri().toString());
+  }
+
+  /**
+   * Returns the address of the notes of the version installed: its release on GitHub, or the history of the changes
+   * for a development version, which has no release.
+   *
+   * @return the address.
+   */
+  private String releaseNotes() {
+    final Version current = context.updater().current();
+    return current.development() ? messages.get("url.changelog") : messages.get("url.release", current.toString());
+  }
+
+  /**
+   * Offers to open again the file of the project when another program changed it since it was opened or saved, as
+   * Slyum 5.x; the question warns when the changes of the window would be lost. The time of the change is remembered,
+   * so that the question is asked once per change.
+   */
+  void checkExternalChange() {
+    final FileTime now = stamp(session.file());
+    if (now == null || now.equals(fileStamp)) {
+      return;
+    }
+    fileStamp = now;
+    final Path file = session.file();
+    final String name = file.getFileName().toString();
+    if (session.isModified() ? dialogs.confirmDestructive("reload.modified", name) : dialogs.confirm("reload", name)) {
+      openNow(file);
+    }
+  }
+
+  /**
+   * Returns the time of the last change of a file.
+   *
+   * @param file the file, or {@code null}.
+   *
+   * @return the time, or {@code null} without file or when it cannot be read (deleted, moved).
+   */
+  private static FileTime stamp(final Path file) {
+    if (file == null) {
+      return null;
+    }
+    try {
+      return Files.getLastModifiedTime(file);
+    } catch (IOException _) {
+      return null;
+    }
+  }
+
+  /**
+   * Asks the user which inherited operations the child of a generalization redefines ({@link Overrides}): a check box
+   * per operation, checked when the child has it, the abstract ones to implement marked.
+   *
+   * @param candidates the operations offered.
+   *
+   * @return the operations chosen, or nothing if the user cancelled or there is nothing to choose.
+   */
+  private Optional<List<Method>> chooseOverrides(final List<Overrides.Candidate> candidates) {
+    if (candidates.isEmpty()) {
+      dialogs.information("overrides.none");
+      return Optional.empty();
+    }
+    final VBox content = new VBox();
+    content.getStyleClass().add("settings-page");
+    content.setId("overrides");
+    final List<CheckBox> boxes = new ArrayList<>();
+    for (final Overrides.Candidate candidate : candidates) {
+      final Method method = candidate.method();
+      final CheckBox box = new CheckBox(messages.get(
+          method.isAbstract() ? "overrides.item.abstract" : "overrides.item", candidate.owner().getName(),
+          method.toText(ParametersView.TYPE_AND_NAME, true)));
+      box.setSelected(candidate.present());
+      box.setUserData(method);
+      boxes.add(box);
+    }
+    content.getChildren().addAll(boxes);
+    if (!dialogs.panel("overrides.title", new ScrollPane(content), "overrides.action")) {
+      return Optional.empty();
+    }
+    return Optional.of(boxes.stream().filter(CheckBox::isSelected).map(box -> (Method) box.getUserData()).toList());
   }
 
   // *******************************************************************************************************************
@@ -1644,32 +1831,21 @@ final class MainWindow {
   // *******************************************************************************************************************
 
   /**
-   * Shows the settings: appearance and update check.
+   * Shows the settings ({@link SettingsForm}) and applies them: the appearance, the style and the preferences of the
+   * open views, the number of recent colours.
    */
   private void showSettings() {
-    final ToggleGroup group = new ToggleGroup();
-    final VBox content = new VBox();
-    content.getStyleClass().add("properties");
-    for (final Settings.Theme mode : Settings.Theme.values()) {
-      final javafx.scene.control.RadioButton button = new javafx.scene.control.RadioButton(
-          messages.get("settings.theme." + mode.name()));
-      button.setToggleGroup(group);
-      button.setUserData(mode);
-      button.setSelected(settings.theme() == mode);
-      content.getChildren().add(button);
-    }
-    final javafx.scene.control.CheckBox updates = new javafx.scene.control.CheckBox(messages.get("settings.updates"));
-    updates.setSelected(settings.checkUpdates());
-    final javafx.scene.control.CheckBox gradient = new javafx.scene.control.CheckBox(
-        messages.get("settings.gradient"));
-    gradient.setSelected(settings.gradient());
-    content.getChildren().addAll(updates, gradient);
-    if (dialogs.panel("settings.title", content, "settings.action")) {
-      settings = settings.withTheme((Settings.Theme) group.getSelectedToggle().getUserData())
-                         .withCheckUpdates(updates.isSelected()).withGradient(gradient.isSelected());
+    final SettingsForm form = SettingsForm.load(messages, settings);
+    if (dialogs.panel("settings.title", form.root(), "settings.action")) {
+      settings = form.apply(settings);
       theme.setMode(settings.theme());
-      tabs.getTabs().forEach(tab -> ((DiagramView) tab.getContent()).setDiagramStyle(style()));
+      for (final Tab tab : tabs.getTabs()) {
+        final DiagramView view = (DiagramView) tab.getContent();
+        view.setPreferences(preferences());
+        view.setDiagramStyle(style());
+      }
       saveSettings();
+      updateRecentColors();
     }
   }
 

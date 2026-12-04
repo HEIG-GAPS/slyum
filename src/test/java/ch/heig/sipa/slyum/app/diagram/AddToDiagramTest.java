@@ -42,6 +42,8 @@ final class AddToDiagramTest {
 
   /** Where a classifier is added. */
   private static final Point WHERE = new Point(300, 200);
+  /** The colour of a classifier added that no other diagram shows. */
+  private static final Rgb COLOR = AddToDiagram.NEW_COLOR;
   /** The bounds of Order in the second diagram. */
   private static final Rectangle ELSEWHERE = new Rectangle(10, 20, 220, 90);
   /** The colour of Order and of its dependency in the second diagram. */
@@ -103,7 +105,7 @@ final class AddToDiagramTest {
   @Test
   @DisplayName("Add to diagram: a classifier comes with its relations to the classifiers shown, as Slyum 5.x")
   void testClassifier() {
-    final AddToDiagram.Result result = AddToDiagram.add(project, diagram, order, WHERE);
+    final AddToDiagram.Result result = AddToDiagram.add(project, diagram, order, WHERE, COLOR);
     final NodeLayout node = diagram.node(order.getId()).orElseThrow();
     assertAll(
         () -> assertEquals(AddToDiagram.Result.ADDED, result),
@@ -126,7 +128,7 @@ final class AddToDiagramTest {
     other.putNode(order.getId(), new NodeLayout(ELSEWHERE, OTHER_COLOR, EntityDisplay.DEFAULT));
     other.putEdge(uses.getId(), EdgeLayout.of(OTHER_COLOR));
     other.putMulti(sale.getId(), new MultiLayout(Rectangle.EMPTY, OTHER_COLOR, Map.of()));
-    AddToDiagram.add(project, diagram, order, WHERE);
+    AddToDiagram.add(project, diagram, order, WHERE, COLOR);
     assertAll(
         () -> assertEquals(new NodeLayout(new Rectangle(WHERE.x(), WHERE.y(), ELSEWHERE.width(), ELSEWHERE.height()),
                                           OTHER_COLOR, EntityDisplay.DEFAULT), diagram.node(order.getId()).get()),
@@ -141,14 +143,14 @@ final class AddToDiagramTest {
   @Test
   @DisplayName("Add to diagram: an association class comes with its line when its association is shown")
   void testAssociationClass() {
-    AddToDiagram.add(project, diagram, order, WHERE);
-    AddToDiagram.add(project, diagram, line, WHERE);
+    AddToDiagram.add(project, diagram, order, WHERE, COLOR);
+    AddToDiagram.add(project, diagram, line, WHERE, COLOR);
     final boolean classLine = diagram.edge(line.getId()).isPresent();
     diagram.hide(places.getId());
     diagram.hide(line.getId());
-    AddToDiagram.add(project, diagram, line, WHERE);
+    AddToDiagram.add(project, diagram, line, WHERE, COLOR);
     final boolean withoutAssociation = diagram.edge(line.getId()).isPresent();
-    final AddToDiagram.Result association = AddToDiagram.add(project, diagram, places, WHERE);
+    final AddToDiagram.Result association = AddToDiagram.add(project, diagram, places, WHERE, COLOR);
     assertAll(
         () -> assertTrue(classLine),
         () -> assertFalse(withoutAssociation),
@@ -162,14 +164,14 @@ final class AddToDiagramTest {
   @Test
   @DisplayName("Add to diagram: a relation needs its classifiers shown; an element shown is not added twice")
   void testRelation() {
-    final AddToDiagram.Result missing = AddToDiagram.add(project, diagram, uses, WHERE);
-    final AddToDiagram.Result shownClassifier = AddToDiagram.add(project, diagram, customer, WHERE);
-    AddToDiagram.add(project, diagram, order, WHERE);
+    final AddToDiagram.Result missing = AddToDiagram.add(project, diagram, uses, WHERE, COLOR);
+    final AddToDiagram.Result shownClassifier = AddToDiagram.add(project, diagram, customer, WHERE, COLOR);
+    AddToDiagram.add(project, diagram, order, WHERE, COLOR);
     diagram.hide(uses.getId());
-    final AddToDiagram.Result added = AddToDiagram.add(project, diagram, uses, WHERE);
-    final AddToDiagram.Result shownRelation = AddToDiagram.add(project, diagram, uses, WHERE);
+    final AddToDiagram.Result added = AddToDiagram.add(project, diagram, uses, WHERE, COLOR);
+    final AddToDiagram.Result shownRelation = AddToDiagram.add(project, diagram, uses, WHERE, COLOR);
     diagram.hide(sale.getId());
-    final AddToDiagram.Result multi = AddToDiagram.add(project, diagram, sale, WHERE);
+    final AddToDiagram.Result multi = AddToDiagram.add(project, diagram, sale, WHERE, COLOR);
     assertAll(
         () -> assertEquals(AddToDiagram.Result.MISSING_ENDS, missing),
         () -> assertEquals(AddToDiagram.Result.SHOWN, shownClassifier),
