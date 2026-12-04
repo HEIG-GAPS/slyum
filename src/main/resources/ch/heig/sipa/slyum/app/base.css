@@ -1,0 +1,35 @@
+/* Connection of the looked-up colours to Modena, typography (DESIGN.md, 3, 4, 12). */
+.root {
+    -fx-font-family: "System";
+    -fx-base: -c-surface;
+    -fx-background: -c-bg;
+    -fx-control-inner-background: -c-surface;
+    -fx-accent: -c-accent;
+    -fx-default-button: -c-accent;
+    -fx-focus-color: -c-accent;
+    -fx-selection-bar: -c-accent;
+    -fx-text-base-color: -c-text;
+    -fx-text-background-color: -c-text;
+}
+
+.caption {
+    -fx-font-size: 0.85em;
+    -fx-text-fill: -c-text-2;
+}
+
+.panel-title {
+    -fx-font-size: 1.15em;
+    -fx-font-weight: bold;
+}
+
+.group-header {
+    -fx-font-size: 0.92em;
+    -fx-font-weight: bold;
+    -fx-text-fill: -c-text-2;
+}
+
+/* The window about the application: the logo of Slyum beside the text, the logo of the HEIG-VD below it. */
+.about,
+.about > .v-box {
+    -fx-spacing: 12;
+}

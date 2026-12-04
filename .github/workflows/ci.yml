@@ -1,0 +1,58 @@
+---
+# Quality gate of Slyum on GitHub: the same gate as the reference repository,
+# `mvn clean verify` (Checkstyle, unit and headless UI tests, Jacoco coverage
+# check, Javadoc), on every push and pull request (AGENTS.md, 4.4).
+name: CI
+
+"on":
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  MAVEN_CLI_OPTS: >-
+    --batch-mode --errors --show-version --no-transfer-progress
+  # The headless JavaFX tests (Monocle, software rendering) need the font
+  # rasterizer of JavaFX on Linux: Pango, FreeType, Fontconfig and a font;
+  # libglass links against libX11. Installing them explicitly keeps the gate
+  # independent of the content of the runner image (same list as the GitLab
+  # pipeline).
+  JAVAFX_LIBRARIES: >-
+    libpangoft2-1.0-0 libfreetype6 libfontconfig1 fonts-dejavu-core libx11-6
+
+jobs:
+  quality-gate:
+    name: Quality gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: Install the libraries of JavaFX (fonts)
+        run: >-
+          sudo apt-get update && sudo apt-get install --yes
+          --no-install-recommends $JAVAFX_LIBRARIES
+      - name: Build, test and check
+        run: mvn $MAVEN_CLI_OPTS clean verify
+      - name: Keep the test and coverage reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: reports
+          path: |
+            target/surefire-reports/
+            target/site/jacoco/
+          if-no-files-found: ignore

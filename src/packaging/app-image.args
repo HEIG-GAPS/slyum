@@ -1,0 +1,10 @@
+--name Slyum
+--vendor HEIG-VD
+--description "Editor of modelling diagrams designed for teaching"
+--copyright "Copyright 2011-2026 HEIG-VD - MIT License"
+--runtime-image target/installer/runtime
+--module-path target/installer/mods
+--app-content target/installer/native
+--java-options "--enable-native-access=ALL-UNNAMED,javafx.graphics"
+--java-options "--add-modules=ALL-MODULE-PATH"
+--java-options "-Djava.library.path=$APPDIR/../native"

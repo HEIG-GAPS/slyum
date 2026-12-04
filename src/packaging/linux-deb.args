@@ -1,0 +1,12 @@
+--name Slyum
+--app-image target/installer/image/Slyum
+--dest target/installer/dist
+--license-file LICENSE
+--about-url https://github.com/HEIG-GAPS/slyum
+--file-associations src/packaging/slyum.properties
+--file-associations src/packaging/sly.properties
+--icon src/packaging/icons/slyum.png
+--linux-package-name slyum
+--linux-menu-group "Development;Education;"
+--linux-app-category devel
+--linux-shortcut

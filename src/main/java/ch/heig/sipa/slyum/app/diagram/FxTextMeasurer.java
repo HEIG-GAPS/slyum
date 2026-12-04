@@ -1,0 +1,113 @@
+package ch.heig.sipa.slyum.app.diagram;
+
+import ch.heig.sipa.slyum.render.FontSpec;
+import ch.heig.sipa.slyum.render.TextMeasurer;
+import javafx.scene.text.Font;
+import javafx.scene.text.FontPosture;
+import javafx.scene.text.FontWeight;
+import javafx.scene.text.Text;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * Measures the texts of the diagrams with JavaFX, for the screen and the exports (AGENTS.md §3).
+ *
+ * <p>The font of the diagrams (Ubuntu, {@code ch/heig/sipa/slyum/render/fonts/Ubuntu-R.ttf}) is loaded once
+ * ({@link #loadBundledFont()}); a family that is not installed falls back to the font of the system. The fonts are
+ * cached by {@link FontSpec}.</p>
+ *
+ * <p>Confined to the JavaFX Application Thread, as the {@link Text} node it measures with.</p>
+ */
+public final class FxTextMeasurer implements TextMeasurer {
+
+  /** The resource of the font of the diagrams. */
+  private static final String FONT_RESOURCE = "/ch/heig/sipa/slyum/render/fonts/Ubuntu-R.ttf";
+  /** The size at which the bundled font is loaded (any size registers the family). */
+  private static final double LOAD_SIZE = 12;
+
+  /** The node measuring the texts. */
+  private final Text probe = new Text();
+  /** The fonts already created. */
+  private final Map<FontSpec, Font> fonts = new HashMap<>();
+
+  /**
+   * Creates a measurer, with no font created yet.
+   */
+  public FxTextMeasurer() {
+    // Nothing to initialize: the fonts are created on demand.
+  }
+
+  /**
+   * Loads the font bundled with the application, so that its family can be used by name.
+   *
+   * @return {@code true} if the font is loaded.
+   */
+  public static boolean loadBundledFont() {
+    try (InputStream in = FxTextMeasurer.class.getResourceAsStream(FONT_RESOURCE)) {
+      return in != null && Font.loadFont(in, LOAD_SIZE) != null;
+    } catch (IOException _) {
+      return false;
+    }
+  }
+
+  /**
+   * Returns the JavaFX font of a font of a diagram.
+   *
+   * @param font the font of the diagram.
+   *
+   * @return the JavaFX font.
+   */
+  public Font font(final FontSpec font) {
+    return fonts.computeIfAbsent(font, spec -> Font.font(spec.family(),
+                                                         spec.bold() ? FontWeight.BOLD : FontWeight.NORMAL,
+                                                         spec.italic() ? FontPosture.ITALIC : FontPosture.REGULAR,
+                                                         spec.size()));
+  }
+
+  /**
+   * Returns the width of a text.
+   *
+   * @param text the text.
+   * @param font the font.
+   *
+   * @return the width of its layout.
+   */
+  @Override
+  public double width(final String text, final FontSpec font) {
+    probe.setFont(font(font));
+    probe.setText(text);
+    return probe.getLayoutBounds().getWidth();
+  }
+
+  /**
+   * Returns the ascent of a font.
+   *
+   * @param font the font.
+   *
+   * @return the distance from the top of a line to its baseline.
+   */
+  @Override
+  public double ascent(final FontSpec font) {
+    probe.setFont(font(font));
+    probe.setText("Hg");
+    return probe.getBaselineOffset();
+  }
+
+  /**
+   * Returns the height of a line of a font.
+   *
+   * @param font the font.
+   *
+   * @return the height of a line.
+   */
+  @Override
+  public double lineHeight(final FontSpec font) {
+    probe.setFont(font(font));
+    probe.setText("Hg");
+    return probe.getLayoutBounds().getHeight();
+  }
+
+}

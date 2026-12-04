@@ -1,0 +1,10 @@
+/* Looked-up colours of the dark appearance (DESIGN.md, 3). The accent is replaced by the one of the system. */
+.root {
+    -c-accent: #5c9cff;
+    -c-bg: #1b1d21;
+    -c-surface: #23262b;
+    -c-border: #34383f;
+    -c-text: #e6e8eb;
+    -c-text-2: #a3a9b3;
+    -c-danger: #e0787b;
+}

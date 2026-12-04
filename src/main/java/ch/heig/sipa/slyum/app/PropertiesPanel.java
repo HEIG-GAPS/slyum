@@ -1,0 +1,372 @@
+package ch.heig.sipa.slyum.app;
+
+import ch.heig.sipa.slyum.model.project.Diagram;
+import ch.heig.sipa.slyum.model.project.Project;
+import ch.heig.sipa.slyum.model.uml14.AggregationKind;
+import ch.heig.sipa.slyum.model.uml14.Binary;
+import ch.heig.sipa.slyum.model.uml14.ClassDisplay;
+import ch.heig.sipa.slyum.model.uml14.Dependency;
+import ch.heig.sipa.slyum.model.uml14.Entity;
+import ch.heig.sipa.slyum.model.uml14.InterfaceEntity;
+import ch.heig.sipa.slyum.model.uml14.ModelException;
+import ch.heig.sipa.slyum.model.uml14.Multiplicity;
+import ch.heig.sipa.slyum.model.uml14.Names;
+import ch.heig.sipa.slyum.model.uml14.Navigation;
+import ch.heig.sipa.slyum.model.uml14.ParametersView;
+import ch.heig.sipa.slyum.model.uml14.Role;
+import ch.heig.sipa.slyum.model.uml14.SimpleEntity;
+import ch.heig.sipa.slyum.model.uml14.UmlElement;
+import ch.heig.sipa.slyum.model.uml14.ViewEntity;
+import ch.heig.sipa.slyum.model.uml14.Visibility;
+import javafx.scene.Node;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
+import javafx.scene.layout.GridPane;
+import javafx.util.StringConverter;
+
+import java.util.List;
+import java.util.function.Consumer;
+
+/**
+ * The properties panel (DESIGN.md §7): a form for the element selected, or for the project and the version of the
+ * diagram shown when nothing is selected.
+ *
+ * <p>A change is applied when the field is validated (Enter or loss of the focus for a text, at once for a choice)
+ * and recorded in the history; a value rejected by the model gives the field an error style and a tooltip with the
+ * reason (never a colour alone). The form of a classifier ends with the tables of its members ({@link MemberTables}),
+ * which keep their selection, focus and edition when the panel is shown again for the same classifier.</p>
+ *
+ * <p>Confined to the JavaFX Application Thread.</p>
+ */
+final class PropertiesPanel extends ScrollPane {
+
+  /** The key of the name of the action that renames an element. */
+  private static final String RENAME = "action.rename";
+  /** The key of the label of the name of an element. */
+  private static final String NAME = "properties.name";
+  /** The style class of a field whose value is rejected. */
+  private static final String ERROR = "error";
+  /** The number of columns of the form: the labels, then the controls. */
+  private static final int COLUMNS = 2;
+
+  /** The texts of the user interface. */
+  private final Messages messages;
+  /** Records the end of an action, by the key of its name. */
+  private final Consumer<String> recordAction;
+  /** The tables of the members of a classifier. */
+  private final MemberTables members;
+  /** The form. */
+  private GridPane form;
+  /** The next row of the form. */
+  private int row;
+
+  /**
+   * Creates the panel.
+   *
+   * @param messages the texts of the user interface.
+   * @param recordAction records the end of an action, by the key of its name.
+   */
+  PropertiesPanel(final Messages messages, final Consumer<String> recordAction) {
+    this.messages = messages;
+    this.recordAction = recordAction;
+    this.members = new MemberTables(messages, recordAction);
+    setFitToWidth(true);
+    setAccessibleText(messages.get("properties.accessible"));
+  }
+
+  /**
+   * Shows the properties of a selection.
+   *
+   * @param project the project.
+   * @param diagram the diagram shown, whose version is shown with the project, or {@code null} for none.
+   * @param selection the elements selected.
+   */
+  void show(final Project project, final Diagram diagram, final List<UmlElement> selection) {
+    form = new GridPane();
+    form.getStyleClass().add("properties");
+    row = 0;
+    members.clear();
+    if (selection.size() != 1) {
+      projectForm(project, diagram, selection.size());
+    } else {
+      switch (selection.getFirst()) {
+        case Entity entity -> entityForm(entity);
+        case Binary binary -> binaryForm(binary);
+        case Dependency dependency -> text("properties.label", dependency.getLabel(), dependency::setLabel,
+                                           RENAME);
+        default -> title(selection.getFirst().getName());
+      }
+    }
+    setContent(form);
+    members.restore();
+  }
+
+  /**
+   * Fills the form of the project: name, description, authors, title block, display by default, then the version of
+   * the diagram shown.
+   *
+   * @param project the project.
+   * @param diagram the diagram shown, or {@code null} for none.
+   * @param selected the number of elements selected (more than one, or none).
+   */
+  private void projectForm(final Project project, final Diagram diagram, final int selected) {
+    title(selected > 1 ? messages.get("properties.selection", selected) : messages.get("properties.project"));
+    text(NAME, project.getName(), project::setName, RENAME);
+    text("properties.description", project.getDescription(), project::setDescription, "action.edit.description");
+    text("properties.authors", project.getAuthors(), project::setAuthors, "action.edit.authors");
+    check("properties.titleBlock", project.hasTitleBlock(), project::setTitleBlock);
+    final ClassDisplay display = project.getDisplay();
+    choice("properties.display.entities", ViewEntity.values(), display.entities(),
+           value -> project.setDisplay(withEntities(project.getDisplay(), value)), "display.entities.");
+    choice("properties.display.parameters", new ParametersView[] {ParametersView.TYPE_AND_NAME, ParametersView.TYPE,
+                                                                  ParametersView.NAME, ParametersView.NOTHING},
+           display.parameters(), value -> project.setDisplay(withParameters(project.getDisplay(), value)),
+           "display.parameters.");
+    check("properties.display.enumValues", display.enumValues(), value -> {
+      final ClassDisplay current = project.getDisplay();
+      project.setDisplay(new ClassDisplay(current.entities(), current.parameters(), value, current.types()));
+    });
+    check("properties.display.types", display.types(), value -> {
+      final ClassDisplay current = project.getDisplay();
+      project.setDisplay(new ClassDisplay(current.entities(), current.parameters(), current.enumValues(), value));
+    });
+    if (diagram != null) {
+      header(messages.get("properties.diagram", diagram.getName()));
+      text("properties.version", diagram.getVersion(), diagram::setVersion, "action.edit.version");
+    }
+  }
+
+  /**
+   * Returns a display of the classes with other compartments shown; the display current when the user chooses is
+   * read then, so that a choice never undoes another one made since the form was shown.
+   *
+   * @param display the current display.
+   * @param entities the compartments shown.
+   *
+   * @return the new display.
+   */
+  private static ClassDisplay withEntities(final ClassDisplay display, final ViewEntity entities) {
+    return new ClassDisplay(entities, display.parameters(), display.enumValues(), display.types());
+  }
+
+  /**
+   * Returns a display of the classes with other parameters shown.
+   *
+   * @param display the current display.
+   * @param parameters the parameters shown.
+   *
+   * @return the new display.
+   */
+  private static ClassDisplay withParameters(final ClassDisplay display, final ParametersView parameters) {
+    return new ClassDisplay(display.entities(), parameters, display.enumValues(), display.types());
+  }
+
+  /**
+   * Fills the form of a classifier: name, visibility, abstract, then the tables of its members.
+   *
+   * @param entity the classifier.
+   */
+  private void entityForm(final Entity entity) {
+    title(entity.getName());
+    text(NAME, entity.getName(), value -> entity.setName(Names.sanitize(value)), RENAME);
+    if (entity instanceof SimpleEntity simple) {
+      choice("properties.visibility", Visibility.values(), simple.getVisibility(), simple::setVisibility,
+             "visibility.");
+      if (!(entity instanceof InterfaceEntity)) {
+        check("properties.abstract", simple.isAbstract(), simple::setAbstract);
+      }
+    }
+    row = members.fill(form, row, entity);
+  }
+
+  /**
+   * Fills the form of a binary association: name, kind, navigability and its two roles.
+   *
+   * @param binary the association.
+   */
+  private void binaryForm(final Binary binary) {
+    title(binary.getName().isEmpty() ? messages.get("tree.unnamed.relation") : binary.getName());
+    text(NAME, binary.getName(), binary::setName, RENAME);
+    choice("properties.kind", AggregationKind.values(), binary.getKind(), binary::setKind, "kind.");
+    choice("properties.navigation", Navigation.values(), binary.getNavigation(), binary::setNavigation,
+           "navigation.");
+    final List<Role> roles = binary.getRoles();
+    for (int index = 0; index < roles.size(); index++) {
+      final Role role = roles.get(index);
+      header(messages.get("properties.role", index + 1, role.getEntity().getName()));
+      text("properties.role.name", role.getName(), value -> role.setName(Names.sanitize(value)), "action.edit.role");
+      text("properties.multiplicity", role.getMultiplicity().toString(),
+           value -> role.setMultiplicity(Multiplicity.parse(value)), "action.edit.multiplicity");
+    }
+  }
+
+  /**
+   * Adds the title of the form.
+   *
+   * @param text the title.
+   */
+  private void title(final String text) {
+    final Label label = new Label(text);
+    label.getStyleClass().add("panel-title");
+    addWide(label);
+  }
+
+  /**
+   * Adds the header of a group of fields.
+   *
+   * @param text the header.
+   */
+  private void header(final String text) {
+    final Label label = new Label(text);
+    label.getStyleClass().add("group-header");
+    addWide(label);
+  }
+
+  /**
+   * Adds a node across the columns of the form, on a new row.
+   *
+   * @param node the node.
+   */
+  private void addWide(final Node node) {
+    form.add(node, 0, row, COLUMNS, 1);
+    row++;
+  }
+
+  /**
+   * Adds a field of text, applied on Enter or when the focus leaves it.
+   *
+   * @param key the key of its label.
+   * @param value its value.
+   * @param apply applies the text.
+   * @param actionKey the key of the name of the action.
+   */
+  private void text(final String key, final String value, final Consumer<String> apply, final String actionKey) {
+    final TextField field = new TextField(value);
+    final String[] applied = {value};
+    final Runnable commit = () -> {
+      if (field.getText().equals(applied[0])) {
+        return;
+      }
+      try {
+        apply.accept(field.getText());
+        applied[0] = field.getText();
+        field.getStyleClass().remove(ERROR);
+        field.setTooltip(null);
+        recordAction.accept(actionKey);
+      } catch (final ModelException e) {
+        if (!field.getStyleClass().contains(ERROR)) {
+          field.getStyleClass().add(ERROR);
+        }
+        field.setTooltip(new Tooltip(messages.error(e)));
+      }
+    };
+    field.setOnAction(event -> commit.run());
+    field.focusedProperty().addListener((observable, before, focused) -> {
+      if (Boolean.FALSE.equals(focused)) {
+        commit.run();
+      }
+    });
+    add(key, field);
+  }
+
+  /**
+   * Adds a choice among the constants of an enumeration, applied at once.
+   *
+   * @param key the key of its label.
+   * @param values the choices.
+   * @param value the current choice.
+   * @param apply applies the choice.
+   * @param textPrefix the prefix of the keys of the texts of the choices.
+   * @param <E> the type of the choices.
+   */
+  private <E extends Enum<E>> void choice(final String key, final E[] values, final E value, final Consumer<E> apply,
+                                          final String textPrefix) {
+    final ComboBox<E> box = new ComboBox<>();
+    box.getItems().setAll(values);
+    box.setValue(value);
+    box.setConverter(converter(messages, textPrefix));
+    box.valueProperty().addListener((observable, before, after) -> {
+      if (after != null && !after.equals(before)) {
+        apply.accept(after);
+        recordAction.accept("action.edit.properties");
+      }
+    });
+    add(key, box);
+  }
+
+  /**
+   * Returns the converter of the constants of an enumeration to their localized texts.
+   *
+   * @param messages the texts of the user interface.
+   * @param textPrefix the prefix of the keys of the texts of the constants.
+   * @param <E> the type of the constants.
+   *
+   * @return the converter; the texts are not converted back (the lists are not editable).
+   */
+  static <E extends Enum<E>> StringConverter<E> converter(final Messages messages, final String textPrefix) {
+    return new StringConverter<>() {
+
+      /**
+       * Returns the text of a choice.
+       *
+       * @param item the choice.
+       *
+       * @return its localized text.
+       */
+      @Override
+      public String toString(final E item) {
+        return item == null ? "" : messages.get(textPrefix + item.name());
+      }
+
+      /**
+       * Not used: the lists are not editable.
+       *
+       * @param text a text.
+       *
+       * @return nothing.
+       */
+      @Override
+      public E fromString(final String text) {
+        return null;
+      }
+
+    };
+  }
+
+  /**
+   * Adds a check box, applied at once.
+   *
+   * @param key the key of its text.
+   * @param value its state.
+   * @param apply applies the state.
+   */
+  private void check(final String key, final boolean value, final Consumer<Boolean> apply) {
+    final CheckBox box = new CheckBox(messages.get(key));
+    box.setSelected(value);
+    box.selectedProperty().addListener((observable, before, after) -> {
+      apply.accept(after);
+      recordAction.accept("action.edit.properties");
+    });
+    form.add(box, 1, row);
+    row++;
+  }
+
+  /**
+   * Adds a labelled control to the form.
+   *
+   * @param key the key of the label.
+   * @param control the control.
+   */
+  private void add(final String key, final Node control) {
+    final Label label = new Label(messages.get(key));
+    label.setLabelFor(control);
+    form.add(label, 0, row);
+    form.add(control, 1, row);
+    row++;
+  }
+
+}

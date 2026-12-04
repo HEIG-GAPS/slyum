@@ -1,0 +1,146 @@
+# Changelog
+
+All notable changes of Slyum are recorded here. The section of a version is the notes of its release on GitHub.
+
+## [Unreleased]
+
+- **JavaFX**: the user interface is rewritten with JavaFX, native on macOS, Windows and Linux (menu bar of the
+  system, shortcuts, order of the dialog buttons, light and dark appearance).
+- **Projects**: a new project format, `.slyum`; the `.sly` files of the previous versions are opened and converted into it, one
+  by one or a whole folder at once, without modifying them.
+- **Automatic update**: the installer of the new version is downloaded, checked and opened from the application.
+- **Installers**: installers for macOS, Windows and Linux (Intel/AMD and ARM), with Java included.
+- **Languages**: the interface is available in French, German, Italian and English.
+- **Old projects**: before a `.sly` file is converted, Slyum says clearly that the converted project can no longer be
+  opened by Slyum 5, and keeps a copy of the original file next to it, named "(Slyum 5)".
+- **Pre-releases**: pre-releases of 6.0 are published on GitHub (alpha, beta, release candidate); they are never
+  offered to the users of a release, but a pre-release is offered the newer pre-releases and releases by the
+  automatic update.
+- **Members in the properties**: as in Slyum 5, the properties of a class or an interface list its attributes, its
+  operations and the parameters of the selected operation in tables, edited in place (name, type, visibility,
+  constant, abstract, static), with buttons to add (an operation or a constructor), move up, move down and remove;
+  the properties of an enumeration list its literals the same way. Tab goes to the next name or type, a rejected name
+  or type is explained under its table, and every change can be undone.
+- **Hide or delete**: "Hide from this diagram" removes an element from the current diagram only; "Delete" removes it
+  from the project, after a confirmation when other diagrams show it (#119).
+- **Constant attributes**: the constant attributes are saved and opened again (#122).
+- **Links in two clicks**: a relation is drawn by a drag, or by a click on each of its two classifiers; a click on a
+  single classifier no longer links it to itself (#123).
+- **Automatic width**: a classifier grows when a name or a member no longer fits (#115).
+- **Default colour**: the colour of an element can be reset to its default (#117).
+- **Title block**: the exports and the printed diagrams have a title block at the bottom right, as on a technical
+  drawing: project, view, type of diagram, version, authors and description. It replaces the name of the diagram at
+  the top left and the box of the description; the authors, the version of each diagram and the choice to show the
+  title block are edited in the properties of the project.
+- **About**: the window about Slyum shows the logos of Slyum and of the HEIG-VD again, as in Slyum 5.
+- **Icons of the menus on macOS**: the icons of the menus are shown from the first opening of the menus.
+- **JPEG export**: as in Slyum 5, the diagram can be exported as a JPEG image, from its own item of the Export menu.
+- **Exports without background**: as in Slyum 5, the exports no longer fill the page with the grey background of the
+  diagram; the PNG images are transparent.
+- **Printing**: as in Slyum 5, File › Print… prints the current diagram on one page, reduced to fit it, on white
+  paper and under the name of the diagram, and File › Page setup… chooses the paper and its orientation. On macOS,
+  "Open in Preview" of the print dialog is not supported by Java: "Save as PDF…" makes the PDF.
+- **Recent colours**: the last three colours chosen are offered again by the Edit menu, the context menu and the
+  tool bar, as in Slyum 5.
+- **Icons**: the menus and the tool bar show the icons of Slyum 5; the tool bar also undoes, redoes, deletes and
+  colours.
+- **Pinch to zoom**: a pinch of a touchpad zooms the diagram.
+- **Shortcuts**: the shortcuts are those of each system (Ctrl+Y also redoes on Windows, ⌫ and ⌦ delete on macOS);
+  some shortcuts of Slyum 5 change, and the exports no longer have one. The letters of the tools follow their names:
+  V select, G generalization, R aggregation, T inner class, N note.
+- **Bends**: as in Slyum 5, a drag on a selected link adds a bend, a bend is moved by its handle, and the context
+  menu of a link adds or removes one; a bend nearly aligned is straightened, a useless one removed. Moving a classifier
+  keeps the bends of its links.
+- **Automatic route**: as the "Autopath" of Slyum 5, a new generalization is drawn with right angles, and its context
+  menu routes it again.
+- **Grid**: the dots of the grid are drawn again; the View menu hides them, the Diagram menu changes the spacing of the
+  grid of a diagram (10 to 50 px, or none).
+- **Links of old projects**: the links of the projects of Slyum 5, generalizations and lines of notes included, touch
+  their classifiers again.
+- **Context menu**: a click on the diagram closes it.
+- **Association classes**: the end of the dashed line of an association class slides along its association again,
+  as in Slyum 5, instead of staying in its middle.
+- **Dashed lines**: a click selects the dashed line of an association class or the line of a note, as in Slyum 5:
+  its bends are added, moved and removed like those of a relation, and its colour is chosen alone; the line of a note
+  is deleted from its context menu, the note staying.
+- **Editing a note**: the text of a note is edited in a large field, whatever the size of the note.
+- **Text of a note**: as in Slyum 5, the text of a note is wrapped at its width, and the note grows in height to show
+  all of it; resizing a note wraps its text again.
+- **Renaming a diagram**: Enter renames the diagram in the dialog, instead of closing it; a diagram is also renamed
+  from the tree of the project (F2 or its context menu) and from the context menu of its tab.
+- **Panel sizes**: the widths of the project tree and of the properties panel are kept when the window is resized and
+  given back, in pixels, when Slyum opens again; whether each panel is shown is kept too.
+- **Diagram only**: the View menu shows the diagram alone, hiding the project tree and the properties panel, and shows
+  them again; the tree (⌃⌘S on macOS, Alt+1 elsewhere), the properties (⌥⌘I, Alt+2) and the diagram alone (⌥⌘0,
+  Alt+0) have a shortcut.
+- **Line jumps**: as in Slyum 5, a line jumps over the lines of the same style drawn before it with a small half
+  circle where they cross, on the screen and in the exports; a generalization does not jump over another one.
+- **Realization**: as in Slyum 5 and UML 1.4, a generalization of a class towards an interface is drawn dashed; a
+  generalization between two interfaces stays solid, as UML 1.4 asks.
+- **Dashes**: the dashes of Slyum 5 are back: long for the dependencies and the realizations, medium for the line of
+  an association class, short for the lines of the notes.
+- **N-ary associations**: as in Slyum 5, the tool "N-ary association" (M) joins the classes clicked, at least three,
+  when Enter is pressed; a second click on a class leaves it out, Escape cancels, and the status bar explains it.
+- **Add to the diagram**: as in Slyum 5, a classifier or a relation of the project tree is added to the current
+  diagram from its context menu, or dragged into a diagram; a classifier comes with its relations to the classifiers
+  shown, and keeps its size and colour of another diagram; an element hidden from a diagram can so come back.
+- **Search** (#113): as in Slyum 5, a field of the tool bar (Ctrl+F, ⌘F on macOS) searches the texts of the current
+  diagram as you type, without case nor accent: names, stereotypes, attributes, operations, literals, roles,
+  multiplicities, labels and notes; the element found is selected and the diagram centred on it; Enter or F3 (⌘G)
+  shows the next result, Shift+Enter or Shift+F3 (⇧⌘G) the previous one; the status bar tells "Result 2 of 5".
+- **Duplicate**: as in Slyum 5, the selected classifiers are duplicated by Edit › Duplicate (Ctrl+D, ⌘D on macOS;
+  Ctrl+B in Slyum 5), the tool bar or the context menu: each copy has the name, the members, the size, the colour
+  and the display of its original, one grid step lower and to the right, and is selected; its relations are not
+  copied, and an association class is copied as a class. The button Duplicate of the tables of the properties inserts
+  a copy of the selected attribute, operation or literal after it.
+- **Properties on the right**: the properties panel is on the right of the diagram, under the full height of the
+  window, instead of under the diagram.
+- **Multi-line notes**: the text of a note is edited and shown on several lines (#108).
+- **Stable files**: the elements of a project are always saved in the same order, convenient under version control
+  (#96).
+- **Types of diagram**: each diagram of a project has a notation and a type, shown as a tag next to its name in the
+  tree of the project, e.g. "[UML 1.4 · classes]"; the class diagram of UML 1.4 is the only type yet.
+
+## [5.1.2] - 2023-04-12
+
+### Fixes
+
+- Various fixes in the build process.
+
+## [5.1.1] - 2022-12-17
+
+### Fixes
+
+- macOS Ventura: Slyum runs normally.
+- PDF exportation: abstract classes' names are now displayed correctly, in italic (#114 and #102).
+- Better handling of right clicks on macOS (#45).
+- Introduced whitespace in the class name will be replaced by an underscore (#118).
+
+### Changes
+
+- New key bindings, related to exportation: export as image Alt+Shift+I, as PDF Alt+Shift+P, as EPS Alt+Shift+E, as
+  SVG Alt+Shift+S.
+- The updater does not update Slyum directly anymore. It notifies the user and redirects the user to the GitHub latest
+  release page (#78).
+
+## [5.1.0] - 2021-12-03
+
+- Runs on Java 17 and is compatible with Apple Silicon.
+
+## [5.0.0]
+
+- You can now create multiple views from the same structure (drag and drop entities from the tree to add them in the
+  view).
+- You can interact with elements in the tree view by opening the contextual menu (right-click on an element).
+- New shortcuts for creating diagram components.
+- Possibility to hide / show types in diagram.
+- You can now directly edit an entity's name after its creation.
+- The last used colors (up to 7, can be changed in settings) are now saved.
+- Add diagram only mode (hide the left and the bottom panel).
+- New exportation formats: EPS, SVG and PDF are now available.
+- Diagram's properties: diagrams have now their own properties.
+- Components in tree are now alphabetically sorted.
+- Add diagrams information to appear on the exported schema.
+- Display intersection lines (can be customized and turned off in settings).
+- You can now open multiple windows of Slyum from the File › New Window menu.
+- Various bugfixes and accessibility improvement.

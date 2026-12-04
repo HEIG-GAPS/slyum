@@ -1,7 +1,10 @@
+/.idea/
+/target/
+/.m2/
+/*.iml
 *.ini
-.idea
-*.iml
-out
-target
+out/
 *.dmg
 *.pkg
+.DS_Store
+**/.claude

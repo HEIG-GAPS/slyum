@@ -1,0 +1,63 @@
+package ch.heig.sipa.slyum.model.project;
+
+import ch.heig.sipa.slyum.geometry.Rectangle;
+import ch.heig.sipa.slyum.geometry.Rgb;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+/**
+ * Tests of {@link Note} and of its links.
+ */
+final class NoteTest {
+
+  /** The size of the note of the tests. */
+  private static final double SIZE = 60;
+  /** The bounds of the note of the tests. */
+  private static final Rectangle BOUNDS = new Rectangle(0, 0, SIZE, SIZE);
+  /** The note of the tests. */
+  private static final Note NOTE = new Note("Text", BOUNDS, Rgb.WHITE, List.of());
+  /** A link to the element 1. */
+  private static final Note.Link LINK = new Note.Link(1, EdgeLayout.of(Rgb.BLACK));
+
+  /**
+   * Each copy changes a single value, and the links are copied.
+   */
+  @Test
+  @DisplayName("Note: each copy changes a single value and the links are copied")
+  void testWith() {
+    final Rectangle moved = BOUNDS.translate(SIZE, SIZE);
+    final List<Note.Link> links = new ArrayList<>(List.of(LINK));
+    final Note linked = NOTE.withLinks(links);
+    links.clear();
+    final List<Note.Link> copied = linked.links();
+    assertAll(
+        () -> assertEquals(new Note("Other", BOUNDS, Rgb.WHITE, List.of()), NOTE.withText("Other")),
+        () -> assertEquals(new Note("Text", moved, Rgb.WHITE, List.of()), NOTE.withBounds(moved)),
+        () -> assertEquals(new Note("Text", BOUNDS, Rgb.BLACK, List.of()), NOTE.withColor(Rgb.BLACK)),
+        () -> assertEquals(List.of(LINK), copied),
+        () -> assertEquals(1, LINK.elementId()),
+        () -> assertThrows(UnsupportedOperationException.class, copied::clear));
+  }
+
+  /**
+   * No value can be missing.
+   */
+  @Test
+  @DisplayName("Note: no value nor route of a link can be missing")
+  void testNull() {
+    assertAll(
+        () -> assertThrows(NullPointerException.class, () -> NOTE.withText(null)),
+        () -> assertThrows(NullPointerException.class, () -> NOTE.withBounds(null)),
+        () -> assertThrows(NullPointerException.class, () -> NOTE.withColor(null)),
+        () -> assertThrows(NullPointerException.class, () -> NOTE.withLinks(null)),
+        () -> assertThrows(NullPointerException.class, () -> new Note.Link(1, null)));
+  }
+
+}

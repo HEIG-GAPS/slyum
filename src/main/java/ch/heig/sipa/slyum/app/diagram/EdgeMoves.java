@@ -1,0 +1,168 @@
+package ch.heig.sipa.slyum.app.diagram;
+
+import ch.heig.sipa.slyum.geometry.Point;
+import ch.heig.sipa.slyum.geometry.Rectangle;
+import ch.heig.sipa.slyum.model.project.Diagram;
+import ch.heig.sipa.slyum.model.project.EdgeLayout;
+import ch.heig.sipa.slyum.model.uml14.ClassModel;
+import ch.heig.sipa.slyum.model.uml14.Relation;
+import ch.heig.sipa.slyum.render.uml14.ClassDiagramFigures;
+import ch.heig.sipa.slyum.render.uml14.EntityFigure;
+import ch.heig.sipa.slyum.render.uml14.LinkFigure;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * The geometry of the routes of the links edited by the view of a diagram: a route following the elements moved, a
+ * route moved as a whole, the segment of a route closest to a point.
+ *
+ * <p>Stateless, safe for concurrent use.</p>
+ */
+final class EdgeMoves {
+
+  /**
+   * Not instantiable.
+   */
+  private EdgeMoves() {
+  }
+
+  /**
+   * Returns the layout of a link whose ends follow moved elements.
+   *
+   * @param edge the layout.
+   * @param first {@code true} if the element of the first end moved.
+   * @param last {@code true} if the element of the last end moved.
+   * @param dx the horizontal offset.
+   * @param dy the vertical offset.
+   *
+   * @return the layout moved as a whole when both ends moved, with its moved end otherwise, the same layout without
+   *     route or when no end moved.
+   */
+  static EdgeLayout followed(final EdgeLayout edge, final boolean first, final boolean last, final double dx,
+                                     final double dy) {
+    if (edge.points().isEmpty() || (!first && !last)) {
+      return edge;
+    }
+    if (first && last) {
+      return translated(edge, dx, dy);
+    }
+    final List<Point> points = new ArrayList<>(edge.points());
+    final int end = first ? 0 : (points.size() - 1);
+    points.set(end, points.get(end).translate(dx, dy));
+    final int label = first ? 0 : 1;
+    return edge.withPoints(points).withLabels(edge.label(), movedAt(edge.roles(), label, dx, dy),
+                                              movedAt(edge.multiplicities(), label, dx, dy));
+  }
+
+  /**
+   * Returns the places of the labels of the ends of a link, the one of an end moved by an offset.
+   *
+   * @param boxes the places, one per end, or empty.
+   * @param end the index of the end moved.
+   * @param dx the horizontal offset.
+   * @param dy the vertical offset.
+   *
+   * @return the places, the one of the end moved.
+   */
+  static List<Rectangle> movedAt(final List<Rectangle> boxes, final int end, final double dx,
+                                         final double dy) {
+    final List<Rectangle> result = new ArrayList<>(boxes);
+    if (end < result.size()) {
+      result.set(end, result.get(end).translate(dx, dy));
+    }
+    return result;
+  }
+
+  /**
+   * Returns a layout of a link moved by an offset, with its labels.
+   *
+   * @param edge the layout.
+   * @param dx the horizontal offset.
+   * @param dy the vertical offset.
+   *
+   * @return the layout moved.
+   */
+  static EdgeLayout translated(final EdgeLayout edge, final double dx, final double dy) {
+    return edge.withPoints(edge.points().stream().map(point -> point.translate(dx, dy)).toList())
+               .withLabels(edge.label() == null ? null : edge.label().translate(dx, dy),
+                           edge.roles().stream().map(box -> box.translate(dx, dy)).toList(),
+                           edge.multiplicities().stream().map(box -> box.translate(dx, dy)).toList());
+  }
+
+  /**
+   * Returns the segment of a route closest to a point.
+   *
+   * @param route the route, at least two points.
+   * @param point the point.
+   *
+   * @return the index of the second point of the segment, where a bend at the point is inserted.
+   */
+  static int segmentAt(final List<Point> route, final Point point) {
+    int best = 1;
+    for (int index = best + 1; index < route.size(); index++) {
+      if (distanceTo(route, index, point) < distanceTo(route, best, point)) {
+        best = index;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Returns the distance between a point and a segment of a route.
+   *
+   * @param route the route.
+   * @param index the index of the second point of the segment.
+   * @param point the point.
+   *
+   * @return the distance.
+   */
+  static double distanceTo(final List<Point> route, final int index, final Point point) {
+    return LinkFigure.closest(point, route.get(index - 1), route.get(index)).distance(point);
+  }
+
+  /**
+   * Returns the bounds of the nodes at both ends of a link or line.
+   *
+   * @param figures the figures of the diagram, as laid out.
+   * @param diagram the diagram.
+   * @param model the model of the project.
+   * @param line the link or line, drawn.
+   * @param link its figure.
+   *
+   * @return the bounds at the first and at the last point: the classifiers of a relation; the point of the association
+   *     (a rectangle of size zero) and the classifier of an association class; the note and the element of the line
+   *     of a note (a rectangle of size zero at its last point for a link). The line is drawn, so are its ends.
+   */
+  static Rectangle[] nodesOf(final ClassDiagramFigures figures, final Diagram diagram, final ClassModel model,
+                             final Selected line, final LinkFigure link) {
+    final Map<Integer, EntityFigure> entities = figures.entities();
+    if (line.is(Selected.Kind.NOTE_LINE)) {
+      final int target = diagram.getNotes().get(line.note()).links().get(line.link()).elementId();
+      final Rectangle element = Optional.ofNullable(entities.get(target)).map(EntityFigure::bounds)
+                                        .or(() -> Optional.ofNullable(figures.diamonds().get(target)))
+                                        .orElseGet(() -> around(link.points().getLast()));
+      return new Rectangle[] {figures.notes().get(line.note()).bounds(), element};
+    }
+    if (line.is(Selected.Kind.LINE)) {
+      return new Rectangle[] {around(link.points().getFirst()), entities.get(line.id()).bounds()};
+    }
+    final Relation relation = (Relation) model.find(line.id()).orElseThrow();
+    return new Rectangle[] {entities.get(relation.getSource().getId()).bounds(),
+                            entities.get(relation.getTarget().getId()).bounds()};
+  }
+
+  /**
+   * Returns a rectangle of size zero at a point: the end of a line on a link.
+   *
+   * @param point the point.
+   *
+   * @return the rectangle.
+   */
+  private static Rectangle around(final Point point) {
+    return new Rectangle(point.x(), point.y(), 0, 0);
+  }
+
+}

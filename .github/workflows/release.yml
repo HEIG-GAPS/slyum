@@ -1,36 +1,239 @@
-name: Release Binaries
+---
+# Release of Slyum on GitHub, only when a version tag slyum-X.Y.Z, or a
+# pre-release tag slyum-X.Y.Z-alpha.N, slyum-X.Y.Z-beta.N or slyum-X.Y.Z-rc.N,
+# is pushed (the tags come from the reference repository, published with the
+# snapshot they mark; AGENTS.md, 7). A pre-release tag publishes a pre-release
+# of GitHub: the "latest release" of GitHub, read by the automatic update of
+# the application and by the update check of Slyum 5.x, ignores it, so that no
+# user of a release is offered a pre-release; a pre-release reads the feed of
+# the releases (releases.atom) and is offered the newer pre-releases and
+# releases. The version of pom.xml must be the one of the tag, and changelog.md
+# must have its section "## [X.Y.Z] - date" (or "## [X.Y.Z, ...]", a section
+# shared by several versions), whose text becomes the notes of the release.
+#
+# Each installer is built on its own system (jpackage cannot cross-compile) by
+# `mvn -P installer clean verify`, the quality gate included; on Linux, this
+# build makes a Debian and an RPM package. The packaged application is then
+# smoke-tested (`--smoke-test`: opening a project, export, JavaFX toolkit). The
+# release publishes the installers, its notes (release-notes.md) and their
+# SHA-256 checksums (SHA256SUMS): the automatic update of the application reads
+# SHA256SUMS and release-notes.md of the release it offers and downloads the
+# installer named by ch.heig.sipa.slyum.update.Target,
+# slyum-<version>-<platform>.<extension> (the full version,
+# slyum-X.Y.Z-beta.N-... for a pre-release), so these names must not change.
+name: Release
 
-on:
+"on":
   push:
     tags:
-      - slyum-*
+      - 'slyum-[0-9]+.[0-9]+.[0-9]+'
+      - 'slyum-[0-9]+.[0-9]+.[0-9]+-alpha.[0-9]+'
+      - 'slyum-[0-9]+.[0-9]+.[0-9]+-beta.[0-9]+'
+      - 'slyum-[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  MAVEN_CLI_OPTS: >-
+    --batch-mode --errors --show-version --no-transfer-progress
 
 jobs:
-
-  release_snapshots:
-    name: Releasing Snapshots
+  version:
+    name: Version and notes
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
-      - name: Getting sources
-        uses: actions/checkout@v3
-      - name: Set up JDK 21
-        uses: actions/setup-java@v3
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
-          java-version: '21'
-          distribution: 'temurin'
+          distribution: temurin
+          java-version: '25'
           cache: maven
-      - name: Creating variables from pom.xml
+      - name: Check that the version of pom.xml is the one of the tag
+        id: version
         run: |
-          echo "slyum_full_version=`mvn help:evaluate -Dexpression=project.version -q -DforceStdout`" >> $GITHUB_ENV
-          echo "slyum_version=`mvn help:evaluate -Dexpression=project.version -q -DforceStdout | awk -F '-' '{ print $1 }'`" >> $GITHUB_ENV
-      - name: Create Release
-        id: create_release
-        uses: actions/create-release@v1
+          VERSION=$(mvn --batch-mode --quiet -DforceStdout \
+            org.apache.maven.plugins:maven-help-plugin:3.5.2:evaluate \
+            -Dexpression=project.version)
+          TAG="${GITHUB_REF_NAME#slyum-}"
+          if [ "$VERSION" != "$TAG" ]; then
+            echo "::error::The version of pom.xml ($VERSION) is not the" \
+              "one of the tag ($TAG)."
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Extract the notes of the release from changelog.md
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          awk -v version="$VERSION" '
+            /^## / {
+              if (found) exit
+              list = $0
+              if (!sub(/^## \[/, "", list) || !sub(/\].*/, "", list)) next
+              count = split(list, versions, /, */)
+              for (i = 1; i <= count; i++) if (versions[i] == version) found = 1
+              next
+            }
+            found {print}' changelog.md | sed '/./,$!d' > release-notes.md
+          if ! grep -q '[^[:space:]]' release-notes.md; then
+            echo "::error::changelog.md has no section \"## [$VERSION]\"."
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v7
         with:
-          tag_name: ${{ env.slyum_full_version }}
-          release_name: Release ${{ env.slyum_full_version }}
-          body_path: src/main/resources/versions/${{ env.slyum_version }}.md
-          draft: false
-          prerelease: false
+          name: notes
+          path: release-notes.md
+
+  package:
+    name: Installer ${{ matrix.name }}
+    needs: version
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # installers: the installers made by the build,
+        # "<extension>:<platform>" (ch.heig.sipa.slyum.update.Target).
+        include:
+          - name: macos-aarch64
+            os: macos-latest
+            installers: dmg:macos-aarch64
+          - name: macos-x64
+            os: macos-15-intel
+            installers: dmg:macos-x64
+          - name: windows-x64
+            os: windows-latest
+            installers: msi:windows-x64
+          # Windows on ARM: no JavaFX artifact is published on Maven Central
+          # for this platform (classifier win-aarch64), so pom.xml has no
+          # profile installer-windows-aarch64 yet. Uncomment once it exists.
+          # - name: windows-aarch64
+          #   os: windows-11-arm
+          #   installers: msi:windows-aarch64
+          - name: linux-x64
+            os: ubuntu-latest
+            installers: deb:linux-x64-deb rpm:linux-x64-rpm
+          - name: linux-aarch64
+            os: ubuntu-24.04-arm
+            installers: deb:linux-aarch64-deb rpm:linux-aarch64-rpm
+    steps:
+      - name: Keep the line endings of the repository (Checkstyle, resources)
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: Install WiX 5 (MSI installers)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          $tools = "$env:USERPROFILE\.dotnet\tools"
+          $tools | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          & "$tools\wix.exe" extension add --global `
+            WixToolset.Util.wixext/5.0.2
+          & "$tools\wix.exe" extension add --global `
+            WixToolset.UI.wixext/5.0.2
+      # The headless JavaFX tests (Monocle, software rendering) need the font
+      # rasterizer of JavaFX on Linux: Pango, FreeType, Fontconfig and a font;
+      # libglass links against libX11 (same list as the CI and the GitLab
+      # pipeline).
+      - name: >-
+          Install fakeroot (DEB), rpm (RPM), Xvfb (smoke test) and the
+          libraries of JavaFX (tests)
+        if: runner.os == 'Linux'
+        run: >-
+          sudo apt-get update && sudo apt-get install --yes fakeroot rpm xvfb
+          libpangoft2-1.0-0 libfreetype6 libfontconfig1 fonts-dejavu-core
+          libx11-6
+      - name: Build, test and package
+        run: mvn ${{ env.MAVEN_CLI_OPTS }} -P installer clean verify
+      - name: Smoke test (macOS)
+        if: runner.os == 'macOS'
+        run: >-
+          target/installer/image/Slyum.app/Contents/MacOS/Slyum --smoke-test
+      - name: Smoke test (Linux, images of the Debian and RPM packages)
+        if: runner.os == 'Linux'
+        run: |
+          xvfb-run --auto-servernum \
+            target/installer/image/Slyum/bin/Slyum --smoke-test
+          xvfb-run --auto-servernum \
+            target/installer/image-rpm/Slyum/bin/Slyum --smoke-test
+      - name: Smoke test (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $process = Start-Process `
+            -FilePath "target\installer\image\Slyum\Slyum.exe" `
+            -ArgumentList '--smoke-test' -Wait -PassThru
+          if ($process.ExitCode -ne 0) {
+            throw "Smoke test failed: exit code $($process.ExitCode)"
+          }
+      - name: Name the installers after the version and the platform
+        shell: bash
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          INSTALLERS: ${{ matrix.installers }}
+        run: |
+          mkdir -p release
+          for INSTALLER in $INSTALLERS; do
+            EXTENSION="${INSTALLER%%:*}"
+            PLATFORM="${INSTALLER#*:}"
+            FILES=(target/installer/dist/*."$EXTENSION")
+            if [ "${#FILES[@]}" -ne 1 ] || [ ! -f "${FILES[0]}" ]; then
+              echo "::error::Expected exactly one .$EXTENSION installer" \
+                "in target/installer/dist."
+              exit 1
+            fi
+            mv "${FILES[0]}" "release/slyum-$VERSION-$PLATFORM.$EXTENSION"
+          done
+          ls -l release
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installer-${{ matrix.name }}
+          path: release/
+          if-no-files-found: error
+
+  release:
+    name: GitHub release
+    needs: [version, package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: installer-*
+          path: release
+          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: notes
+          path: release
+      - name: Checksums of the installers and of the notes
+        working-directory: release
+        run: |
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          PRERELEASE=""
+          case "$VERSION" in
+            *-*) PRERELEASE="--prerelease" ;;
+          esac
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag $PRERELEASE --title "Slyum $VERSION" \
+            --notes-file release/release-notes.md release/*

@@ -1,0 +1,24 @@
+---
+# Review of the dependencies changed by a pull request: known vulnerabilities
+# and licences (no dependency is added without a review of its CVEs and of its
+# licence).
+name: Dependency review
+
+"on":
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  dependency-review:
+    name: Dependency review
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/dependency-review-action@v5
+        with:
+          fail-on-severity: moderate
+          comment-summary-in-pr: on-failure

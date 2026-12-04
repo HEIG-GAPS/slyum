@@ -1,0 +1,307 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Schema of project.xml, the main entry of a project of Slyum (AGENTS.md, 5), format version 1.
+  Every change of this schema, once a version of the application (a pre-release included) is published, increments
+  the format version and adds a conversion of the older versions to ch.heig.sipa.slyum.persistence.ProjectFormat.
+-->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns="urn:ch.heig.sipa.slyum:project"
+           targetNamespace="urn:ch.heig.sipa.slyum:project"
+           elementFormDefault="qualified">
+
+    <xs:element name="project">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="description" type="xs:string" minOccurs="0"/>
+                <xs:element name="display" type="display"/>
+                <xs:element name="model" type="model"/>
+                <xs:element name="diagram" type="diagram" minOccurs="0" maxOccurs="unbounded"/>
+            </xs:sequence>
+            <xs:attribute name="formatVersion" type="xs:positiveInteger" use="required"/>
+            <xs:attribute name="name" type="xs:string" use="required"/>
+            <xs:attribute name="authors" type="xs:string" use="optional" default=""/>
+            <xs:attribute name="titleBlock" type="xs:boolean" use="optional" default="true"/>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:simpleType name="color">
+        <xs:restriction base="xs:string">
+            <xs:pattern value="#[0-9a-f]{6}([0-9a-f]{2})?"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="visibility">
+        <xs:restriction base="xs:string">
+            <xs:enumeration value="PUBLIC"/>
+            <xs:enumeration value="PROTECTED"/>
+            <xs:enumeration value="PRIVATE"/>
+            <xs:enumeration value="PACKAGE"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="parametersView">
+        <xs:restriction base="xs:string">
+            <xs:enumeration value="DEFAULT"/>
+            <xs:enumeration value="NAME"/>
+            <xs:enumeration value="NOTHING"/>
+            <xs:enumeration value="TYPE"/>
+            <xs:enumeration value="TYPE_AND_NAME"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="bound">
+        <xs:restriction base="xs:string">
+            <xs:pattern value="[0-9]{1,10}|\*"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:complexType name="display">
+        <xs:attribute name="entities" use="required">
+            <xs:simpleType>
+                <xs:restriction base="xs:string">
+                    <xs:enumeration value="ALL"/>
+                    <xs:enumeration value="ONLY_ATTRIBUTES"/>
+                    <xs:enumeration value="ONLY_METHODS"/>
+                    <xs:enumeration value="NOTHING"/>
+                </xs:restriction>
+            </xs:simpleType>
+        </xs:attribute>
+        <xs:attribute name="parameters" type="parametersView" use="required"/>
+        <xs:attribute name="enumValues" type="xs:boolean" use="required"/>
+        <xs:attribute name="types" type="xs:boolean" use="required"/>
+    </xs:complexType>
+
+    <xs:complexType name="model">
+        <xs:choice minOccurs="0" maxOccurs="unbounded">
+            <xs:element name="class" type="classifier"/>
+            <xs:element name="interface" type="classifier"/>
+            <xs:element name="associationClass" type="associationClass"/>
+            <xs:element name="enumeration" type="enumeration"/>
+            <xs:element name="binary" type="binary"/>
+            <xs:element name="multi" type="association"/>
+            <xs:element name="inheritance" type="parentChild"/>
+            <xs:element name="innerClass" type="parentChild"/>
+            <xs:element name="dependency" type="dependency"/>
+        </xs:choice>
+    </xs:complexType>
+
+    <xs:complexType name="classifier">
+        <xs:sequence>
+            <xs:element name="attribute" type="attribute" minOccurs="0" maxOccurs="unbounded"/>
+            <xs:element name="method" type="method" minOccurs="0" maxOccurs="unbounded"/>
+        </xs:sequence>
+        <xs:attribute name="id" type="xs:positiveInteger" use="required"/>
+        <xs:attribute name="name" type="xs:string" use="required"/>
+        <xs:attribute name="visibility" type="visibility" use="required"/>
+        <xs:attribute name="abstract" type="xs:boolean" use="required"/>
+    </xs:complexType>
+
+    <xs:complexType name="associationClass">
+        <xs:complexContent>
+            <xs:extension base="classifier">
+                <xs:attribute name="association" type="xs:positiveInteger" use="required"/>
+            </xs:extension>
+        </xs:complexContent>
+    </xs:complexType>
+
+    <xs:complexType name="enumeration">
+        <xs:sequence>
+            <xs:element name="literal" type="xs:string" minOccurs="0" maxOccurs="unbounded"/>
+        </xs:sequence>
+        <xs:attribute name="id" type="xs:positiveInteger" use="required"/>
+        <xs:attribute name="name" type="xs:string" use="required"/>
+    </xs:complexType>
+
+    <xs:complexType name="attribute">
+        <xs:attribute name="name" type="xs:string" use="required"/>
+        <xs:attribute name="type" type="xs:string" use="required"/>
+        <xs:attribute name="visibility" type="visibility" use="required"/>
+        <xs:attribute name="static" type="xs:boolean" use="required"/>
+        <xs:attribute name="constant" type="xs:boolean" use="required"/>
+        <xs:attribute name="default" type="xs:string" use="required"/>
+    </xs:complexType>
+
+    <xs:complexType name="method">
+        <xs:sequence>
+            <xs:element name="parameter" minOccurs="0" maxOccurs="unbounded">
+                <xs:complexType>
+                    <xs:attribute name="name" type="xs:string" use="required"/>
+                    <xs:attribute name="type" type="xs:string" use="required"/>
+                </xs:complexType>
+            </xs:element>
+        </xs:sequence>
+        <xs:attribute name="name" type="xs:string" use="required"/>
+        <xs:attribute name="returnType" type="xs:string" use="required"/>
+        <xs:attribute name="visibility" type="visibility" use="required"/>
+        <xs:attribute name="static" type="xs:boolean" use="required"/>
+        <xs:attribute name="abstract" type="xs:boolean" use="required"/>
+        <xs:attribute name="constructor" type="xs:boolean" use="required"/>
+        <xs:attribute name="parameters" type="parametersView" use="required"/>
+    </xs:complexType>
+
+    <xs:complexType name="association">
+        <xs:sequence>
+            <xs:element name="role" minOccurs="2" maxOccurs="unbounded">
+                <xs:complexType>
+                    <xs:attribute name="entity" type="xs:positiveInteger" use="required"/>
+                    <xs:attribute name="name" type="xs:string" use="required"/>
+                    <xs:attribute name="visibility" type="visibility" use="required"/>
+                    <xs:attribute name="lower" type="bound" use="required"/>
+                    <xs:attribute name="upper" type="bound" use="required"/>
+                </xs:complexType>
+            </xs:element>
+        </xs:sequence>
+        <xs:attribute name="id" type="xs:positiveInteger" use="required"/>
+        <xs:attribute name="name" type="xs:string" use="required"/>
+    </xs:complexType>
+
+    <xs:complexType name="binary">
+        <xs:complexContent>
+            <xs:extension base="association">
+                <xs:attribute name="kind" use="required">
+                    <xs:simpleType>
+                        <xs:restriction base="xs:string">
+                            <xs:enumeration value="NONE"/>
+                            <xs:enumeration value="AGGREGATION"/>
+                            <xs:enumeration value="COMPOSITION"/>
+                        </xs:restriction>
+                    </xs:simpleType>
+                </xs:attribute>
+                <xs:attribute name="navigation" use="required">
+                    <xs:simpleType>
+                        <xs:restriction base="xs:string">
+                            <xs:enumeration value="BIDIRECTIONAL"/>
+                            <xs:enumeration value="FIRST_TO_SECOND"/>
+                            <xs:enumeration value="SECOND_TO_FIRST"/>
+                        </xs:restriction>
+                    </xs:simpleType>
+                </xs:attribute>
+            </xs:extension>
+        </xs:complexContent>
+    </xs:complexType>
+
+    <xs:complexType name="parentChild">
+        <xs:attribute name="id" type="xs:positiveInteger" use="required"/>
+        <xs:attribute name="child" type="xs:positiveInteger" use="required"/>
+        <xs:attribute name="parent" type="xs:positiveInteger" use="required"/>
+    </xs:complexType>
+
+    <xs:complexType name="dependency">
+        <xs:attribute name="id" type="xs:positiveInteger" use="required"/>
+        <xs:attribute name="source" type="xs:positiveInteger" use="required"/>
+        <xs:attribute name="target" type="xs:positiveInteger" use="required"/>
+        <xs:attribute name="label" type="xs:string" use="required"/>
+    </xs:complexType>
+
+    <xs:attributeGroup name="bounds">
+        <xs:attribute name="x" type="xs:double" use="required"/>
+        <xs:attribute name="y" type="xs:double" use="required"/>
+        <xs:attribute name="width" type="xs:double" use="required"/>
+        <xs:attribute name="height" type="xs:double" use="required"/>
+    </xs:attributeGroup>
+
+    <xs:complexType name="box">
+        <xs:attributeGroup ref="bounds"/>
+    </xs:complexType>
+
+    <xs:complexType name="point">
+        <xs:attribute name="x" type="xs:double" use="required"/>
+        <xs:attribute name="y" type="xs:double" use="required"/>
+    </xs:complexType>
+
+    <xs:complexType name="route">
+        <xs:sequence>
+            <xs:element name="point" type="point" minOccurs="0" maxOccurs="unbounded"/>
+            <xs:element name="label" type="box" minOccurs="0"/>
+            <xs:element name="role" type="box" minOccurs="0" maxOccurs="unbounded"/>
+            <xs:element name="multiplicity" type="box" minOccurs="0" maxOccurs="unbounded"/>
+        </xs:sequence>
+        <xs:attribute name="color" type="color" use="required"/>
+    </xs:complexType>
+
+    <!--
+      The type of a diagram (ch.heig.sipa.slyum.model.project.DiagramType): the identifier of its notation, a dot and
+      its kind, e.g. uml14.class, the only type of this version. A diagram without type is a class diagram of UML 1.4.
+      The schema checks the form only: the reader rejects a type it does not know.
+    -->
+    <xs:simpleType name="diagramType">
+        <xs:restriction base="xs:token">
+            <xs:pattern value="[a-z][a-z0-9]*\.[a-z][a-z0-9]*"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:complexType name="diagram">
+        <xs:sequence>
+            <xs:element name="node" minOccurs="0" maxOccurs="unbounded">
+                <xs:complexType>
+                    <xs:attribute name="element" type="xs:positiveInteger" use="required"/>
+                    <xs:attributeGroup ref="bounds"/>
+                    <xs:attribute name="color" type="color" use="required"/>
+                    <xs:attribute name="useDefault" type="xs:boolean" use="required"/>
+                    <xs:attribute name="attributes" type="xs:boolean" use="required"/>
+                    <xs:attribute name="methods" type="xs:boolean" use="required"/>
+                    <xs:attribute name="enumValues" use="required">
+                        <xs:simpleType>
+                            <xs:restriction base="xs:string">
+                                <xs:enumeration value="DEFAULT"/>
+                                <xs:enumeration value="VISIBLE"/>
+                                <xs:enumeration value="HIDE"/>
+                            </xs:restriction>
+                        </xs:simpleType>
+                    </xs:attribute>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="edge" minOccurs="0" maxOccurs="unbounded">
+                <xs:complexType>
+                    <xs:complexContent>
+                        <xs:extension base="route">
+                            <xs:attribute name="element" type="xs:positiveInteger" use="required"/>
+                        </xs:extension>
+                    </xs:complexContent>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="multi" minOccurs="0" maxOccurs="unbounded">
+                <xs:complexType>
+                    <xs:sequence>
+                        <xs:element name="line" minOccurs="0" maxOccurs="unbounded">
+                            <xs:complexType>
+                                <xs:complexContent>
+                                    <xs:extension base="route">
+                                        <xs:attribute name="entity" type="xs:positiveInteger" use="required"/>
+                                    </xs:extension>
+                                </xs:complexContent>
+                            </xs:complexType>
+                        </xs:element>
+                    </xs:sequence>
+                    <xs:attribute name="element" type="xs:positiveInteger" use="required"/>
+                    <xs:attributeGroup ref="bounds"/>
+                    <xs:attribute name="color" type="color" use="required"/>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="note" minOccurs="0" maxOccurs="unbounded">
+                <xs:complexType>
+                    <xs:sequence>
+                        <xs:element name="text" type="xs:string"/>
+                        <xs:element name="link" minOccurs="0" maxOccurs="unbounded">
+                            <xs:complexType>
+                                <xs:complexContent>
+                                    <xs:extension base="route">
+                                        <xs:attribute name="element" type="xs:positiveInteger" use="required"/>
+                                    </xs:extension>
+                                </xs:complexContent>
+                            </xs:complexType>
+                        </xs:element>
+                    </xs:sequence>
+                    <xs:attributeGroup ref="bounds"/>
+                    <xs:attribute name="color" type="color" use="required"/>
+                </xs:complexType>
+            </xs:element>
+        </xs:sequence>
+        <xs:attribute name="name" type="xs:string" use="required"/>
+        <xs:attribute name="type" type="diagramType" use="optional"/>
+        <xs:attribute name="version" type="xs:string" use="optional" default=""/>
+        <xs:attribute name="open" type="xs:boolean" use="required"/>
+        <xs:attribute name="grid" type="xs:nonNegativeInteger" use="required"/>
+    </xs:complexType>
+
+</xs:schema>

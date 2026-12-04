@@ -1,109 +1,595 @@
-# Agent Directives for Slyum
+# AGENTS.md — Slyum
 
-This file provides guidelines for AI agents (such as GitHub Copilot, Codex, or
-similar tools) contributing to the Slyum project.
+This file directs AI agents (e.g., Codex, Claude Code, GitHub Copilot, Hermes, Opencode) working on the `slyum`
+codebase. All rules below are **mandatory** unless explicitly overridden by a human maintainer.
 
-## Goal
+---
 
-Slyum is a desktop application that allows users to design UML 1.4 class
-diagrams. Further development will add UML 2.5 compatibility. Other diagram
-types will also be added in the future.
+## 1. Project overview
 
-Agents **must never** break the compatibility described above. Every time a new
-UML version is implemented, existing projects **must** always be openable with
-the new version of the application.
+- **What it is**: a desktop editor of **modelling diagrams**, designed for teaching: only the useful elements, an
+  interface that is quick to learn, a diagram that is pleasant to read. Today it edits the **class diagrams of
+  UML 1.4** (see §2).
+- **Where it is going** (decided by the maintainer, 2026-11-29):
+  1. migration from Swing to **JavaFX 25**, following [`doc/javafx-migration-plan.md`](doc/javafx-migration-plan.md);
+  2. the notion of **project**: a project holds several models and diagrams, of one or several notations; the
+     diagrams form a **flat typed list** (decided by the maintainer, 2026-12-01): each diagram has a notation and a
+     type (`model.project.Notation`, `DiagramType`, e.g. UML 1.4 · class diagram), shown as a tag next to its name in
+     the tree of the project, without grouping;
+  3. **UML 1.4 complete**: every diagram of the specification (use case, class, object, sequence, collaboration,
+     statechart, activity, component, deployment);
+  4. **UML 2.5.1**: every diagram of the specification (structure and behaviour);
+  5. **Merise**: conceptual, logical and physical data models (MCD, MLD, MPD) and the treatment models, with the
+     **import of PowerDesigner** projects;
+  6. **MADS** (after Merise), its reference work to be fixed by the maintainer;
+  7. **Entity-relationship** diagrams;
+  8. an **MCP server** (`slyum --mcp`, standard input and output only) so that an AI agent can drive Slyum to produce
+     diagrams (plan, §10).
 
-## Project Management and Dependencies
+  The roadmap and its order are in the plan (§7 of the plan). The features are specified by the maintainer — **do not
+  invent features** that have not been requested, and do not implement a notation before its source of truth (§2) is
+  fixed.
+- **Compatibility of the projects** (decided by the maintainer, 2026-11-29): the old files must be **easy to take
+  over and convert into the new format**. Every `.sly` file saved by any released version of Slyum (1.x to 5.x)
+  **must** open in every later version, without loss, as a project holding one UML 1.4 class diagram; saving it writes
+  the **new project format** (§5), never the old one. A conversion of a whole folder of `.sly` files is offered too.
+  Adding a notation, a version of UML or a type of diagram never breaks this rule.
+- **Conversion of an old file** (decided by the maintainer, 2026-11-29): the user is told **clearly**, before the
+  conversion, that the converted project can no longer be opened by Slyum 5.x; an **automatic copy** of the original
+  file is made before anything is written (`<name>.sly` copied as `<name> (Slyum 5).sly` next to it, or into the
+  backups of the data folder when its folder is not writable), and the original itself is never modified nor deleted.
+- **Language / runtime**: **Java 25** only (current LTS). No Kotlin, Groovy, Scala, JavaScript or other JVM language,
+  no preview features (`--enable-preview`) without the maintainer's approval. The `<java.version>` property of
+  `pom.xml` governs the compiler `release` flag and the enforcer's `requireJavaVersion` rule.
+- **Build system**: **Apache Maven only** (≥ 3.9.0, enforced). No Gradle, no Ant (the legacy `build-slyum.xml` and
+  `tools/` are removed by the migration), no ad-hoc shell build scripts: every build, test, quality and packaging step
+  is driven by `pom.xml`.
+- **Coordinates**: group ID `ch.heig.sipa` · artifact ID `slyum`.
+- **Root package**: `ch.heig.sipa.slyum`.
+- **Source repository**: GitLab of the HEIG-VD, `lab.gaps.heig-vd.ch/gitlab/slyum/slyum.git`, the reference. Public
+  copy on GitHub, `github.com/HEIG-GAPS/slyum`, licence MIT (`LICENSE`): once the quality gate passes on `master`, the
+  job `github_sync` of `.gitlab-ci.yml` publishes the tree **without the private paths** as a new commit on top of the
+  GitHub history (no commit, message or author of GitLab published; its message is made of the entries of
+  `changelog.md` added or changed since the last snapshot, titled by their names, or the section of the version for a
+  tag). The releases (installers) are built and published on GitHub. CI: `.gitlab-ci.yml` on GitLab (quality gate,
+  SAST, Secret Detection, publication), `.github/workflows/` on GitHub only (quality gate, CodeQL, dependency review,
+  release).
+- **Private paths**: `wiki/` (submodule, the wiki of the GitLab project), `.gitmodules` (its declaration),
+  `.gitlab-ci.yml` and `maven.xml` (Maven settings of the GitLab pipeline) are never published on GitHub. The
+  published documentation (`README.md`, `DESIGN.md`, `changelog.md`, `doc/`) has no link to them, and no published
+  file holds a private address or a secret. A new private path is added to `PRIVATE_PATHS` of the job `github_sync`.
+- **Technical documentation**: the wiki of the GitLab project, submodule `wiki/`
+  (`lab.gaps.heig-vd.ch/gitlab/slyum/slyum.wiki.git`), see §12.
+- **Main dependencies** (target of the migration, see `pom.xml` for the versions):
+  - `org.openjfx:javafx-controls`, `org.openjfx:javafx-fxml` — user interface, views in FXML.
+  - `org.apache.pdfbox:pdfbox` (Apache-2.0) — export of a diagram as PDF.
+  - `org.commonmark:commonmark` (BSD-2-Clause) — parsing of the notes of a release, in Markdown, shown by the offer
+    of an update.
+- **Test dependencies**: JUnit Jupiter (`junit-jupiter-api`, `junit-jupiter-params`, `junit-jupiter-engine`), TestFX
+  (`testfx-junit5`), Monocle (`org.testfx:openjfx-monocle`).
+- **Module**: `ch.heig.sipa.slyum` (`src/main/java/module-info.java`).
+- **Run**: `mvn compile javafx:run` (entry point `ch.heig.sipa.slyum.app.Launcher`).
+- **Packages** (target of the migration; the table of §13 lists what is not done yet):
+  - `ch.heig.sipa.slyum.model` — the models, no JavaFX: `model.project` (project, models, diagrams and their
+    classification — `Notation`, `DiagramType` —, layout of the elements in a diagram: positions, sizes, colours,
+    routes of the links), and one package per notation (§2):
+    `model.uml14` (today the class diagram: `ClassModel`, entities `ClassEntity`, `InterfaceEntity`, `EnumEntity`,
+    `AssociationClass`; members `Attribute`, `Method` (constructors included), `Parameter`, `EnumValue`; `Type`,
+    `Visibility`; relations `Binary` (with its `AggregationKind`: association, aggregation, composition), `Multi`,
+    `Inheritance`, `InnerClass`, `Dependency`, `Role`, `Multiplicity`; name validation, `ModelException` and
+    `ValidationError`), later `model.uml25`, `model.merise`, `model.er`. The notes are `model.project.Note`.
+  - `ch.heig.sipa.slyum.history` — undo / redo of the changes (`History`, snapshots of the project). No JavaFX.
+  - `ch.heig.sipa.slyum.geometry` — points, dimensions, rectangles, lines and colours (`Rgb`) of the diagrams. No
+    JavaFX.
+  - `ch.heig.sipa.slyum.render` — the drawing surface of a diagram (`Painter`, text measures); `render.uml14`, the
+    figures of the class diagram (`ClassDiagramFigures`, `EntityFigure`, `LinkFigure`, `NoteFigure`); `render.export`,
+    its exports (SVG, EPS, PDF, PNG). No JavaFX.
+  - `ch.heig.sipa.slyum.persistence` — the project format (reader, writer, schema), the importer of the legacy `.sly`
+    files (`persistence.legacy`), the settings, the recent projects.
+  - `ch.heig.sipa.slyum.update` — automatic update from the releases on GitHub: `Updater`, `GitHubUpdater`, `Version`,
+    `Target`, `Release`, `UpdateException` + `UpdateError`. No JavaFX.
+  - `ch.heig.sipa.slyum.app` — the JavaFX application: `Launcher` (entry point, does not extend `Application`),
+    `SlyumApplication`, the main window, the diagram views (`app.diagram`: the graphic components of the diagram drawn
+    on a `Canvas` through a `Painter`), the tree of the project, the properties panel (with the tables of the
+    members, `MemberTables`), the dialogs, the theme, the icons (`app.icons`), the texts (`Languages`, `Messages`), the
+    offer of an update (`UpdateController`, `Markdown`).
 
-Maven is used as the project management tool. The project must be compiled with
-**Java 25** and **JavaFX 25**.
+---
 
-Dependencies must be kept up to date every time a pull request is created. To
-achieve this, use the `versions-maven-plugin` goals to identify updates:
+## 2. Domain rules
 
-```bash
-mvn versions:display-dependency-updates
-mvn versions:display-plugin-updates
-mvn versions:display-property-updates
-```
+Each notation has its source of truth. When the code and the source disagree, report it to the maintainer instead of
+silently choosing one.
 
-Run all relevant `versions-maven-plugin` goals and update any outdated
-dependency or plugin version before marking a pull request as ready.
+| Notation | Source of truth | Status |
+|----------|-----------------|--------|
+| UML 1.4 | OMG *Unified Modeling Language Specification*, version 1.4 (formal/01-09-67), chapter 3 "UML Notation Guide" | Class diagram implemented; other diagrams to do |
+| UML 2.5.1 | OMG *Unified Modeling Language*, version 2.5.1 (formal/17-12-05) | To do |
+| Merise | Reference work to be fixed by the maintainer | To do; decision pending |
+| PowerDesigner import | Formats of the files of PowerDesigner (`.mcd`, `.mld`, `.mpd`, `.pdm`, XML form) | To do; versions supported to be fixed by the maintainer |
+| MADS | Reference work to be fixed by the maintainer | To do; decision pending |
+| Entity-relationship | P. P. Chen, *The Entity-Relationship Model — Toward a Unified View of Data*, ACM TODS 1(1), 1976, unless the maintainer fixes another reference | To do; decision pending |
 
-All code must be compatible with the Checkstyle rules defined in
-`gaps_java_checks.xml`. Run the following command to verify compliance:
+Each notation lives in its own model package (`model.uml14`, `model.uml25`, `model.merise`, `model.mads`,
+`model.er`) on a common core (`model.project`: project, models, diagrams, identifiers); the diagram framework of the
+`app` and the `Painter` are shared by every notation. Each diagram is classified by its `DiagramType`, which names its
+`Notation` and its kind; a type is declared only when it is implemented, and a diagram never changes its type.
 
+### 2.1 UML 1.4 — class diagram
+
+Section "Static Structure Diagrams" of the specification. The rules relevant to the code are:
+
+| Element | Notation (UML 1.4) | Impact on the code |
+|---------|--------------------|--------------------|
+| Class | Rectangle with three compartments: name, attributes, operations; an abstract class has its name in *italics*. | `ClassEntity`, `EntityFigure`; the compartments can be hidden (`ViewEntity`). |
+| Interface | Class with the stereotype «interface». | `InterfaceEntity`, `EntityFigure`. |
+| Enumeration | Class with the stereotype «enumeration» and its literals. | `EnumEntity`, `EnumValue`, `EntityFigure`. |
+| Association class | Class attached to its association by a dashed line. | `AssociationClass`, `EntityFigure`, `LinkFigure`. |
+| Feature | `visibility name : type`; operation `visibility name(parameters) : return type`; a feature of class scope (static) is <u>underlined</u>, an abstract operation in *italics*. | `Attribute`, `Method`, `Parameter`, `Type`, `Visibility`. |
+| Visibility | `+` public, `#` protected, `-` private, `~` package. | `Visibility`. |
+| Multiplicity | `lower..upper`, `*` for an unlimited upper bound, `lower ≤ upper`. | `Multiplicity`. |
+| Association | Solid line between two classes (binary) or a diamond joining several classes (n-ary), with the role names and the multiplicities at the ends; an arrow shows the navigability. | `Binary`, `Multi`, `Role`, `Navigation`, `LinkFigure`. |
+| Aggregation / composition | Hollow diamond (aggregation) or filled diamond (composition) at the end of the aggregate. | `Binary` with `AggregationKind.AGGREGATION` or `COMPOSITION`. |
+| Generalization | Solid line with a hollow triangle towards the parent, between two classes or two interfaces. | `Inheritance`. |
+| Realization | A class realizing an interface: dashed generalization arrow (dashed line, hollow triangle towards the interface), as Slyum 5.x; between two interfaces it is a generalization, solid: UML prevails over Slyum 5.x (decided by the maintainer, 2026-12-03). | `Inheritance` whose parent is an `InterfaceEntity` and whose child is not, `ClassDiagramFigures.styleOf`. |
+| Dependency | Dashed line with an open arrow towards the supplier. | `Dependency`. |
+| Inner class | Line with a circled cross (anchor) at the end of the enclosing class. | `InnerClass`. |
+| Note | Rectangle with a folded corner, attached by a dashed line. | `Note` (`model.project`), `NoteFigure`. |
+
+**Agent rules for the domain**:
+
+- Never change the notation of an element without the maintainer: the diagrams are used to teach UML.
+- Every rule of notation or of validation implemented in the code is covered by a test whose `@DisplayName` names it
+  (e.g. `"Multiplicity: the lower bound cannot exceed the upper bound"`).
+- The notation (and the version of UML) is a property of each model of the project: adding UML 2.5.1 never changes
+  the behaviour of the elements of UML 1.4. A conversion from one notation to another, if requested, is an explicit
+  command that creates a new model, never an implicit change.
+- Every other diagram or notation gets its table of rules in this section, citing its source, before it is
+  implemented.
+
+---
+
+## 3. Architecture
+
+The project is layered. The dependency direction is strictly **UI → persistence / application services → model**,
+never the opposite.
+
+- **Model, history, geometry, render, persistence and update** (`ch.heig.sipa.slyum.model`, `…history`,
+  `…geometry`, `…render`, `…persistence`, `…update` and the other packages without `app` in them): pure Java,
+  **no dependency on JavaFX, Swing or AWT**. They must stay usable and testable without any graphical toolkit.
+- **User interface** (`ch.heig.sipa.slyum.app`): JavaFX only. **No Swing, no AWT** (`java.desktop` is not required by
+  the module). Views are kept thin (FXML + controller); the presentation logic lives in testable classes that do not
+  require a running toolkit whenever possible. **Every screen follows [`DESIGN.md`](DESIGN.md)** (native integration
+  of each system, keyboard, accessibility, writing) and passes its review checklist; a rule of the guide that cannot
+  be applied is reported to the maintainer and recorded in its last section.
+- **Diagram**: the graphic components are drawn through the `Painter` interface, implemented on a JavaFX `Canvas` for
+  the screen and by the exporters (SVG, EPS, PDF), so that an export looks exactly like the screen.
+- **JPMS**: the application is a named module (`module-info.java`), required for `jlink` / `jpackage`. Export only
+  the packages that need to be; `opens` only the packages that FXML must reflect on, and only to `javafx.fxml`.
+
+**Agent rules for the JavaFX application**:
+
+- Never block the JavaFX Application Thread: long operations (opening and saving a project, exports, update) run in a
+  `javafx.concurrent.Task` / `Service` (or an `ExecutorService`), with progress reporting and cancellation when it can
+  last.
+- The windows that wait for the user (file choosers, `Alert.showAndWait`) go through `Dialogs` and its natives: the
+  native file choosers are not available headless (Monocle), so the tests replace them.
+- UI updates happen only on the JavaFX Application Thread (`Platform.runLater` or the `Task` properties).
+- Use FXML + CSS for layouts and styling when a screen is not trivial; no inline styles scattered in Java code. The
+  colours of the interface come from the style sheets; the colours of the diagram elements are data of the project.
+- Every user-visible text comes from a `ResourceBundle` (see §12). No hard-coded labels.
+- Prefer immutable objects (records, `final` fields, unmodifiable collections) for new code; prefer modern Java 25
+  constructs: records, sealed interfaces, pattern matching for `switch`/`instanceof`, `var` only when the type is
+  obvious.
+- No reflection to access internals, no `sun.*` / `com.sun.*` internal APIs. `java.util.Observable` (deprecated) is
+  replaced by listeners when a class is migrated.
+
+---
+
+## 4. Code quality gates
+
+### 4.1 Checkstyle (mandatory, every change)
+
+Checkstyle runs via `maven-checkstyle-plugin` against `slyum_java_checks.xml` at the root of the project (derived
+from the GAPS configuration, Sun/Oracle based). The `check` goal is **bound to the `validate` phase** with
+`failOnViolation=true` and `violationSeverity=warning`, so that every Maven build checks the code — main **and** test
+sources.
+
+**Agent action**: after any code change, run:
 ```bash
 mvn checkstyle:check
 ```
+The output must contain `You have 0 Checkstyle violations.` Fix every violation — do not suppress rules in the XML
+configuration, do not add `@SuppressWarnings("checkstyle:...")` nor suppression comments, do not exclude files. If a
+rule seems wrong, ask the human maintainer instead of disabling it.
 
-All code must also comply with SonarQube rules.
+### 4.2 Static analysis and SAST
 
-## Testing
+The GitLab pipeline runs SAST (Semgrep), Secret Detection and SonarQube; GitHub runs CodeQL.
 
-The project uses **JUnit 5** and **JaCoCo**. The codebase must be covered by at
-least **80%** of tests. The goal is to reach **100%** coverage.
+**Agent action**:
+- Write code free of code smells, bugs, vulnerabilities and security hotspots as defined by the SonarQube Java rules
+  and FindSecBugs.
+- Prefer guard clauses (early returns) over deep nesting.
+- Keep cyclomatic complexity low — extract helper methods when a method exceeds ~8 decision points.
+- No raw types, no empty blocks, no unused code, no commented-out code.
 
-- No tests shall be removed, unless the class or method under test has been
-  deleted. If a test fails, fix the production code. If a test must be dropped,
-  provide a clear explanation in the pull request.
-- Run the test suite with:
+### 4.3 Jacoco test coverage — single source of truth
+
+**Jacoco is the only reference for test coverage.** Figures reported by an IDE, by SonarQube, or estimated by the
+agent itself are informative only. When they disagree, Jacoco wins.
+
+`jacoco-maven-plugin` (a version supporting Java 25 class files, ≥ 0.8.14) generates the report on every test run and
+its `check` goal **fails the build** if a counter (`INSTRUCTION`, `BRANCH`, `LINE`, `METHOD`, `CLASS`), measured on
+the whole bundle, is below the property `jacoco.minimum.coverage` of `pom.xml`.
+
+- The target is **100 %**; the minimum required by the maintainer is **80 %**.
+- The legacy code inherited from the Swing version has almost no test: during the migration, the threshold is a
+  **ratchet**. It is set to the coverage actually measured, rounded down to the percent, and it is **only ever
+  raised** — at least to the measured level after any change that raises the coverage — until 80 %, then towards
+  100 %.
+- Never lower the threshold, never add `<excludes>`, never skip the check (`-Djacoco.skip=true`, `-DskipTests`,
+  `-Dmaven.test.skip=true`) to make the build pass. **This applies to the JavaFX code as well**: the UI is tested too
+  (see §6). Unreachable code must be removed, not excluded.
+
+**Agent action**:
+- Every new or changed method needs tests.
+- After writing tests, run `mvn clean verify`. The output must contain `All coverage checks have been met.` Inspect
+  `target/site/jacoco/index.html` (or `jacoco.xml`) to locate the gaps.
+- Run the build with a **JDK 25** (`JAVA_HOME`), the version used by the CI. A newer JDK may not be supported by
+  Jacoco.
+
+### 4.4 Quality gate before any commit (blocking)
+
+**No commit is allowed while Checkstyle reports a violation, while a test fails, or while the Jacoco coverage is
+below the threshold.** Right before creating any commit, even when explicitly asked to commit, and after the last
+change of the code, the agent **must** run, with a JDK 25:
 
 ```bash
-mvn test
+mvn clean verify
 ```
 
-- Generate the JaCoCo coverage report with:
+Then verify that:
 
-```bash
-mvn jacoco:report
+1. Checkstyle reports `You have 0 Checkstyle violations.`;
+2. all tests pass (`Tests run: …, Failures: 0, Errors: 0`);
+3. the output contains `All coverage checks have been met.`;
+4. the Javadoc is generated without warning (`verify` phase);
+5. the build ends with `BUILD SUCCESS`.
+
+If any condition is not met, or if a check did not run, **do not commit**. Report the problem, fix it, and run the
+whole gate again. A result obtained before the last change does not count. Never bypass the gate: no
+`git commit --no-verify`, no commit of source code without its tests, no commit "to fix the style or the coverage
+later".
+
+---
+
+## 5. Security and privacy — non-negotiable
+
+- Follow **OWASP** recommendations (Top 10, ASVS) for every piece of code handling input: opened projects, imported
+  files, user input in forms, exported documents.
+- **Content of the users**: a diagram may describe a confidential design. Never log the content of a project (names
+  of classes, attributes, notes…), never send it over the network. Test fixtures and examples use fictitious
+  diagrams only.
+- **Offline application**: the application works without network access. The **only** network calls allowed are the
+  check of the releases of the project on GitHub (at start-up, and on request from the Help menu: the latest release,
+  or the feed of the releases for a pre-release) and the download of an installer (automatic update): HTTPS only, no
+  data of the user sent, checksum of the installer verified, nothing shown at start-up when the network is
+  unavailable. The MCP server talks through the standard input
+  and output of its process only, never through a port. Opening a web page (project page, issues,
+  help) is done by the browser of the system, on an explicit action of the user. Do not add telemetry, remote
+  fonts/CSS or any other network call without the maintainer's approval.
+- **File formats**:
+  - **Legacy format** `.sly` (XML, described by [`doc/DescriptionFileXML.xsd`](doc/DescriptionFileXML.xsd)): read
+    only, by a dedicated importer (`persistence.legacy`), for the files of every released version (§1); never written.
+  - **Project format** (new, extension `.slyum`, decided by the maintainer, 2026-11-30): a ZIP archive holding a `project.xml` (the
+    project, its models and diagrams — each `<diagram>` with its type, attribute `type` such as `uml14.class`, a UML
+    1.4 class diagram when it is missing, an unknown type rejected —, with a `formatVersion`, described by an XSD)
+    and, later, the resources of the project. Once a version of the application is released — a pre-release included — every change of its schema
+    increments the format version
+    and adds an explicit conversion of the older versions in the reader, covered by tests with files of every older
+    version; a file of a newer version is rejected (`UNSUPPORTED_VERSION`) with a clear, localized message, never
+    silently truncated. Accept only the expected entry names (no path traversal), cap the number and the uncompressed
+    size of the entries.
+  - **Imported formats** (PowerDesigner, later): read only, by an importer per format, which creates a new project.
+- **Files**: validate every opened file (size, encoding, format) and reject invalid content with a clear, localized
+  error. Never execute or evaluate opened content. When XML is parsed, disable the external entities and the DTDs
+  (XXE). Write the projects and the exports atomically (temporary file then move) to avoid corrupting user data.
+- **No console output**: no `System.out` / `System.err` / `printStackTrace()`. Use `System.Logger` (or
+  `java.util.logging`), never at a level that leaks the content of a project.
+- Use `final` on every parameter, local variable, field and class that does not need to change or be extended.
+- **Dependencies**: do not add a dependency without checking for known CVEs and its licence compatibility with the MIT
+  licence. A new runtime dependency is listed in the window about the application. Review with
+  `mvn dependency:tree` and `mvn versions:display-dependency-updates`. `versions_rules.xml` excludes pre-releases
+  (alpha, beta, milestone, RC, early access, snapshot) and keeps JavaFX on its line 25 (decided by the maintainer,
+  2026-12-01); respect it. The `maven-enforcer-plugin` bans `LATEST`, `RELEASE` and snapshot plugin
+  versions.
+- **Issues of GitHub**: the open issues of `github.com/HEIG-GAPS/slyum` are tracked by the plan (§9 of the plan); a
+  change that fixes one cites its number in `changelog.md`.
+- **Up-to-date dependencies**: before a merge request is marked ready, run
+  `mvn versions:display-dependency-updates versions:display-plugin-updates versions:display-property-updates` and
+  update every outdated dependency or plugin (pre-releases excluded).
+
+---
+
+## 6. Testing conventions
+
+- **Framework**: JUnit Jupiter. Use `@Test`, `@ParameterizedTest`, `@BeforeEach`, `@DisplayName`, `@Tag`… — no JUnit
+  4, no `org.junit.Assert`, no vintage engine.
+- **Naming**: test classes mirror the source class with a `Test` suffix, in the same package.
+- **Structure**: one logical behaviour per test method, with a descriptive `@DisplayName` in English.
+- **Assertions**: JUnit Jupiter `assertEquals` / `assertThrows` / `assertTrue` / `assertFalse` / `assertAll`. No star
+  imports.
+- **No test is removed** unless the class or the method under test has been deleted. If a test fails, fix the
+  production code; if a test must be dropped, explain why in the merge request.
+- **Compatibility of the projects**: `src/test/resources` holds `.sly` files written by the released versions; every
+  one of them is imported by a test, which checks its content and that saving it in the project format then opening
+  it again gives the same diagram.
+- **JavaFX tests**: UI code is tested with **TestFX** (`testfx-junit5`) in **headless** mode with **Monocle**
+  (`org.testfx:openjfx-monocle`), so that it runs on CI runners without a display. Monocle must share the class loader
+  of JavaFX: the tests run on the class path (`useModulePath=false`). Presentation logic is tested without the toolkit
+  whenever possible. The tests never touch the settings or the files of the user: Surefire sets
+  `ch.heig.sipa.slyum.dataFolder` to `target/test-data`.
+- **Parallel execution**: tests must not share mutable state and must be safe to run in parallel (the legacy
+  singletons are removed by the migration; until then, the tests that use them are isolated).
+- **Localization**: assert localized messages in a locale-independent way, or set the locale explicitly in the test.
+- **Coverage**: every `if`/`else`, `switch` case, `try`/`catch`, loop and code path must be exercised by at least one
+  test.
+
+---
+
+## 7. Packaging and distribution
+
+- Packaging is driven by Maven (`jlink` then `jpackage`, through Maven plugins or an `exec` of the JDK tools declared
+  in `pom.xml`). No manual packaging steps.
+- Targets (all of them are required):
+
+  | Operating system | Architecture | Installer |
+  |------------------|--------------|-----------|
+  | macOS | aarch64, x64 | `.dmg` |
+  | Windows | x64, aarch64 | `.msi` |
+  | Linux | x64, aarch64 | `.deb` **and** `.rpm` |
+
+- **Implementation**: `mvn -P installer clean verify` (profile `installer`, the OS profiles `installer-<os>-<arch>`
+  set the JavaFX classifiers and the type of installer; options of `jpackage` in `src/packaging/*.args`, icons in
+  `src/packaging/icons/`); the installer goes to `target/installer/dist/`. `jlink` of the JDK and JavaFX modules only;
+  the JavaFX native libraries are unpacked into the `native` directory of the application and loaded through
+  `java.library.path`, so that JavaFX never extracts them at run time. The entry point (`Launcher`) does not extend
+  `javafx.application.Application`. The smoke test is `Launcher --smoke-test` (`SmokeTest`: opening a project, export,
+  JavaFX toolkit).
+- `jpackage` cannot cross-compile: each installer is built on a runner of the target OS, by
+  `.github/workflows/release.yml` on a version tag. Use Maven profiles activated by OS and architecture for the
+  platform-specific configuration.
+- The name of each installer is given by `Target` (update package): the automatic update downloads exactly that file
+  and checks it against the `SHA256SUMS` of the release.
+- The tags of the releases are named `slyum-<version>` (default of the `maven-release-plugin`), as for the releases
+  of the Swing version, whose update check reads the version after `slyum-`.
+- **Pre-releases** (decided by the maintainer, 2026-11-29): during the migration, pre-releases are published on
+  GitHub with the tags `slyum-X.Y.Z-alpha.N`, `slyum-X.Y.Z-beta.N` and `slyum-X.Y.Z-rc.N` (version of `pom.xml`
+  `X.Y.Z-alpha.N`…, section `## [X.Y.Z-alpha.N] - date` of `changelog.md`): the release workflow publishes them as
+  pre-releases of GitHub, with the installers named after the full version. The "latest release" of GitHub ignores
+  them, so that neither the automatic update nor the update check of Slyum 5.x offers them to the users of a release.
+  A pre-release looks for updates (decided by the maintainer, 2026-12-01): it reads the feed of the releases of
+  GitHub (`releases.atom`) and is offered the newest pre-release or release newer than itself (`Version.prerelease`);
+  only a development version (any other qualifier, `Version.development`) never looks for an update. Its notes say
+  that it is a pre-release and that the `.sly` files it converts no longer open in Slyum 5.x.
+- Code signing and notarization (macOS, Windows) use secrets stored in the CI variables only — never in the
+  repository. Do not set them up without the maintainer.
+
+---
+
+## 8. Development workflow
+
+### 8.1 Before writing code
+
+1. Read `pom.xml` (dependencies, plugin configuration, version properties).
+2. Read the Checkstyle configuration file.
+3. Read the existing sources and tests related to the change.
+4. Read the UML specification (§2) if the change touches the notation or the model.
+5. Read `changelog.md` for recent changes, and the migration plan while the migration is not done.
+
+### 8.2 Making changes
+
+1. Implement the change.
+2. Run `mvn compile` — it **must compile** (Checkstyle runs in `validate`).
+3. Write / update the tests.
+4. Run `mvn clean verify` — Checkstyle, tests and the Jacoco check **must pass** (see §4.4).
+5. The Javadoc (private members included) is generated in the `verify` phase with `failOnWarnings=true`: a missing or
+   malformed comment breaks the build.
+6. Update `README.md` and `changelog.md` for any user-visible change (see §11), and the technical documentation of
+   the wiki for any change of the architecture or of a format (see §12).
+
+### 8.3 Commits and branches
+
+- Do **not** commit or push unless explicitly asked.
+- **Branches**: an agent commits directly on the main branch (`master`) only when it is in charge of running the
+  release process, and then without forgetting to set the date of the release in `changelog.md`. In every other case,
+  the work is done on a dedicated branch, merged into the main branch through a merge request on GitLab.
+- Never commit while the quality gate of §4.4 fails.
+- Never revert, overwrite or commit the maintainer's uncommitted work without being asked; commit only the files
+  related to the requested change.
+- Commit messages are in **English**, short, and describe what changed and why (e.g. "Add the multiplicity check",
+  "Dependencies updated").
+- Never commit build outputs (`target/`), IDE files (`.idea/`, `*.iml`) nor the projects of real users.
+
+---
+
+## 9. Code style
+
+The style is enforced by Checkstyle (see §4.1). Key points:
+
+- **Indentation**: 2 spaces, no tabs.
+- **Braces**: K&R style, always present (even for one-line `if`/`for`).
+- **Line length**: 120 characters maximum.
+- **Section banners**: classes are organised with `// ****` banner comments (`Constants`, `Attributes`,
+  `Construction & Initialization`, `Getters & Setters`, …). Keep new members in the matching section.
+- **Imports**: no star imports, no unused imports.
+- **Naming**: classes `PascalCase`; methods and fields `camelCase`; constants `UPPER_SNAKE_CASE`; packages lowercase.
+  New interfaces are named without the legacy `I` prefix.
+- **Javadoc**: see §11.
+
+---
+
+## 10. What NOT to do
+
+| Action | Reason |
+|--------|--------|
+| Use another language than Java 25, or another build tool than Maven | Project constraint |
+| Use Swing or AWT, or make the model, the persistence or the update depend on JavaFX | Breaks the layering, the core must be testable headless |
+| Break the import of a `.sly` file of a released version, or write the `.sly` format | Compatibility of the projects (§1) |
+| Change the UML notation without the maintainer | The diagrams are used to teach UML (§2) |
+| Run a long operation on the JavaFX Application Thread | Frozen UI |
+| Invent features not requested by the maintainer | The features are specified by the maintainer |
+| Suppress, relax or skip Checkstyle | Quality gates are non-negotiable |
+| Lower the Jacoco threshold, add exclusions or skip tests | The threshold is a ratchet, Jacoco is the single source of truth |
+| Rely on IDE or Sonar coverage figures | Only Jacoco is authoritative |
+| Commit while the quality gate fails | The gate is blocking (§4.4) |
+| Use `System.out`, `System.err`, `printStackTrace()` | Use a logger |
+| Log the content of a project or send it over the network | Confidentiality of the users |
+| Add network access, telemetry or remote resources | The application is offline (§5) |
+| Hard-code user-visible texts | Every text comes from a `ResourceBundle` |
+| Design a screen against [`DESIGN.md`](DESIGN.md) | Native integration on every system |
+| Add a key in only one resource bundle | `MissingResourceException` or untranslated text |
+| Add a dependency without CVE and licence review | Supply-chain security |
+| Store signing certificates or passwords in the repository | Secrets belong to the CI variables |
+| Use reflection or internal JDK APIs | Breaks encapsulation and JPMS |
+
+---
+
+## 11. Documentation — always current
+
+Stale documentation is a defect.
+
+### 11.1 Class-level Javadoc
+
+Every class, interface, record and enum — public or not — has a Javadoc block that describes:
+- **what it does** and its role in the application;
+- **the algorithm** it implements (e.g. the routing of a relation, the reading of a format);
+- **preconditions and postconditions**;
+- **thread safety** (immutable, confined to the JavaFX thread, not thread-safe…).
+
+### 11.2 Method-level Javadoc
+
+**Every** method — public, protected, package-private and **private** — has a complete Javadoc: a one-sentence
+summary, `@param` for every parameter (role and constraints), `@return`, and `@throws` for every exception with its
+triggering condition. For private methods, describe the algorithmic step, not just "helper for X". The Javadoc must
+build without warnings.
+
+### 11.3 README.md
+
+`README.md` is the user and developer documentation, written in **English**. It must describe: the purpose of the
+project, the requirements (JDK 25, Maven), how to build, test, run and package the application on each platform, the
+features of the application, and the dependencies with their role and scope — **without** their versions, which
+`pom.xml` alone holds. It is updated **in the same commit** as any change affecting the behaviour, the features or the
+dependencies.
+
+### 11.4 changelog.md
+
+Every user-visible change gets an entry in `changelog.md`, under `## [Unreleased]` until the release: one bullet
+`- **Name**: text`, its continuation lines indented by two spaces. The entries added or changed become the message of
+the next commit published on GitHub (`github_sync`), its title made of their names: give each entry a short name, and
+never a private path, a private host or an e-mail address. The section of a released version is the notes of its
+release on GitHub (`release-notes.md`), shown by the offer of an update.
+
+---
+
+## 12. Language
+
+- All code, identifiers, comments, Javadoc, commit messages, documentation (`README.md`, `changelog.md`, `DESIGN.md`, this
+  file, the migration plan) and test names are written in **English**.
+- The **technical documentation of the wiki** (submodule `wiki/`, the wiki of the project on GitLab) is written in
+  **French**, precise and concise, with **Mermaid** diagrams wherever they help understanding; it is updated with the
+  code it documents.
+- The **user interface** is localized through `ResourceBundle` files (`ch/heig/sipa/slyum/app/messages*.properties`)
+  in four languages, chosen from the language of the operating system (`Languages.resolve`):
+
+  | Locale | Language | Notes |
+  |--------|----------|-------|
+  | `fr-CH` | Swiss French | |
+  | `de-CH` | Swiss German | Swiss spelling, `ss` instead of `ß` |
+  | `it-CH` | Swiss Italian | |
+  | `en-GB` | British English | default bundle, for English and any other language |
+
+  Every key exists in **every** bundle (Checkstyle `Translation` check). Load a bundle with `Languages.bundle` (the JDK
+  otherwise falls back to the default locale of the system before the default bundle). The texts read through
+  `MessageFormat` use the typographic apostrophe `’`, never `'`.
+- The UML keywords and stereotypes («interface», «enumeration») are not translated.
+
+---
+
+## 13. Current state and migration plan
+
+The repository does not yet comply with all the rules above: the application is migrated from Swing to JavaFX
+following [`doc/javafx-migration-plan.md`](doc/javafx-migration-plan.md). Until the migration is done, an agent working
+on the project must bring the code it touches into compliance and must **not** worsen the situation. The known gaps
+are:
+
+| Gap | Target |
+|-----|--------|
+| The sources of the Swing version remain in `legacy/` (not built), as a reference of the features of Slyum 5 | Removed once the migration is done |
+| Coverage below 100 % (ratchet at 95 %) | Coverage of §4.3 |
+| Packaging not yet built nor smoke-tested on every target; no JavaFX for Windows on ARM | First run of `.github/workflows/release.yml` on the targets of §7; a decision for Windows on ARM |
+| Signing and notarization not set up | Decision of the maintainer |
+| The main window, the tree and the properties panel are built in Java, not in FXML (their menus depend on the system) | FXML views for the forms and the dialogs that are not trivial |
+
+The progress of the migration itself is tracked by the plan. Update this table when a gap is closed or discovered.
+
+---
+
+## 14. Available tooling
+
+| Tool | Command / Plugin | Purpose |
+|------|------------------|---------|
+| Maven | `mvn` | Build, test, package |
+| Checkstyle | `mvn checkstyle:check` (bound to `validate`) | Code style enforcement |
+| JUnit Jupiter | `mvn test` | Unit and UI tests |
+| Jacoco | bound to the test / verify phases (`report` + `check`) | Coverage report and gate |
+| JavaFX | `org.openjfx:javafx-*` 25 | Desktop user interface |
+| JavaFX Maven plugin | `mvn compile javafx:run` | Runs the application |
+| TestFX + Monocle | test dependencies | Headless UI tests |
+| jlink / jpackage | Maven plugins, per-OS profiles | Runtime image and native installers |
+| Maven Enforcer | built into the lifecycle | Java / Maven / plugin versions |
+| Versions Plugin | `mvn versions:display-dependency-updates` | Outdated dependencies (rules in `versions_rules.xml`) |
+| Dependency Plugin | `mvn dependency:tree`, `mvn dependency:analyze` | Dependency review |
+| GitLab SAST / Secret Detection | CI | Security scanning |
+
+---
+
+## 15. File layout
+
 ```
-
-## Accessibility
-
-All UI components **must** comply with current accessibility rules (WCAG 2.1 AA
-or higher). This applies to labels, keyboard navigation, colour contrast, and
-screen-reader support.
-
-## Internationalisation
-
-Localised messages must be available in:
-
-| Locale | Language          |
-|--------|-------------------|
-| fr-CH  | Swiss French      |
-| en-GB  | British English   |
-| it-CH  | Swiss Italian     |
-| de-CH  | Swiss German      |
-
-The locale is resolved automatically from the operating system. Every user-
-visible string must be stored in the corresponding resource bundle and **never**
-hard-coded in Java source files.
-
-## Deployment and Updates
-
-The application must be deployable for the following platforms and
-architectures:
-
-| Operating system         | Architecture |
-|--------------------------|--------------|
-| Microsoft Windows        | amd64        |
-| Microsoft Windows        | aarch64      |
-| Apple macOS              | amd64        |
-| Apple macOS              | aarch64      |
-| Linux (deb **and** rpm)  | amd64        |
-| Linux (deb **and** rpm)  | aarch64      |
-
-Verify that build configuration (packaging, JVM bundling, native launchers)
-covers every combination above before submitting a pull request.
-
-## Pull Requests
-
-A pull request is marked as **ready for review** only when:
-
-1. All automated tests have passed.
-2. The JaCoCo coverage threshold (≥ 80%) is satisfied.
-3. Checkstyle reports no violations (`mvn checkstyle:check`).
-4. All dependency/plugin versions have been reviewed and updated where
-   applicable.
-5. The project builds and packages successfully for all target platforms.
+slyum/
+├── AGENTS.md                       # This file
+├── DESIGN.md                       # Design guide of the user interface (mandatory for every screen)
+├── README.md                       # User and developer documentation
+├── changelog.md                    # Release history
+├── LICENSE                         # MIT licence
+├── pom.xml                         # Maven project descriptor
+├── slyum_java_checks.xml           # Checkstyle configuration
+├── versions_rules.xml              # Ignored dependency versions (pre-releases)
+├── .gitmodules                     # Declaration of the submodule wiki/ (private, never published)
+├── .gitlab-ci.yml                  # GitLab CI/CD pipeline and publication on GitHub (private, never published)
+├── maven.xml                       # Maven settings of the GitLab pipeline (private, never published)
+├── .github/workflows/              # GitHub Actions (run on GitHub only): CI, CodeQL, dependency review, release
+├── wiki/                           # Submodule: technical wiki of GitLab, in French (private, never published)
+├── doc/
+│   ├── javafx-migration-plan.md    # Plan of the migration from Swing to JavaFX
+│   ├── DescriptionFileXML.xsd      # Schema of the .sly format
+│   └── …                           # Historical documents of the project (specification, report, manuals)
+└── src/
+    ├── main/java/
+    │   ├── module-info.java        # JPMS module ch.heig.sipa.slyum
+    │   └── ch/heig/sipa/slyum/
+    │       ├── model/              # Project and models per notation: project, uml14, uml25, merise, mads, er (no JavaFX)
+    │       ├── history/            # Undo / redo (no JavaFX)
+    │       ├── geometry/           # Points, rectangles, colours (no JavaFX)
+    │       ├── render/             # Drawing surface and exports SVG, EPS, PDF (no JavaFX)
+    │       ├── persistence/        # Project format, importers (legacy .sly, PowerDesigner), settings (no JavaFX)
+    │       ├── update/             # Automatic update from the releases on GitHub (no JavaFX)
+    │       └── app/                # JavaFX application (Launcher, main window, diagram, panels, dialogs)
+    ├── main/resources/             # FXML, CSS, ResourceBundles, icons, fonts of the diagrams
+    ├── main/resources-filtered/    # Resources holding values of pom.xml (version of the application)
+    ├── packaging/                  # Options of jpackage per OS (*.args) and icons of the installers
+    ├── test/java/ch/heig/sipa/slyum/  # Tests, mirroring the main packages
+    └── test/resources/             # Test fixtures (fictitious diagrams, .sly files of every released version)
+```

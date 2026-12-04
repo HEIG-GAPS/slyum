@@ -1,0 +1,13 @@
+--name Slyum
+--app-image target/installer/image/Slyum
+--dest target/installer/dist
+--license-file LICENSE
+--about-url https://github.com/HEIG-GAPS/slyum
+--file-associations src/packaging/slyum.properties
+--file-associations src/packaging/sly.properties
+--win-upgrade-uuid 03df6a7e-bf2d-42df-8260-c120b4395a43
+--win-menu
+--win-menu-group Slyum
+--win-shortcut
+--win-dir-chooser
+--win-per-user-install

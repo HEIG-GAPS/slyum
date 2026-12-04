@@ -1,0 +1,1316 @@
+package ch.heig.sipa.slyum.app;
+
+import ch.heig.sipa.slyum.app.diagram.DiagramView;
+import ch.heig.sipa.slyum.app.diagram.Selected;
+import ch.heig.sipa.slyum.app.diagram.Tool;
+import ch.heig.sipa.slyum.geometry.Rectangle;
+import ch.heig.sipa.slyum.geometry.Rgb;
+import ch.heig.sipa.slyum.model.project.Diagram;
+import ch.heig.sipa.slyum.model.project.NodeLayout;
+import ch.heig.sipa.slyum.persistence.Settings;
+import ch.heig.sipa.slyum.persistence.SettingsStore;
+import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.CheckMenuItem;
+import javafx.scene.control.ContentDisplay;
+import javafx.scene.control.Label;
+import javafx.scene.control.Menu;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.RadioButton;
+import javafx.scene.control.SplitPane;
+import javafx.scene.control.Tab;
+import javafx.scene.control.TabPane;
+import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.TreeCell;
+import javafx.scene.control.TreeItem;
+import javafx.scene.control.TreeView;
+import javafx.scene.input.KeyCombination;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.VBox;
+import javafx.stage.Stage;
+import javafx.stage.Window;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
+import org.testfx.api.FxRobot;
+import org.testfx.framework.junit5.ApplicationExtension;
+import org.testfx.framework.junit5.Start;
+import org.testfx.util.WaitForAsyncUtils;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Scenarios of the main window ({@link MainWindow}), in English, with the windows of the system replaced
+ * ({@link FakeNatives}) and an update that never reads the network ({@link FakeUpdater}): creation and history,
+ * saving and opening, the question before closing a modified project, the conversion of the files of Slyum 5.x, the
+ * exports, the diagrams, the settings and the menus of each system.
+ */
+@ExtendWith(ApplicationExtension.class)
+final class MainWindowTest {
+
+  /** A point of the diagram where the classes are created. */
+  private static final double X = 100;
+  /** A point inside a class created at {@link #X}. */
+  private static final double INSIDE = 110;
+  /** A file of Slyum 5.x with a class whose name must be corrected. */
+  private static final String LEGACY = """
+      <?xml version="1.0" encoding="UTF-8"?>
+      <classDiagram name="Old">
+        <diagramElements><entity id="1" name="my class" entityType="CLASS"/></diagramElements>
+        <umlView name="View" grid="10">
+          <componentView componentID="1" color="-1"><geometry><x>10</x><y>10</y><w>150</w><h>60</h></geometry>
+          </componentView>
+        </umlView>
+      </classDiagram>
+      """;
+  /** The first bytes of a PNG image. */
+  private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G'};
+  /** The first bytes of a JPEG picture: SOI and APP0. */
+  private static final byte[] JPEG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0};
+  /** The first bytes of a PDF document. */
+  private static final byte[] PDF = {'%', 'P', 'D', 'F'};
+  /** The first bytes of an EPS document. */
+  private static final byte[] EPS = {'%', '!', 'P', 'S'};
+  /** The size of the beginning of the files checked. */
+  private static final int MAGIC = 4;
+
+  /** The width of the logo of Slyum in the window about it, as in Slyum 5.x. */
+  private static final double LOGO_SIZE = 148;
+  /** A position of the window saved in the settings. */
+  private static final Rectangle SAVED_WINDOW = new Rectangle(20, 30, 1000, 700);
+
+  /** The temporary folder of the test: data folder and files. */
+  @TempDir
+  private Path folder;
+  /** The replaced windows of the system. */
+  private final FakeNatives natives = new FakeNatives();
+  /** The stage provided by TestFX. */
+  private Stage stage;
+
+  /**
+   * Keeps the stage; each test builds its window.
+   *
+   * @param primaryStage the stage provided by TestFX.
+   */
+  @Start
+  void start(final Stage primaryStage) {
+    stage = primaryStage;
+  }
+
+  // *******************************************************************************************************************
+  // Helpers
+  // *******************************************************************************************************************
+
+  /**
+   * Shows the main window of a system.
+   *
+   * @param robot the TestFX robot.
+   * @param system the system imitated.
+   *
+   * @return the window.
+   */
+  private MainWindow window(final FxRobot robot, final AppContext.OsKind system) {
+    return UiSupport.window(robot, stage, UiSupport.context(folder, natives, system, FakeUpdater.NONE), null);
+  }
+
+  /**
+   * Returns the tabs of the diagrams.
+   *
+   * @param robot the TestFX robot.
+   *
+   * @return the tab pane.
+   */
+  private static TabPane tabs(final FxRobot robot) {
+    return robot.lookup("#diagrams").queryAs(TabPane.class);
+  }
+
+  /**
+   * Returns the view of the selected diagram.
+   *
+   * @param robot the TestFX robot.
+   *
+   * @return the view.
+   */
+  private static DiagramView view(final FxRobot robot) {
+    return (DiagramView) tabs(robot).getSelectionModel().getSelectedItem().getContent();
+  }
+
+  /**
+   * Presses and releases the primary button of the mouse at a point of the canvas of a view.
+   *
+   * @param robot the TestFX robot.
+   * @param view the view.
+   * @param x the abscissa, in the canvas.
+   * @param y the ordinate, in the canvas.
+   */
+  static void click(final FxRobot robot, final DiagramView view, final double x, final double y) {
+    robot.interact(() -> {
+      view.canvas().fireEvent(mouse(MouseEvent.MOUSE_PRESSED, x, y));
+      view.canvas().fireEvent(mouse(MouseEvent.MOUSE_RELEASED, x, y));
+    });
+  }
+
+  /**
+   * Creates a mouse event of the primary button.
+   *
+   * @param type the type of the event.
+   * @param x the abscissa.
+   * @param y the ordinate.
+   *
+   * @return the event.
+   */
+  static MouseEvent mouse(final javafx.event.EventType<MouseEvent> type, final double x, final double y) {
+    return new MouseEvent(type, x, y, x, y, MouseButton.PRIMARY, 1, false, false, false, false, true, false, false,
+                          false, false, false, null);
+  }
+
+  /**
+   * Creates a class at {@link #X} in the selected diagram and applies its name.
+   *
+   * @param robot the TestFX robot.
+   *
+   * @return the view of the diagram.
+   */
+  private static DiagramView createClass(final FxRobot robot) {
+    final DiagramView view = view(robot);
+    robot.interact(() -> view.toolProperty().set(Tool.CLASS));
+    click(robot, view, X, X);
+    robot.interact(view::commitEdit);
+    return view;
+  }
+
+  /**
+   * Returns the names of the classifiers of the tree of the project.
+   *
+   * @param robot the TestFX robot.
+   *
+   * @return the names shown.
+   */
+  @SuppressWarnings("unchecked")
+  private static List<String> classifiers(final FxRobot robot) {
+    final TreeView<Object> tree = robot.lookup("#tree").queryAs(TreeView.class);
+    final TreeItem<Object> entities = tree.getRoot().getChildren().get(1);
+    return entities.getChildren().stream().map(item -> ((ch.heig.sipa.slyum.model.uml14.UmlElement) item.getValue())
+        .getName()).toList();
+  }
+
+  /**
+   * Reads the first bytes of a file.
+   *
+   * @param file the file.
+   *
+   * @return its first {@link #MAGIC} bytes.
+   *
+   * @throws IOException if the file cannot be read.
+   */
+  private static byte[] magic(final Path file) throws IOException {
+    return java.util.Arrays.copyOf(Files.readAllBytes(file), MAGIC);
+  }
+
+  // *******************************************************************************************************************
+  // Scenarios
+  // *******************************************************************************************************************
+
+  /**
+   * A new window shows an untitled project with one diagram; creating a class marks it modified, undo restores it.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("A class created is undone and redone; the title shows the modified state")
+  void testCreateUndo(final FxRobot robot) {
+    window(robot, AppContext.OsKind.LINUX);
+    final String initial = stage.getTitle();
+    final boolean undoDisabled = UiSupport.menuItem(robot, "menu.edit.undo").isDisable();
+    final DiagramView view = createClass(robot);
+    final String modified = stage.getTitle();
+    final String undoText = UiSupport.menuItem(robot, "menu.edit.undo").getText();
+    final int created = view.figures().entities().size();
+    UiSupport.menu(robot, "menu.edit.undo");
+    final int undone = view(robot).figures().entities().size();
+    final String redoText = UiSupport.menuItem(robot, "menu.edit.redo").getText();
+    UiSupport.menu(robot, "menu.edit.redo");
+    assertAll(
+        () -> assertEquals("Untitled project – Slyum", initial),
+        () -> assertTrue(undoDisabled),
+        () -> assertEquals("*Untitled project – Slyum", modified),
+        () -> assertEquals("_Undo Add class", undoText),
+        () -> assertEquals("_Redo Add class", redoText),
+        () -> assertEquals(1, created),
+        () -> assertEquals(0, undone),
+        () -> assertEquals(List.of("Class"), classifiers(robot)),
+        () -> assertEquals(1, view(robot).figures().entities().size()),
+        () -> assertTrue(stage.getTitle().startsWith("*")));
+  }
+
+  /**
+   * A project is saved in the file chosen, with the extension added, then opened again from the menu and from the
+   * recent projects.
+   *
+   * @param robot the TestFX robot.
+   *
+   * @throws Exception if the project is not saved or opened in time.
+   */
+  @Test
+  @DisplayName("A project saved gets the extension, opens again, and is listed in the recent projects")
+  void testSaveOpen(final FxRobot robot) throws Exception {
+    window(robot, AppContext.OsKind.LINUX);
+    createClass(robot);
+    final Path file = folder.resolve("Library.slyum");
+    natives.choose(folder.resolve("Library").toFile());
+    UiSupport.menu(robot, "menu.file.save");
+    UiSupport.await(() -> "Library.slyum – Slyum".equals(stage.getTitle()));
+    final String saved = UiSupport.text(robot, "status");
+    UiSupport.menu(robot, "menu.file.new");
+    final List<String> emptied = classifiers(robot);
+    natives.choose(file.toFile());
+    UiSupport.menu(robot, "menu.file.open");
+    UiSupport.await(() -> !classifiers(robot).isEmpty());
+    UiSupport.menu(robot, "menu.file.new");
+    final javafx.scene.control.Menu recent = (javafx.scene.control.Menu) UiSupport.menuItem(robot,
+                                                                                            "menu.file.recent");
+    final String recentName = recent.getItems().getFirst().getText();
+    robot.interact(() -> recent.getItems().getFirst().fire());
+    UiSupport.await(() -> !classifiers(robot).isEmpty());
+    UiSupport.menu(robot, "menu.file.save");
+    UiSupport.await(() -> "“Library.slyum” saved.".equals(UiSupport.text(robot, "status")));
+    UiSupport.menu(robot, "menu.file.recent.clear");
+    assertAll(
+        () -> assertTrue(Files.isRegularFile(file)),
+        () -> assertEquals("“Library.slyum” saved.", saved),
+        () -> assertEquals(List.of(), emptied),
+        () -> assertEquals("Library.slyum", recentName),
+        () -> assertEquals(List.of("Class"), classifiers(robot)),
+        () -> assertEquals(2, recent.getItems().size()));
+  }
+
+  /**
+   * Before a modified project is replaced, the user saves it, abandons it or cancels; "Save" saves it, then goes on.
+   *
+   * @param robot the TestFX robot.
+   *
+   * @throws Exception if the project is not saved in time.
+   */
+  @Test
+  @DisplayName("Closing a modified project asks to save it, abandon it or cancel; saving then goes on")
+  void testCloseQuestion(final FxRobot robot) throws Exception {
+    window(robot, AppContext.OsKind.LINUX);
+    createClass(robot);
+    natives.answer(false);
+    UiSupport.menu(robot, "menu.file.new");
+    final List<String> cancelled = classifiers(robot);
+    final Alert question = natives.questions().getLast();
+    natives.answer(ButtonBar.ButtonData.NO);
+    UiSupport.menu(robot, "menu.file.new");
+    final List<String> abandoned = classifiers(robot);
+    createClass(robot);
+    final Path file = folder.resolve("Saved.slyum");
+    natives.answer(ButtonBar.ButtonData.YES).choose(file.toFile());
+    UiSupport.menu(robot, "menu.file.new");
+    UiSupport.await(() -> classifiers(robot).isEmpty());
+    createClass(robot);
+    natives.answer(ButtonBar.ButtonData.YES);
+    UiSupport.menu(robot, "menu.file.new");
+    assertAll(
+        () -> assertEquals(List.of("Class"), cancelled),
+        () -> assertEquals("Do you want to save the changes made to “Untitled project”?", question.getHeaderText()),
+        () -> assertEquals("Your changes are lost if you don’t save them.", question.getContentText()),
+        () -> assertEquals(List.of(), abandoned),
+        () -> assertTrue(Files.isRegularFile(file)),
+        () -> assertEquals(List.of("Class"), classifiers(robot)));
+  }
+
+  /**
+   * A file of Slyum 5.x is converted after a warning, a copy of the original is made, its corrections are shown, and
+   * the project is proposed under the name of the original with the new extension; a refused conversion opens
+   * nothing.
+   *
+   * @param robot the TestFX robot.
+   *
+   * @throws Exception if the file is not converted in time.
+   */
+  @Test
+  @DisplayName("AGENTS.md §1: a file of Slyum 5.x is converted after a warning, with a copy of the original")
+  void testConvert(final FxRobot robot) throws Exception {
+    window(robot, AppContext.OsKind.LINUX);
+    final Path legacy = Files.writeString(folder.resolve("Old.sly"), LEGACY, StandardCharsets.UTF_8);
+    natives.choose(legacy.toFile()).answer(false);
+    UiSupport.menu(robot, "menu.file.open");
+    final List<String> refused = classifiers(robot);
+    natives.choose(legacy.toFile()).answer(true);
+    UiSupport.menu(robot, "menu.file.open");
+    UiSupport.await(() -> !classifiers(robot).isEmpty());
+    final Alert warning = natives.questions().getLast();
+    final Path converted = folder.resolve("Old.slyum");
+    natives.choose(converted.toFile());
+    UiSupport.menu(robot, "menu.file.saveAs");
+    UiSupport.await(() -> Files.isRegularFile(converted));
+    assertAll(
+        () -> assertEquals(List.of(), refused),
+        () -> assertEquals("Convert “Old.sly” to the new format?", warning.getHeaderText()),
+        () -> assertTrue(Files.isRegularFile(folder.resolve("Old (Slyum 5).sly"))),
+        () -> assertEquals(LEGACY, Files.readString(legacy, StandardCharsets.UTF_8)),
+        () -> assertEquals(List.of("Some elements were corrected"), natives.headers()),
+        () -> assertEquals(List.of("my_class"), classifiers(robot)));
+  }
+
+  /**
+   * The files of Slyum 5.x of a folder are converted after a confirmation, and the result is reported.
+   *
+   * @param robot the TestFX robot.
+   *
+   * @throws Exception if the folder is not converted in time.
+   */
+  @Test
+  @DisplayName("AGENTS.md §1: a folder of files of Slyum 5.x is converted after a confirmation")
+  void testConvertFolder(final FxRobot robot) throws Exception {
+    window(robot, AppContext.OsKind.LINUX);
+    final Path old = Files.createDirectory(folder.resolve("old"));
+    Files.writeString(old.resolve("A.sly"), LEGACY, StandardCharsets.UTF_8);
+    UiSupport.menu(robot, "menu.file.convertFolder");
+    natives.choose(old.toFile()).answer(false);
+    UiSupport.menu(robot, "menu.file.convertFolder");
+    final int refused = natives.notices().size();
+    natives.choose(old.toFile()).answer(true);
+    UiSupport.menu(robot, "menu.file.convertFolder");
+    UiSupport.await(() -> !natives.notices().isEmpty());
+    assertAll(
+        () -> assertEquals(0, refused),
+        () -> assertEquals(List.of("Conversion finished"), natives.headers()),
+        () -> assertEquals("1 converted, 0 already converted, 0 failed.",
+                           natives.notices().getFirst().getContentText()),
+        () -> assertTrue(Files.isRegularFile(old.resolve("A.slyum"))));
+  }
+
+  /**
+   * The diagram is exported in each format to the file chosen; a cancelled export writes nothing.
+   *
+   * @param robot the TestFX robot.
+   *
+   * @throws Exception if the exports are not written in time.
+   */
+  @Test
+  @DisplayName("The diagram is exported as PNG, JPEG, SVG, EPS and PDF, without background")
+  void testExport(final FxRobot robot) throws Exception {
+    window(robot, AppContext.OsKind.LINUX);
+    createClass(robot);
+    final Path png = folder.resolve("d.png");
+    final Path jpg = folder.resolve("d.jpg");
+    final Path svg = folder.resolve("d.svg");
+    final Path eps = folder.resolve("d.eps");
+    final Path pdf = folder.resolve("d.pdf");
+    UiSupport.menu(robot, "menu.file.export.png");
+    UiSupport.menu(robot, "menu.file.export.svg");
+    natives.choose(png.toFile());
+    UiSupport.menu(robot, "menu.file.export.png");
+    natives.choose(jpg.toFile());
+    UiSupport.menu(robot, "menu.file.export.jpg");
+    natives.choose(svg.toFile());
+    UiSupport.menu(robot, "menu.file.export.svg");
+    natives.choose(eps.toFile());
+    UiSupport.menu(robot, "menu.file.export.eps");
+    natives.choose(pdf.toFile());
+    UiSupport.menu(robot, "menu.file.export.pdf");
+    UiSupport.await(() -> Files.isRegularFile(pdf) && Files.isRegularFile(png) && Files.isRegularFile(jpg));
+    assertAll(
+        () -> assertArrayEquals(PNG, magic(png)),
+        () -> assertArrayEquals(JPEG, magic(jpg)),
+        () -> assertTrue(Files.readString(svg, StandardCharsets.UTF_8).contains("<svg")),
+        () -> assertTrue(Files.readString(svg, StandardCharsets.UTF_8).contains("class diagram"), "title block"),
+        () -> assertFalse(Files.readString(svg, StandardCharsets.UTF_8).contains(
+            ch.heig.sipa.slyum.render.uml14.DiagramStyle.DEFAULT.background().toHex()), "no background"),
+        () -> assertArrayEquals(EPS, magic(eps)),
+        () -> assertArrayEquals(PDF, magic(pdf)),
+        () -> assertEquals(List.of("d.eps", "d.jpg", "d.pdf", "d.png", "d.svg"),
+                           Files.list(folder).map(path -> path.getFileName().toString())
+                                .filter(name -> name.startsWith("d.")).sorted().toList()));
+  }
+
+  /**
+   * On macOS, the items of a menu get new views of their icons when the menu opens, so that the menu bar of the system
+   * shows them at the first opening.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("macOS: the icons of a menu are given again to the menu bar of the system when it opens")
+  void testMacIcons(final FxRobot robot) {
+    window(robot, AppContext.OsKind.MAC);
+    final MenuItem open = UiSupport.menuItem(robot, "menu.file.open");
+    final javafx.scene.Node before = open.getGraphic();
+    robot.interact(() -> {
+      final Menu file = open.getParentMenu();
+      file.getItems().add(new MenuItem("Without identifier"));
+      file.getOnShowing().handle(new javafx.event.Event(Menu.ON_SHOWING));
+    });
+    assertAll(
+        () -> assertNotNull(open.getGraphic()),
+        () -> assertNotSame(before, open.getGraphic(), "a new view of the icon"));
+  }
+
+  /**
+   * The title block holds the name of the project, of the view, the type, the version and the authors, then the
+   * description only when there is one.
+   */
+  @Test
+  @DisplayName("Title block: project, view, type, version, authors, and the description when there is one")
+  void testTitleBlock() {
+    final Messages messages = new Messages(Languages.ENGLISH);
+    final ch.heig.sipa.slyum.model.project.Project project = new ch.heig.sipa.slyum.model.project.Project("Library");
+    final Diagram diagram = project.addDiagram(new Diagram("Domain"));
+    project.setAuthors("A. Fictitious");
+    diagram.setVersion("1.2");
+    final List<ch.heig.sipa.slyum.render.export.DiagramExport.Field> bare =
+        MainWindow.titleBlock(messages, project, diagram).fields();
+    project.setDescription("  A fictitious library  ");
+    final List<ch.heig.sipa.slyum.render.export.DiagramExport.Field> described =
+        MainWindow.titleBlock(messages, project, diagram).fields();
+    assertAll(
+        () -> assertEquals(List.of("Project", "View", "Type", "Version", "Authors"),
+                           bare.stream().map(ch.heig.sipa.slyum.render.export.DiagramExport.Field::label).toList()),
+        () -> assertEquals(List.of("Library", "Domain", "UML 1.4 · class diagram", "1.2", "A. Fictitious"),
+                           bare.stream().map(ch.heig.sipa.slyum.render.export.DiagramExport.Field::value).toList()),
+        () -> assertEquals(new ch.heig.sipa.slyum.render.export.DiagramExport.Field("Description",
+                                                                                     "A fictitious library"),
+                           described.getLast()));
+  }
+
+  /**
+   * The diagram is printed from the File menu (Ctrl+P), the status bar saying so; a refused job or a system without
+   * printer is explained in a message box; the page setup is shown by its item.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("The diagram is printed, the page set up, and a missing printer or a refused job explained")
+  void testPrint(final FxRobot robot) {
+    window(robot, AppContext.OsKind.LINUX);
+    createClass(robot);
+    final FakePrinter printer = natives.printer();
+    UiSupport.menu(robot, "menu.file.print");
+    final String printed = UiSupport.text(robot, "status");
+    final int pages = printer.pages().size();
+    printer.accept(true, false);
+    UiSupport.menu(robot, "menu.file.print");
+    final String cancelled = UiSupport.text(robot, "status");
+    UiSupport.menu(robot, "menu.file.pageSetup");
+    final String setUp = UiSupport.text(robot, "status");
+    printer.accept(false, true).succeed(true, false);
+    UiSupport.menu(robot, "menu.file.pageSetup");
+    UiSupport.menu(robot, "menu.file.print");
+    printer.available(false);
+    UiSupport.menu(robot, "menu.file.print");
+    UiSupport.menu(robot, "menu.file.pageSetup");
+    final MenuItem item = UiSupport.menuItem(robot, "menu.file.print");
+    assertAll(
+        () -> assertEquals("“Main diagram” sent to the printer.", printed),
+        () -> assertEquals(1, pages),
+        () -> assertEquals("Main diagram", printer.names().getFirst()),
+        () -> assertEquals(printed, cancelled),
+        () -> assertEquals(printed, setUp),
+        () -> assertEquals(List.of("print", "end", "print", "cancel", "setup", "cancel", "setup", "cancel", "print",
+                                   "end"), printer.events()),
+        () -> assertEquals(List.of("The diagram was not printed", "No printer is available",
+                                   "No printer is available"), natives.headers()),
+        () -> assertEquals(KeyCombination.valueOf("Shortcut+P"), item.getAccelerator()),
+        () -> assertNotNull(item.getGraphic()));
+  }
+
+  /**
+   * A diagram is added, renamed and deleted; the last diagram cannot be deleted.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("A diagram is added, renamed (menu, tab, tree) and deleted; the last one stays")
+  void testDiagrams(final FxRobot robot) {
+    window(robot, AppContext.OsKind.LINUX);
+    UiSupport.menu(robot, "menu.diagram.new");
+    final int added = tabs(robot).getTabs().size();
+    natives.answer(alert -> ((TextField) alert.getDialogPane().getContent()).setText("  Domain  "), true);
+    UiSupport.menu(robot, "menu.diagram.rename");
+    final String renamed = tabs(robot).getSelectionModel().getSelectedItem().getText();
+    natives.answer(alert -> ((TextField) alert.getDialogPane().getContent()).setText(" "), true);
+    UiSupport.menu(robot, "menu.diagram.rename");
+    final String blank = tabs(robot).getSelectionModel().getSelectedItem().getText();
+    final Alert question = natives.questions().getLast();
+    final boolean enterRenames = ((javafx.scene.control.Button) question.getDialogPane().lookupButton(
+        question.getButtonTypes().getFirst())).isDefaultButton();
+    natives.answer(alert -> ((TextField) alert.getDialogPane().getContent()).setText("Tab"), true);
+    robot.interact(() -> tabs(robot).getSelectionModel().getSelectedItem().getContextMenu().getItems().getFirst()
+                                    .fire());
+    final String fromTab = tabs(robot).getSelectionModel().getSelectedItem().getText();
+    @SuppressWarnings("unchecked")
+    final TreeView<Object> tree = robot.lookup("#tree").queryAs(TreeView.class);
+    natives.answer(alert -> ((TextField) alert.getDialogPane().getContent()).setText("Domain"), true);
+    robot.interact(() -> {
+      tree.getSelectionModel().select(tree.getRoot().getChildren().getFirst().getChildren().getLast());
+      tree.fireEvent(new javafx.scene.input.KeyEvent(javafx.scene.input.KeyEvent.KEY_PRESSED, "", "",
+                                                     javafx.scene.input.KeyCode.F2, false, false, false, false));
+    });
+    final String fromTree = tabs(robot).getSelectionModel().getSelectedItem().getText();
+    natives.answer(false);
+    UiSupport.menu(robot, "menu.diagram.delete");
+    final int kept = tabs(robot).getTabs().size();
+    natives.answer(true);
+    UiSupport.menu(robot, "menu.diagram.delete");
+    final int deleted = tabs(robot).getTabs().size();
+    final int questions = natives.questions().size();
+    UiSupport.menu(robot, "menu.diagram.delete");
+    assertAll(
+        () -> assertEquals(2, added),
+        () -> assertEquals("Domain", renamed),
+        () -> assertEquals("Domain", blank),
+        () -> assertTrue(enterRenames, "Enter renames"),
+        () -> assertEquals("Tab", fromTab),
+        () -> assertEquals("Domain", fromTree),
+        () -> assertEquals(2, kept),
+        () -> assertEquals(1, deleted),
+        () -> assertEquals(questions, natives.questions().size()),
+        () -> assertEquals("Main diagram", tabs(robot).getTabs().getFirst().getText()));
+  }
+
+  /**
+   * Issue #119: deleting an element shown by another diagram asks first; an element shown only here is deleted at
+   * once.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Issue #119: deleting an element shown by another diagram asks first")
+  void testDeleteShared(final FxRobot robot) {
+    window(robot, AppContext.OsKind.LINUX);
+    final DiagramView first = createClass(robot);
+    final Diagram main = first.diagram();
+    UiSupport.menu(robot, "menu.diagram.new");
+    final DiagramView second = view(robot);
+    robot.interact(() -> {
+      final NodeLayout node = main.getNodes().values().iterator().next();
+      second.diagram().putNode(main.getNodes().keySet().iterator().next(), node);
+      second.refresh();
+      second.selectAll();
+    });
+    natives.answer(false);
+    UiSupport.menu(robot, "menu.edit.delete");
+    final int kept = second.figures().entities().size();
+    natives.answer(true);
+    UiSupport.menu(robot, "menu.edit.delete");
+    assertAll(
+        () -> assertEquals(1, kept),
+        () -> assertEquals("Delete from the whole project?", natives.questions().getFirst().getHeaderText()),
+        () -> assertEquals(List.of(), classifiers(robot)));
+  }
+
+  /**
+   * The settings change the appearance, the update check and the gradient, and are saved; closing them changes
+   * nothing.
+   *
+   * @param robot the TestFX robot.
+   *
+   * @throws Exception if the settings are not saved in time.
+   */
+  @Test
+  @DisplayName("The settings change the appearance and are saved")
+  void testSettings(final FxRobot robot) throws Exception {
+    final MainWindow window = window(robot, AppContext.OsKind.LINUX);
+    natives.answer(false);
+    UiSupport.menu(robot, "menu.settings.linux");
+    natives.answer(alert -> {
+      final VBox content = (VBox) alert.getDialogPane().getContent();
+      content.getChildren().stream().filter(RadioButton.class::isInstance).map(RadioButton.class::cast)
+             .filter(button -> button.getUserData() == Settings.Theme.DARK).findFirst().orElseThrow()
+             .setSelected(true);
+      content.getChildren().stream().filter(CheckBox.class::isInstance).map(CheckBox.class::cast)
+             .forEach(box -> box.setSelected(!box.isSelected()));
+    }, true);
+    UiSupport.menu(robot, "menu.settings.linux");
+    window.shutdown();
+    final Settings saved = new SettingsStore(folder.resolve("settings")).load();
+    assertAll(
+        () -> assertEquals(Settings.Theme.DARK, saved.theme()),
+        () -> assertFalse(saved.checkUpdates()),
+        () -> assertTrue(stage.getScene().getStylesheets().stream().anyMatch(sheet -> sheet.contains("dark"))));
+  }
+
+  /**
+   * The menus of the view zoom, show and hide the panels; the selection is reported in the status bar; the tools are
+   * chosen from the menu and the tool bar.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("The view menus zoom and show the panels; the tools are chosen from the menu and the tool bar")
+  void testView(final FxRobot robot) {
+    window(robot, AppContext.OsKind.LINUX);
+    createClass(robot);
+    UiSupport.menu(robot, "menu.view.zoomIn");
+    final String zoomed = UiSupport.text(robot, "zoom");
+    UiSupport.menu(robot, "menu.view.zoomOut");
+    UiSupport.menu(robot, "menu.view.zoomOut");
+    UiSupport.menu(robot, "menu.view.zoomReset");
+    final String reset = UiSupport.text(robot, "zoom");
+    UiSupport.menu(robot, "menu.view.zoomFit");
+    UiSupport.menu(robot, "menu.edit.selectAll");
+    final String selected = UiSupport.text(robot, "status");
+    UiSupport.menu(robot, "menu.edit.selectNone");
+    final String none = UiSupport.text(robot, "status");
+    final SplitPane outer = (SplitPane) robot.lookup("#tree").query().getParent().getParent();
+    final SplitPane inner = (SplitPane) robot.lookup("#properties").query().getParent().getParent();
+    final CheckMenuItem treeItem = (CheckMenuItem) UiSupport.menuItem(robot, "menu.view.tree");
+    final CheckMenuItem propertiesItem = (CheckMenuItem) UiSupport.menuItem(robot, "menu.view.properties");
+    robot.interact(() -> {
+      treeItem.setSelected(false);
+      propertiesItem.setSelected(false);
+    });
+    final int hidden = outer.getItems().size();
+    robot.interact(() -> {
+      treeItem.setSelected(true);
+      propertiesItem.setSelected(true);
+    });
+    UiSupport.menu(robot, "tool.interface");
+    final Tool fromMenu = view(robot).toolProperty().get();
+    final ToggleButton button = robot.lookup((javafx.scene.Node node) -> "tool.note".equals(node.getId()))
+                                     .queryAs(ToggleButton.class);
+    robot.interact(button::fire);
+    final Tool fromBar = view(robot).toolProperty().get();
+    robot.interact(button::fire);
+    assertAll(
+        () -> assertEquals("Zoom 125 %", zoomed),
+        () -> assertEquals("Zoom 100 %", reset),
+        () -> assertEquals("1 selected", selected),
+        () -> assertEquals("", none),
+        () -> assertEquals(1, hidden),
+        () -> assertEquals(javafx.geometry.Orientation.HORIZONTAL, inner.getOrientation(), "properties at the right"),
+        () -> assertEquals(2, outer.getItems().size()),
+        () -> assertEquals(Tool.INTERFACE, fromMenu),
+        () -> assertEquals(Tool.NOTE, fromBar),
+        () -> assertTrue(button.isSelected() || view(robot).toolProperty().get() == Tool.CURSOR));
+  }
+
+  /**
+   * The window about Slyum shows the logos of Slyum and of the HEIG-VD and its version; the pages of the project open
+   * in the browser of the system.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Help: the window about Slyum, with the logos of Slyum and of the HEIG-VD, the pages of the project")
+  void testHelp(final FxRobot robot) {
+    window(robot, AppContext.OsKind.LINUX);
+    UiSupport.menu(robot, "menu.help.about");
+    UiSupport.menu(robot, "menu.help.projectPage");
+    UiSupport.menu(robot, "menu.help.issues");
+    final Alert about = natives.questions().getFirst();
+    final List<javafx.scene.Node> content = ((HBox) about.getDialogPane().getContent()).getChildren();
+    final javafx.scene.image.ImageView logo = (javafx.scene.image.ImageView) content.getFirst();
+    final List<javafx.scene.Node> column = ((VBox) content.getLast()).getChildren();
+    assertAll(
+        () -> assertEquals("About Slyum", about.getHeaderText()),
+        () -> assertEquals("Slyum", logo.getAccessibleText()),
+        () -> assertEquals(LOGO_SIZE, logo.getImage().getWidth()),
+        () -> assertTrue(((Label) column.getFirst()).getText().startsWith("Slyum 1.0.0")),
+        () -> assertEquals("HEIG-VD", column.getLast().getAccessibleText()),
+        () -> assertNotNull(((javafx.scene.image.ImageView) column.getLast()).getImage()),
+        () -> assertEquals(List.of("https://github.com/HEIG-GAPS/slyum",
+                                   "https://github.com/HEIG-GAPS/slyum/issues"), natives.opened()));
+  }
+
+  /**
+   * On macOS, the title names the document and says when it is edited, and the settings are in the menu of the
+   * application; ⌫ (the shortcut of the menu) and ⌦ delete.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("DESIGN.md §2.1, §2.2: on macOS the title says “Edited”, the settings and ⌫ ⌦ follow the system")
+  void testMac(final FxRobot robot) {
+    window(robot, AppContext.OsKind.MAC);
+    final String initial = stage.getTitle();
+    final DiagramView view = createClass(robot);
+    final String edited = stage.getTitle();
+    click(robot, view, INSIDE, INSIDE);
+    robot.interact(() -> stage.getScene().getAccelerators().get(KeyCombination.valueOf("Delete")).run());
+    assertAll(
+        () -> assertEquals("Untitled project", initial),
+        () -> assertEquals("Untitled project — Edited", edited),
+        () -> assertEquals(KeyCombination.valueOf("Backspace"),
+                           UiSupport.menuItem(robot, "menu.edit.delete").getAccelerator()),
+        () -> assertEquals(0, view(robot).figures().entities().size()),
+        () -> assertTrue(UiSupport.find(robot, "menu.settings.mac").isPresent()),
+        () -> assertTrue(UiSupport.find(robot, "menu.file.quit").isEmpty()));
+  }
+
+  /**
+   * On Windows, the settings are in the menu Tools and the application exits from the menu File; Ctrl+Y redoes, and
+   * does nothing when there is nothing to redo.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("DESIGN.md §2.1, §2.2: on Windows the settings are in Tools, File ends with Exit, Ctrl+Y redoes")
+  void testWindows(final FxRobot robot) {
+    window(robot, AppContext.OsKind.WINDOWS);
+    final Runnable redo = stage.getScene().getAccelerators().get(KeyCombination.valueOf("Shortcut+Y"));
+    robot.interact(redo);
+    createClass(robot);
+    UiSupport.menu(robot, "menu.edit.undo");
+    robot.interact(redo);
+    assertAll(
+        () -> assertEquals(1, view(robot).figures().entities().size()),
+        () -> assertEquals(KeyCombination.valueOf("Delete"),
+                           UiSupport.menuItem(robot, "menu.edit.delete").getAccelerator()),
+        () -> assertTrue(UiSupport.find(robot, "menu.settings.windows").isPresent()),
+        () -> assertTrue(UiSupport.find(robot, "menu.file.exit").isPresent()),
+        () -> assertTrue(UiSupport.find(robot, "menu.settings.linux").isEmpty()));
+  }
+
+  /**
+   * The window is placed as it was left, and its position is saved when it is closed.
+   *
+   * @param robot the TestFX robot.
+   *
+   * @throws Exception if the settings cannot be written or saved in time.
+   */
+  @Test
+  @DisplayName("The window opens where it was left, and its position is saved when it is closed")
+  void testPlacement(final FxRobot robot) throws Exception {
+    final Settings defaults = Settings.DEFAULT;
+    new SettingsStore(folder.resolve("settings")).save(defaults.withWindow(SAVED_WINDOW, false, defaults.panels()));
+    final MainWindow window = window(robot, AppContext.OsKind.LINUX);
+    final double x = stage.getX();
+    final double width = stage.getWidth();
+    UiSupport.menu(robot, "menu.file.quit");
+    window.shutdown();
+    assertAll(
+        () -> assertEquals(SAVED_WINDOW.x(), x),
+        () -> assertEquals(SAVED_WINDOW.width(), width),
+        () -> assertFalse(stage.isShowing()),
+        () -> assertEquals(SAVED_WINDOW.x(), new SettingsStore(folder.resolve("settings")).load().window().x()));
+  }
+
+  /**
+   * “Diagram only” hides both side panels, from its menu or its shortcut, and shows them again; the panels hidden are
+   * saved when the window is closed.
+   *
+   * @param robot the TestFX robot.
+   *
+   * @throws Exception if the settings cannot be saved in time.
+   */
+  @Test
+  @DisplayName("Panels: “Diagram only” hides both panels and shows them again; their visibility is saved")
+  void testDiagramOnly(final FxRobot robot) throws Exception {
+    final MainWindow window = window(robot, AppContext.OsKind.LINUX);
+    final CheckMenuItem only = (CheckMenuItem) UiSupport.menuItem(robot, "menu.view.diagramOnly");
+    final CheckMenuItem treeItem = (CheckMenuItem) UiSupport.menuItem(robot, "menu.view.tree");
+    UiSupport.menu(robot, "menu.view.diagramOnly");
+    final boolean hidden = only.isSelected() && !treeItem.isSelected();
+    UiSupport.menu(robot, "menu.view.diagramOnly");
+    final boolean shown = !only.isSelected() && treeItem.isSelected();
+    robot.interact(() -> stage.getScene().getAccelerators().get(KeyCombination.valueOf("Alt+0")).run());
+    final boolean hiddenByKey = only.isSelected();
+    robot.interact(() -> treeItem.setSelected(true));
+    final boolean oneShown = !only.isSelected();
+    UiSupport.menu(robot, "menu.file.quit");
+    window.shutdown();
+    final Settings.Panels saved = new SettingsStore(folder.resolve("settings")).load().panels();
+    assertAll(() -> assertTrue(hidden, "hidden"),
+              () -> assertTrue(shown, "shown"),
+              () -> assertTrue(hiddenByKey, "hidden by the shortcut"),
+              () -> assertTrue(oneShown, "not checked while a panel is shown"),
+              () -> assertTrue(saved.treeShown()),
+              () -> assertFalse(saved.propertiesShown()),
+              () -> assertEquals(KeyCombination.valueOf("Alt+1"), treeItem.getAccelerator()));
+  }
+
+  /**
+   * The context menu of the tree adds a classifier hidden from the diagram to it again; a relation whose classifiers
+   * are not all shown is not added, and the status bar says why.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Add to diagram: from the tree, a hidden classifier comes back; a relation needs its classifiers")
+  void testAddToDiagram(final FxRobot robot) {
+    window(robot, AppContext.OsKind.LINUX);
+    final DiagramView view = createClass(robot);
+    final ProjectTree tree = robot.lookup("#tree").queryAs(ProjectTree.class);
+    final ch.heig.sipa.slyum.model.project.Project project =
+        (ch.heig.sipa.slyum.model.project.Project) tree.getRoot().getValue();
+    final ch.heig.sipa.slyum.model.uml14.ClassModel model = project.getModel();
+    final ch.heig.sipa.slyum.model.uml14.Entity shown = model.getEntities().getFirst();
+    robot.interact(() -> {
+      final ch.heig.sipa.slyum.model.uml14.ClassEntity other =
+          model.add(new ch.heig.sipa.slyum.model.uml14.ClassEntity(model.nextId(), "Other"));
+      model.add(new ch.heig.sipa.slyum.model.uml14.Binary(model.nextId(),
+                                                          ch.heig.sipa.slyum.model.uml14.AggregationKind.NONE,
+                                                          shown, other));
+      view.diagram().hide(shown.getId());
+      tree.show(project);
+      tree.getRoot().getChildren().getLast().setExpanded(true);
+    });
+    WaitForAsyncUtils.waitForFxEvents();
+    fireTreeMenu(robot, model.getRelations().getFirst());
+    final String missing = UiSupport.text(robot, "status");
+    fireTreeMenu(robot, shown);
+    assertAll(
+        () -> assertEquals("Show the classifiers of the relation in the diagram first.", missing),
+        () -> assertTrue(view.diagram().node(shown.getId()).isPresent()),
+        () -> assertEquals(List.of(Selected.element(shown.getId())), view.selection()));
+  }
+
+  /**
+   * Fires the item of the context menu of the cell of an element in the tree of the project.
+   *
+   * @param robot the TestFX robot.
+   * @param element the element.
+   */
+  private static void fireTreeMenu(final FxRobot robot, final ch.heig.sipa.slyum.model.uml14.UmlElement element) {
+    final TreeCell<?> cell = robot.lookup(".tree-cell").queryAllAs(TreeCell.class).stream()
+                                  .filter(candidate -> candidate.getItem() == element).findFirst().orElseThrow();
+    robot.interact(() -> cell.getContextMenu().getItems().getFirst().fire());
+    WaitForAsyncUtils.waitForFxEvents();
+  }
+
+  /**
+   * The tool of the n-ary associations says in the status bar how to use it, and the status bar is emptied when
+   * another tool is chosen.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("N-ary association: the status bar says how to join the classes while the tool is chosen")
+  void testMultiHint(final FxRobot robot) {
+    window(robot, AppContext.OsKind.LINUX);
+    UiSupport.menu(robot, "tool.multi");
+    final String hint = UiSupport.text(robot, "status");
+    UiSupport.menu(robot, "tool.class");
+    final String after = UiSupport.text(robot, "status");
+    assertAll(() -> assertEquals("Click the classes to join, at least 3, then press Enter; Escape cancels.", hint),
+              () -> assertEquals("", after));
+  }
+
+  /**
+   * Ctrl+D (Edit › Duplicate) duplicates the selected class, and the duplication is undone in one step.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("DESIGN.md §10: Ctrl+D duplicates the selected classifiers; undo removes the copy")
+  void testDuplicate(final FxRobot robot) {
+    window(robot, AppContext.OsKind.LINUX);
+    createClass(robot);
+    final KeyCombination shortcut = UiSupport.menuItem(robot, "menu.edit.duplicate").getAccelerator();
+    UiSupport.menu(robot, "menu.edit.duplicate");
+    final List<String> duplicated = classifiers(robot);
+    final String undo = UiSupport.menuItem(robot, "menu.edit.undo").getText();
+    UiSupport.menu(robot, "menu.edit.undo");
+    assertAll(
+        () -> assertEquals(KeyCombination.valueOf("Shortcut+D"), shortcut),
+        () -> assertEquals(List.of("Class", "Class"), duplicated),
+        () -> assertEquals("_Undo Duplicate", undo),
+        () -> assertEquals(List.of("Class"), classifiers(robot)));
+  }
+
+  /**
+   * The field of the search selects the elements whose texts hold the query, as the user types; Enter, Shift+Enter and
+   * the items of the Edit menu go through the results in a loop; the status bar tells the position of the result;
+   * Escape empties the field.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Search (#113): the diagram is searched as the user types, Enter and F3 show the next result")
+  void testSearch(final FxRobot robot) {
+    window(robot, AppContext.OsKind.LINUX);
+    final DiagramView view = createClass(robot);
+    final ch.heig.sipa.slyum.model.uml14.ClassModel model =
+        ((ch.heig.sipa.slyum.model.project.Project) robot.lookup("#tree").queryAs(ProjectTree.class).getRoot()
+                                                         .getValue()).getModel();
+    final int first = model.getEntities().getFirst().getId();
+    final int second = model.nextId();
+    robot.interact(() -> {
+      model.add(new ch.heig.sipa.slyum.model.uml14.ClassEntity(second, "ClasseÉtudiant"));
+      view.diagram().putNode(second, new NodeLayout(new Rectangle(X, X + X + X, X, 0), Rgb.WHITE,
+                                                    ch.heig.sipa.slyum.model.uml14.EntityDisplay.DEFAULT));
+      view.refresh();
+    });
+    final TextField field = robot.lookup("#search").queryAs(TextField.class);
+    final MenuItem next = UiSupport.menuItem(robot, "menu.edit.findNext");
+    final boolean disabled = next.isDisable();
+    UiSupport.type(robot, "search", "CLASS");
+    final List<Selected> typed = List.copyOf(view.selection());
+    final String found = UiSupport.text(robot, "status");
+    UiSupport.menu(robot, "menu.edit.findNext");
+    final List<Selected> nextOne = List.copyOf(view.selection());
+    final String foundNext = UiSupport.text(robot, "status");
+    press(robot, field, javafx.scene.input.KeyCode.ENTER, false);
+    final List<Selected> looped = List.copyOf(view.selection());
+    press(robot, field, javafx.scene.input.KeyCode.ENTER, true);
+    final List<Selected> previous = List.copyOf(view.selection());
+    UiSupport.menu(robot, "menu.edit.findPrevious");
+    final List<Selected> previousAgain = List.copyOf(view.selection());
+    UiSupport.type(robot, "search", "etudiant");
+    final List<Selected> accents = List.copyOf(view.selection());
+    UiSupport.type(robot, "search", "inexistant");
+    final String notFound = UiSupport.text(robot, "status");
+    press(robot, field, javafx.scene.input.KeyCode.ESCAPE, false);
+    assertAll(
+        () -> assertTrue(disabled, "nothing searched"),
+        () -> assertEquals(List.of(Selected.element(first)), typed),
+        () -> assertEquals("Result 1 of 2", found),
+        () -> assertEquals(List.of(Selected.element(second)), nextOne),
+        () -> assertEquals("Result 2 of 2", foundNext),
+        () -> assertEquals(List.of(Selected.element(first)), looped),
+        () -> assertEquals(List.of(Selected.element(second)), previous),
+        () -> assertEquals(List.of(Selected.element(first)), previousAgain),
+        () -> assertEquals(List.of(Selected.element(second)), accents),
+        () -> assertEquals("No result", notFound),
+        () -> assertEquals("", field.getText()),
+        () -> assertEquals("", UiSupport.text(robot, "status")));
+  }
+
+  /**
+   * Ctrl+F gives the focus to the field of the search, its text selected; the shortcuts of the next and the previous
+   * results are those of each system.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("DESIGN.md §10: Ctrl+F searches; F3 or Ctrl+G, ⌘G on macOS, show the next result")
+  void testSearchKeys(final FxRobot robot) {
+    window(robot, AppContext.OsKind.LINUX);
+    UiSupport.type(robot, "search", "Class");
+    final TextField field = robot.lookup("#search").queryAs(TextField.class);
+    robot.interact(field::deselect);
+    UiSupport.menu(robot, "menu.edit.find");
+    final String selected = field.getSelectedText();
+    final KeyCombination linuxNext = UiSupport.menuItem(robot, "menu.edit.findNext").getAccelerator();
+    final KeyCombination linuxPrevious = UiSupport.menuItem(robot, "menu.edit.findPrevious").getAccelerator();
+    final java.util.Set<KeyCombination> extra = Set.copyOf(stage.getScene().getAccelerators().keySet());
+    robot.interact(() -> stage.getScene().getAccelerators().get(KeyCombination.valueOf("Shortcut+G")).run());
+    window(robot, AppContext.OsKind.MAC);
+    assertAll(
+        () -> assertEquals("Class", selected),
+        () -> assertEquals(KeyCombination.valueOf("F3"), linuxNext),
+        () -> assertEquals(KeyCombination.valueOf("Shift+F3"), linuxPrevious),
+        () -> assertTrue(extra.containsAll(List.of(KeyCombination.valueOf("Shortcut+G"),
+                                                   KeyCombination.valueOf("Shortcut+Shift+G")))),
+        () -> assertEquals(KeyCombination.valueOf("Shortcut+G"),
+                           UiSupport.menuItem(robot, "menu.edit.findNext").getAccelerator()),
+        () -> assertEquals(KeyCombination.valueOf("Shortcut+Shift+G"),
+                           UiSupport.menuItem(robot, "menu.edit.findPrevious").getAccelerator()));
+  }
+
+  /**
+   * Presses a key in a control.
+   *
+   * @param robot the TestFX robot.
+   * @param target the control.
+   * @param code the key.
+   * @param shift {@code true} to hold Shift down.
+   */
+  private static void press(final FxRobot robot, final javafx.scene.Node target, final javafx.scene.input.KeyCode code,
+                            final boolean shift) {
+    robot.interact(() -> target.fireEvent(new javafx.scene.input.KeyEvent(
+        javafx.scene.input.KeyEvent.KEY_PRESSED, "", "", code, shift, false, false, false)));
+    WaitForAsyncUtils.waitForFxEvents();
+  }
+
+  /**
+   * On macOS, the side panels are shown and hidden with the shortcuts of the sidebar and of the inspector.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("DESIGN.md §10: on macOS the tree is ⌃⌘S, the properties ⌥⌘I, the diagram alone ⌥⌘0")
+  void testMacPanels(final FxRobot robot) {
+    window(robot, AppContext.OsKind.MAC);
+    assertAll(
+        () -> assertEquals(KeyCombination.valueOf("Ctrl+Shortcut+S"),
+                           UiSupport.menuItem(robot, "menu.view.tree").getAccelerator()),
+        () -> assertEquals(KeyCombination.valueOf("Alt+Shortcut+I"),
+                           UiSupport.menuItem(robot, "menu.view.properties").getAccelerator()),
+        () -> assertEquals(KeyCombination.valueOf("Alt+Shortcut+0"),
+                           UiSupport.menuItem(robot, "menu.view.diagramOnly").getAccelerator()));
+  }
+
+  /**
+   * A new window opens with its own project.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("DESIGN.md §2.1: a new window opens with its own project")
+  void testNewWindow(final FxRobot robot) {
+    window(robot, AppContext.OsKind.LINUX);
+    final long before = Window.getWindows().stream().filter(Window::isShowing).count();
+    UiSupport.menu(robot, "menu.file.newWindow");
+    final List<Window> shown = Window.getWindows().stream().filter(Window::isShowing).toList();
+    robot.interact(() -> shown.stream().filter(other -> other != stage).forEach(Window::hide));
+    assertEquals(before + 1, shown.size());
+  }
+
+  /**
+   * An update is installed once the project of every window is saved or abandoned: the installer is opened and every
+   * window closes, so that the application quits; a cancellation keeps every window open and installs nothing. The
+   * pending operations of every window are then finished.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("An update closes every window, after their projects are saved or abandoned; a cancellation keeps them")
+  void testInstall(final FxRobot robot) {
+    final MainWindow main = window(robot, AppContext.OsKind.LINUX);
+    UiSupport.menu(robot, "menu.file.newWindow");
+    final Window second = Window.getWindows().stream().filter(Window::isShowing).filter(other -> other != stage)
+                                .findFirst().orElseThrow();
+    final DiagramView view = (DiagramView) ((TabPane) second.getScene().lookup("#diagrams")).getSelectionModel()
+                                                                                       .getSelectedItem().getContent();
+    robot.interact(() -> view.toolProperty().set(Tool.CLASS));
+    click(robot, view, X, X);
+    robot.interact(view::commitEdit);
+    final Path installer = folder.resolve("slyum.dmg");
+    natives.answer(ButtonBar.ButtonData.CANCEL_CLOSE);
+    robot.interact(() -> main.install(installer));
+    final boolean kept = stage.isShowing() && second.isShowing() && natives.opened().isEmpty();
+    natives.answer(ButtonBar.ButtonData.NO);
+    robot.interact(() -> main.install(installer));
+    robot.interact(() -> {
+      try {
+        main.shutdown();
+      } catch (final InterruptedException e) {
+        throw new IllegalStateException(e);
+      }
+    });
+    assertAll(
+        () -> assertTrue(kept),
+        () -> assertFalse(stage.isShowing()),
+        () -> assertFalse(second.isShowing()),
+        () -> assertEquals(2, natives.questions().size()),
+        () -> assertEquals(List.of(installer.toUri().toString()), natives.opened()));
+  }
+
+  /**
+   * A damaged project file is explained to the user and the current project stays.
+   *
+   * @param robot the TestFX robot.
+   *
+   * @throws Exception if the error is not shown in time.
+   */
+  @Test
+  @DisplayName("A damaged project file is explained, and the current project stays")
+  void testDamaged(final FxRobot robot) throws Exception {
+    window(robot, AppContext.OsKind.LINUX);
+    createClass(robot);
+    final Path damaged = Files.writeString(folder.resolve("Damaged.slyum"), "not a zip");
+    natives.answer(ButtonBar.ButtonData.NO).choose(damaged.toFile());
+    UiSupport.menu(robot, "menu.file.open");
+    UiSupport.await(() -> !natives.notices().isEmpty());
+    WaitForAsyncUtils.waitForFxEvents();
+    assertAll(
+        () -> assertEquals(List.of("Something went wrong"), natives.headers()),
+        () -> assertEquals(List.of("Class"), classifiers(robot)));
+  }
+
+  /**
+   * Closing the tab of a diagram is recorded; the tree opens it again.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("A closed diagram is opened again from the tree")
+  void testReopen(final FxRobot robot) {
+    window(robot, AppContext.OsKind.LINUX);
+    UiSupport.menu(robot, "menu.diagram.new");
+    final Tab tab = tabs(robot).getSelectionModel().getSelectedItem();
+    robot.interact(() -> {
+      tabs(robot).getTabs().remove(tab);
+      tab.getOnClosed().handle(null);
+    });
+    final int closed = tabs(robot).getTabs().size();
+    @SuppressWarnings("unchecked")
+    final TreeView<Object> tree = robot.lookup("#tree").queryAs(TreeView.class);
+    robot.interact(() -> {
+      tree.getSelectionModel().select(tree.getRoot().getChildren().getFirst().getChildren().getLast());
+      tree.fireEvent(new javafx.scene.input.KeyEvent(javafx.scene.input.KeyEvent.KEY_PRESSED, "", "",
+                                                     javafx.scene.input.KeyCode.ENTER, false, false, false, false));
+    });
+    assertAll(
+        () -> assertEquals(1, closed),
+        () -> assertEquals(2, tabs(robot).getTabs().size()));
+  }
+
+  /**
+   * Selecting a classifier in the tree selects it in the diagram and shows its properties.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("A classifier selected in the tree is selected in the diagram")
+  void testReveal(final FxRobot robot) {
+    window(robot, AppContext.OsKind.LINUX);
+    final DiagramView view = createClass(robot);
+    robot.interact(() -> view.selection().clear());
+    @SuppressWarnings("unchecked")
+    final TreeView<Object> tree = robot.lookup("#tree").queryAs(TreeView.class);
+    robot.interact(() -> tree.getSelectionModel().select(tree.getRoot().getChildren().get(1).getChildren()
+                                                             .getFirst()));
+    assertAll(
+        () -> assertEquals(1, view.selection().size()),
+        () -> assertEquals("1 selected", UiSupport.text(robot, "status")));
+  }
+
+  /**
+   * Clicking a class with the cursor selects it; the colour menu applies the colour chosen.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("The colour of the selection is chosen from the menu")
+  void testColor(final FxRobot robot) {
+    window(robot, AppContext.OsKind.LINUX);
+    final DiagramView view = createClass(robot);
+    click(robot, view, INSIDE, INSIDE);
+    natives.answer(alert -> ((javafx.scene.control.ColorPicker) alert.getDialogPane().getContent())
+        .setValue(javafx.scene.paint.Color.web("#336699")), true);
+    UiSupport.menu(robot, "menu.edit.color");
+    UiSupport.menu(robot, "menu.edit.hide");
+    assertAll(
+        () -> assertEquals("Choose a colour", natives.questions().getFirst().getHeaderText()),
+        () -> assertEquals(0, view.figures().entities().size()),
+        () -> assertEquals(List.of("Class"), classifiers(robot)));
+  }
+
+  /**
+   * A colour chosen becomes a recent colour, offered by the Edit menu and by the tool bar, as Slyum 5.x; each of them
+   * colours the selection.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("A colour chosen is offered again by the Edit menu and by the tool bar")
+  void testRecentColors(final FxRobot robot) {
+    window(robot, AppContext.OsKind.LINUX);
+    final Menu recent = (Menu) UiSupport.menuItem(robot, "menu.edit.recentColors");
+    final boolean disabledFirst = recent.isDisable();
+    final DiagramView view = createClass(robot);
+    click(robot, view, INSIDE, INSIDE);
+    final int id = view.selectedElements().getFirst().getId();
+    natives.answer(alert -> ((javafx.scene.control.ColorPicker) alert.getDialogPane().getContent())
+        .setValue(javafx.scene.paint.Color.web("#336699")), true);
+    UiSupport.menu(robot, "menu.edit.color");
+    robot.interact(view::resetColor);
+    robot.interact(recent.getItems().getFirst()::fire);
+    final Rgb fromMenu = view.diagram().node(id).orElseThrow().color();
+    robot.interact(view::resetColor);
+    final HBox bar = robot.lookup("#recentColors").queryAs(HBox.class);
+    robot.interact(((Button) bar.getChildren().getFirst())::fire);
+    final Rgb fromBar = view.diagram().node(id).orElseThrow().color();
+    assertAll(
+        () -> assertTrue(disabledFirst),
+        () -> assertFalse(recent.isDisable()),
+        () -> assertEquals(List.of("#336699"), recent.getItems().stream().map(MenuItem::getText).toList()),
+        () -> assertEquals(List.of(Rgb.parse("#336699")), view.recentColors()),
+        () -> assertEquals(Rgb.parse("#336699"), fromMenu),
+        () -> assertEquals(Rgb.parse("#336699"), fromBar),
+        () -> assertEquals("Apply the colour #336699",
+                           ((Button) bar.getChildren().getFirst()).getTooltip().getText()));
+  }
+
+  /**
+   * As in Slyum 5.x, the View menu shows or hides the dots of the grid (a setting of the application) and the Diagram
+   * menu changes the spacing of the grid of the current diagram, which its menu shows.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("The View menu hides the grid, the Diagram menu changes its spacing")
+  void testGrid(final FxRobot robot) {
+    window(robot, AppContext.OsKind.LINUX);
+    final DiagramView view = view(robot);
+    final javafx.scene.control.RadioMenuItem standard = (javafx.scene.control.RadioMenuItem) UiSupport.menuItem(
+        robot, "menu.diagram.grid." + Diagram.DEFAULT_GRID);
+    final boolean selectedFirst = standard.isSelected();
+    final CheckMenuItem shown = (CheckMenuItem) UiSupport.menuItem(robot, "menu.view.grid");
+    robot.interact(() -> shown.setSelected(false));
+    final javafx.scene.control.RadioMenuItem none = (javafx.scene.control.RadioMenuItem) UiSupport.menuItem(
+        robot, "menu.diagram.grid.0");
+    robot.interact(none::fire);
+    assertAll(
+        () -> assertTrue(selectedFirst),
+        () -> assertEquals("No grid", none.getText()),
+        () -> assertEquals("10 px", standard.getText()),
+        () -> assertFalse(view(robot).isGridVisible()),
+        () -> assertFalse(new SettingsStore(folder.resolve("settings")).load().grid()),
+        () -> assertEquals(0, view.diagram().getGridSize()),
+        () -> assertTrue(none.isSelected()),
+        () -> assertFalse(standard.isSelected()));
+  }
+
+  /**
+   * The menus and the tool bar show the icons of Slyum 5.x; the buttons of the tool bar undo, redo, delete and colour.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("DESIGN.md §8: the menus and the tool bar show the icons of Slyum; the tool bar undoes and deletes")
+  void testToolBar(final FxRobot robot) {
+    window(robot, AppContext.OsKind.LINUX);
+    final Button undo = toolBarButton(robot, "menu.edit.undo");
+    final Button redo = toolBarButton(robot, "menu.edit.redo");
+    final boolean disabled = undo.isDisable() && redo.isDisable();
+    createClass(robot);
+    robot.interact(undo::fire);
+    final int undone = view(robot).figures().entities().size();
+    robot.interact(redo::fire);
+    final DiagramView view = view(robot);
+    click(robot, view, INSIDE, INSIDE);
+    natives.answer(false);
+    robot.interact(toolBarButton(robot, "menu.edit.color")::fire);
+    robot.interact(toolBarButton(robot, "menu.edit.delete")::fire);
+    final ToggleButton note = robot.lookup((javafx.scene.Node node) -> "tool.note".equals(node.getId()))
+                                   .queryAs(ToggleButton.class);
+    assertAll(
+        () -> assertTrue(disabled),
+        () -> assertEquals(0, undone),
+        () -> assertEquals(0, view.figures().entities().size()),
+        () -> assertEquals(1, natives.questions().size()),
+        () -> assertNotNull(UiSupport.menuItem(robot, "menu.file.open").getGraphic()),
+        () -> assertNotNull(UiSupport.menuItem(robot, "menu.file.export").getGraphic()),
+        () -> assertNotNull(note.getGraphic()),
+        () -> assertEquals(ContentDisplay.GRAPHIC_ONLY, note.getContentDisplay()),
+        () -> assertEquals("Delete", toolBarButton(robot, "menu.edit.delete").getAccessibleText()));
+  }
+
+  /**
+   * Returns a button of the tool bar.
+   *
+   * @param robot the TestFX robot.
+   * @param key the key of the text of its command.
+   *
+   * @return the button.
+   */
+  private static Button toolBarButton(final FxRobot robot, final String key) {
+    return robot.lookup((javafx.scene.Node node) -> ("toolbar." + key).equals(node.getId())).queryAs(Button.class);
+  }
+
+}

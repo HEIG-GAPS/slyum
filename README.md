@@ -1,40 +1,143 @@
-# What's Slyum
+# Slyum
 
-Slyum is an UML diagramming application for building class diagrams. Slyum makes the creation of class diagrams faster
-with an intuitive, clean and easy-to-use interface.
+Slyum is a desktop editor of modelling diagrams, designed for teaching. It keeps only the useful elements, its
+interface is quick to learn and its diagrams are pleasant to read. Today it edits the **class diagrams of UML 1.4**.
 
-A lot of diagrams editor exist in industry and open source world. But mainly of them are complicate to use and not very
-pleasant to see. Moreover, adding new elements are difficult for user. That’s why we will develop this project. This
-application will be easy to use and only useful elements will be integrated in. The purpose of this project is it can be
-used in UML learning.
+Slyum is developed at the HEIG-VD and published under the [MIT licence](LICENSE).
 
-# Downloads
+> **Version 6 in progress.** Slyum is being rewritten with JavaFX (see
+> [the migration plan](doc/javafx-migration-plan.md)). The projects of Slyum 6 use a new file format: a `.sly` file of
+> Slyum 5 is converted when it is opened, and the converted project can no longer be opened by Slyum 5. The original
+> file is never modified, and a copy of it is kept.
 
-* [latest release](https://github.com/HEIG-GAPS/slyum/releases/latest)
-* [previous release](https://github.com/HEIG-GAPS/slyum/releases)
+## Downloads
 
-# Installation
+- [Latest release](https://github.com/HEIG-GAPS/slyum/releases/latest)
+- [All releases](https://github.com/HEIG-GAPS/slyum/releases), including the pre-releases of version 6 (tags
+  `slyum-X.Y.Z-alpha.N`, `-beta.N`, `-rc.N`)
 
-Slyum works with Java, see Java downloads page for more informations (Slyum needs jre 7). Before installing Slyum, make
-sure to have a complete and operational installation of Java.
+The installers include Java, nothing else is needed:
 
-[Download Java ](http://www.oracle.com/technetwork/java/javase/downloads/index.html)
+| System | Architectures | Installer |
+|--------|---------------|-----------|
+| macOS | Apple silicon (aarch64), Intel (x64) | `.dmg` |
+| Windows | x64 | `.msi` |
+| Linux | x64, aarch64 | `.deb` and `.rpm` |
 
-## Mac OS X only (Bundle)
+Slyum looks for a new release at start-up (this can be turned off in the settings) and on request from the Help menu.
+It then downloads the installer of your system, checks it and opens it. The pre-releases are never offered by this
+automatic update.
 
-Use "Slyum.app" to install Slyum like any other app bundle on Mac OS X.
+## Features
 
-## Windows, Linux and Mac OS X
+- **Class diagrams of UML 1.4**: classes, interfaces, enumerations, association classes; attributes, operations and
+  literals, with their visibility, type, class scope and abstraction; binary and n-ary associations with their roles,
+  multiplicities and navigability, aggregations, compositions, generalizations, dependencies, inner classes; notes
+  attached to the elements, their text wrapped at their width.
+- **Projects**: a project holds one model and several diagrams (views) of it; an element can be hidden from a diagram
+  without being deleted from the model, and an element of the model is added to a diagram from the tree (context
+  menu or drag), with its relations to the classifiers shown. The tree of the project lists the diagrams, each with
+  the tag of its notation and type (e.g. "[UML 1.4 · classes]"), the classifiers and the relations; a diagram is
+  renamed from the tree, its tab or the Diagram menu.
+- **Editing**: tools chosen from the tool bar, the Diagram menu or a single letter; the names and members are edited in
+  place; a relation is drawn by a drag or by two clicks, an n-ary association by a click on each of its classes then
+  Enter; links, the dashed lines of the association classes and the lines of the notes are bent by a drag, and a
+  generalization is routed automatically with right angles; the elements snap to a grid of dots whose spacing is
+  chosen per diagram; the properties panel, on the right of the diagram, edits
+  the selection, and lists the attributes, operations, parameters or literals of a classifier in tables to edit, add,
+  duplicate, reorder and remove them; classifiers are duplicated (Ctrl+D) with their members; undo and redo of every
+  change.
+- **Colours**: each element has its colour, reset to its default on request; the last three colours chosen are offered
+  again by the Edit menu, the context menu and the tool bar.
+- **Display**: zoom by the menus, Ctrl/⌘ and the wheel, or a pinch of a touchpad; the display of the attributes,
+  operations and parameters is chosen per project; light and dark appearance, following the system or not; the lines
+  jump over each other where they cross; the project tree and the properties panel keep their widths, and are hidden,
+  alone or together to show the diagram only, from the View menu or a shortcut.
+- **Search**: a field of the tool bar (Ctrl+F, ⌘F on macOS) finds the elements of the current diagram whose texts
+  hold a query, without case nor accent, selects them and centres the diagram on them; F3 or Enter (⌘G on macOS) shows
+  the next result.
+- **Exports**: PNG, JPEG, SVG, EPS and PDF, drawn exactly as on the screen, without background (transparent), as in
+  Slyum 5; a JPEG image, which has no transparency, is on white.
+- **Title block**: the exports and the printed diagrams have a frame and, at the bottom right, a title block as on a
+  technical drawing: the name of the project, the name of the view, the type of the diagram, its version, the authors
+  and, when there is one, the description of the project. The authors and the title block (shown by default) are
+  properties of the project, the version a property of each diagram, all edited in the properties panel when nothing
+  is selected.
+- **Printing**: File › Print… (Ctrl+P, ⌘P on macOS) prints the current diagram on one page, as its exports, on white
+  paper, reduced to fit the page and in landscape when it is wider than high; File › Page setup… chooses the
+  paper, its orientation and its margins for the next printings. On macOS, "Open in Preview" of the PDF menu of the
+  print dialog is not supported by Java and sends the page to the printer: choose "Save as PDF…" instead, or
+  File › Export › As PDF… for a vector document.
+- **Projects of Slyum 5**: every `.sly` file saved by Slyum 1.x to 5.x opens, after a clear warning, and is converted
+  into the new format; a whole folder can be converted at once. A copy of each original file is kept, named
+  `<name> (Slyum 5).sly`.
+- **Native integration**: menu bar, shortcuts, dialogs and folders of each system (macOS, Windows, Linux).
+- **Languages**: English, French, German and Italian, chosen from the language of the system.
+- **Offline**: Slyum works without network access. Its only network calls are the check of the releases on GitHub
+  (a pre-release is offered the newer pre-releases too) and the download of an installer; nothing about the user or the projects is ever sent.
 
-### With JAR file
+## Building from the sources
 
-No installation required. Double-click on the "Slyum.jar" file (on Linux you have to authorize the execution (
-right-click -> Properties -> tab Permissions -> check "Allow executing file as program")).
+### Requirements
 
-If nothing happens, try to run the following command in a console:
+- **JDK 25** (`JAVA_HOME` pointing to it).
+- **Apache Maven 3.9** or later.
 
-java -jar "Slyum.jar"
+JavaFX is downloaded by Maven, for the system running the build.
 
-# License
+### Commands
 
-Copyright © 2015-2023, HEIG-VD / MIT License
+| Task | Command |
+|------|---------|
+| Run the application | `mvn compile javafx:run` |
+| Check the style | `mvn checkstyle:check` |
+| Run the tests | `mvn test` |
+| Full quality gate (style, tests, coverage, Javadoc) | `mvn clean verify` |
+| Build the installer of the current system | `mvn -P installer clean verify` |
+| Look for outdated dependencies and plugins | `mvn versions:display-dependency-updates versions:display-plugin-updates` |
+
+The installer is written to `target/installer/dist/`. `jpackage` cannot cross-compile: each installer is built on its
+own system (the GitHub workflow `release.yml` builds all of them on a version tag). The installed application can be
+checked with its smoke test: `Slyum --smoke-test`.
+
+The tests of the user interface run without a display (TestFX with Monocle), and never touch the settings of the
+user: they use the folder `target/test-data`.
+
+### Contributing
+
+The rules of the project (architecture, quality gate, tests, documentation, languages) are in [`AGENTS.md`](AGENTS.md),
+those of the user interface in [`DESIGN.md`](DESIGN.md). Every change passes `mvn clean verify`: no Checkstyle
+violation, every test green, the coverage threshold of Jacoco met, the Javadoc without warning.
+
+Bugs and suggestions: [issues on GitHub](https://github.com/HEIG-GAPS/slyum/issues).
+
+## Architecture
+
+Slyum is a single Java module, `ch.heig.sipa.slyum`, in layers: the user interface depends on the services, which
+depend on the model, never the opposite.
+
+| Package | Role |
+|---------|------|
+| `model` | The project (diagrams, layout of the elements, notes) and the UML 1.4 class model; no JavaFX |
+| `history` | Undo and redo |
+| `geometry` | Points, rectangles, colours |
+| `render` | The drawing surface (`Painter`) and the figures of the diagrams, shared by the screen and the exports (SVG, EPS, PDF, PNG) |
+| `persistence` | The project format, the import of the `.sly` files, the settings and the folders of the user |
+| `update` | The automatic update from the releases on GitHub |
+| `app` | The JavaFX application: main window, diagram view, tree, properties panel, dialogs, texts |
+
+## Dependencies
+
+Their versions are in [`pom.xml`](pom.xml).
+
+| Dependency | Scope | Role |
+|------------|-------|------|
+| JavaFX (`javafx-controls`, `javafx-fxml`) | runtime | User interface |
+| Apache PDFBox | runtime | Export of a diagram as PDF |
+| commonmark-java | runtime | Notes of a release, in Markdown, shown by the offer of an update |
+| JUnit Jupiter | test | Unit tests |
+| TestFX, Monocle | test | Tests of the user interface, without display |
+
+## Licence
+
+Copyright © 2011-2026, HEIG-VD. Released under the [MIT licence](LICENSE).

@@ -1,0 +1,1722 @@
+package ch.heig.sipa.slyum.app;
+
+import ch.heig.sipa.slyum.app.diagram.AddToDiagram;
+import ch.heig.sipa.slyum.app.diagram.DiagramSearch;
+import ch.heig.sipa.slyum.app.diagram.DiagramView;
+import ch.heig.sipa.slyum.app.diagram.FxPainter;
+import ch.heig.sipa.slyum.app.diagram.FxTextMeasurer;
+import ch.heig.sipa.slyum.app.diagram.Selected;
+import ch.heig.sipa.slyum.app.diagram.Tool;
+import ch.heig.sipa.slyum.app.icons.Icons;
+import ch.heig.sipa.slyum.geometry.Rectangle;
+import ch.heig.sipa.slyum.geometry.Rgb;
+import ch.heig.sipa.slyum.model.project.Diagram;
+import ch.heig.sipa.slyum.model.project.DiagramType;
+import ch.heig.sipa.slyum.model.project.Project;
+import ch.heig.sipa.slyum.model.uml14.ModelException;
+import ch.heig.sipa.slyum.model.uml14.UmlElement;
+import ch.heig.sipa.slyum.persistence.ProjectFormat;
+import ch.heig.sipa.slyum.persistence.Settings;
+import ch.heig.sipa.slyum.persistence.SettingsStore;
+import ch.heig.sipa.slyum.persistence.legacy.LegacyConversion;
+import ch.heig.sipa.slyum.persistence.legacy.Notice;
+import ch.heig.sipa.slyum.persistence.legacy.SlyImporter;
+import ch.heig.sipa.slyum.render.export.DiagramExport;
+import ch.heig.sipa.slyum.render.uml14.DiagramStyle;
+import javafx.application.HostServices;
+import javafx.beans.binding.BooleanBinding;
+import javafx.beans.property.BooleanProperty;
+import javafx.geometry.Rectangle2D;
+import javafx.scene.Scene;
+import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonBase;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.CheckMenuItem;
+import javafx.scene.control.ColorPicker;
+import javafx.scene.control.ContentDisplay;
+import javafx.scene.control.ContextMenu;
+import javafx.scene.control.Label;
+import javafx.scene.control.Menu;
+import javafx.scene.control.MenuBar;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.RadioMenuItem;
+import javafx.scene.control.Separator;
+import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.control.Tab;
+import javafx.scene.control.TabPane;
+import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
+import javafx.scene.control.ToolBar;
+import javafx.scene.control.Tooltip;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyCombination;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.input.TransferMode;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
+import javafx.stage.Screen;
+import javafx.stage.Stage;
+
+import java.lang.System.Logger;
+import java.lang.System.Logger.Level;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+/**
+ * The main window of Slyum (DESIGN.md §6): menus at the place of each system, the tools, the tree of the project, the
+ * diagrams in tabs, the properties panel and the status bar; one window per project.
+ *
+ * <p><b>Projects</b>: a new project has one empty diagram; a project file opens in the background
+ * ({@link Worker}); a file of Slyum 5.x is converted after a warning that the converted project no longer opens in
+ * Slyum 5.x, and a copy of the original is made first (AGENTS.md §1); a project not saved is saved through "Save as".
+ * Closing a modified project asks first (DESIGN.md §2.3).</p>
+ *
+ * <p><b>History</b>: every action of the views ends with {@link Session#recordAction(String)}; undo and redo replace
+ * the project, and the views show the new one.</p>
+ *
+ * <p>Confined to the JavaFX Application Thread.</p>
+ */
+@SuppressWarnings("java:S1820")
+final class MainWindow {
+
+  /** The smallest width of the window (DESIGN.md §2.1). */
+  private static final double MIN_WIDTH = 960;
+  /** The smallest height of the window. */
+  private static final double MIN_HEIGHT = 600;
+  /** The width of the window at the first start. */
+  private static final double DEFAULT_WIDTH = 1280;
+  /** The height of the window at the first start. */
+  private static final double DEFAULT_HEIGHT = 800;
+  /** The time a notice stays in the status bar, in milliseconds (DESIGN.md §7). */
+  private static final long NOTICE_MILLIS = 6000;
+  /** The scale of the image exports (PNG, JPEG): twice the size of the screen. */
+  private static final double IMAGE_SCALE = 2;
+  /** The resolution of the image exports (PNG, JPEG). */
+  private static final double IMAGE_DPI = 144;
+  /** The percentage of a zoom of 1. */
+  private static final double PERCENT = 100;
+  /** The width of the field of the search, in characters. */
+  private static final int SEARCH_COLUMNS = 16;
+  /** The key of the text of undo, alone or followed by the action undone. */
+  private static final String UNDO = "menu.edit.undo";
+  /** The key of the text of redo, alone or followed by the action redone. */
+  private static final String REDO = "menu.edit.redo";
+  /** The key of the name of a new diagram. */
+  private static final String DEFAULT_DIAGRAM = "default.diagram";
+  /** The logger. */
+  private static final Logger LOGGER = System.getLogger(MainWindow.class.getName());
+
+  /** The window. */
+  private final Stage stage;
+  /** The texts. */
+  private final Messages messages;
+  /** The environment. */
+  private final AppContext context;
+  /** The services of the host (browser). */
+  private final HostServices host;
+  /** The dialogs. */
+  private final Dialogs dialogs;
+  /** The background queue of the operations on the files. */
+  private final Worker worker;
+  /** The store of the settings. */
+  private final SettingsStore settingsStore;
+  /** The measure of the texts of the diagrams. */
+  private final FxTextMeasurer measurer = new FxTextMeasurer();
+  /** The tabs of the diagrams. */
+  private final TabPane tabs = new TabPane();
+  /** The tree of the project. */
+  private final ProjectTree tree;
+  /** The properties panel. */
+  private final PropertiesPanel properties;
+  /** The message of the status bar. */
+  private final Label status = new Label();
+  /** The zoom of the status bar. */
+  private final Label zoomLabel = new Label();
+  /** The group of the toggle buttons of the tools. */
+  private final ToggleGroup tools = new ToggleGroup();
+  /** The menu of the recent projects. */
+  private final Menu recentMenu;
+  /** The menu of the recent colours. */
+  private final Menu recentColorsMenu;
+  /** The sizes of the grid offered by the menu, as the slider of Slyum 5.x; 0 for no grid. */
+  private static final int[] GRID_SIZES = {0, 10, 15, 20, 25, 30, 35, 40, 45, 50};
+  /** The group of the sizes of the grid of the current diagram. */
+  private final ToggleGroup gridSizes = new ToggleGroup();
+  /** The buttons of the recent colours, in the tool bar. */
+  private final HBox recentColorsBar = new HBox();
+  /** The field of the search in the diagram (DESIGN.md §6). */
+  private final TextField searchField = new TextField();
+  /** The item of the menu undo. */
+  private final MenuItem undoItem;
+  /** The item of the menu redo. */
+  private final MenuItem redoItem;
+  /** The side panels around the diagrams: tree and properties; built with the window. */
+  private SidePanels panels;
+  /** The settings. */
+  private Settings settings;
+  /** The theme of the window. */
+  private Theme theme;
+  /** The project open. */
+  private Session session;
+  /** The main windows of the application, this one included once started, in their order of start; shared. */
+  private final List<MainWindow> windows;
+
+  /**
+   * Creates the main window.
+   *
+   * @param stage the stage of the window.
+   * @param messages the texts.
+   * @param context the environment.
+   * @param host the services of the host.
+   */
+  MainWindow(final Stage stage, final Messages messages, final AppContext context, final HostServices host) {
+    this(stage, messages, context, host, new ArrayList<>());
+  }
+
+  /**
+   * Creates a main window of a group of windows of the application.
+   *
+   * @param stage the stage of the window.
+   * @param messages the texts.
+   * @param context the environment.
+   * @param host the services of the host.
+   * @param windows the windows of the application, to which this one is added when it starts.
+   */
+  private MainWindow(final Stage stage, final Messages messages, final AppContext context, final HostServices host,
+                     final List<MainWindow> windows) {
+    this.windows = windows;
+    this.stage = stage;
+    this.messages = messages;
+    this.context = context;
+    this.host = host;
+    this.dialogs = new Dialogs(() -> stage, messages, context.natives());
+    this.worker = new Worker(this::error);
+    this.settingsStore = new SettingsStore(context.folders().settings());
+    this.settings = settingsStore.load();
+    this.tree = new ProjectTree(messages, this::openDiagram, this::renameDiagram, this::reveal, this::addToDiagram);
+    this.properties = new PropertiesPanel(messages, this::recordAction);
+    this.recentMenu = new Menu(messages.get("menu.file.recent"));
+    this.undoItem = item(UNDO, "Shortcut+Z", () -> session.undo());
+    this.redoItem = item(REDO, "Shortcut+Shift+Z", () -> session.redo());
+    recentMenu.setId("menu.file.recent");
+    this.recentColorsMenu = menu("menu.edit.recentColors");
+    recentColorsBar.setId("recentColors");
+    tabs.setId("diagrams");
+    tree.setId("tree");
+    properties.setId("properties");
+  }
+
+  // *******************************************************************************************************************
+  // Start and stop
+  // *******************************************************************************************************************
+
+  /**
+   * Adds the window to the windows of the application, builds and shows it, with a file to open or an empty project,
+   * then looks for an update.
+   *
+   * @param file the file to open, or {@code null} for an empty project.
+   */
+  void start(final Path file) {
+    windows.add(this);
+    final BorderPane root = new BorderPane();
+    final VBox diagrams = new VBox(tabs);
+    VBox.setVgrow(tabs, Priority.ALWAYS);
+    panels = new SidePanels(tree, diagrams, properties, settings.panels());
+    final MenuBar menus = menus();
+    menus.setUseSystemMenuBar(context.system() == AppContext.OsKind.MAC);
+    root.setTop(new VBox(menus, toolBar()));
+    updateRecentColors();
+    root.setCenter(panels.node());
+    root.setBottom(statusBar());
+    final Scene scene = new Scene(root);
+    nativeKeys(scene);
+    theme = new Theme(scene);
+    theme.setMode(settings.theme());
+    scene.setOnDragOver(event -> {
+      if (event.getDragboard().hasFiles()) {
+        event.acceptTransferModes(TransferMode.COPY);
+      }
+    });
+    scene.setOnDragDropped(event -> {
+      event.getDragboard().getFiles().stream().findFirst().ifPresent(dropped -> open(dropped.toPath()));
+      event.setDropCompleted(true);
+    });
+    stage.setScene(scene);
+    stage.setMinWidth(MIN_WIDTH);
+    stage.setMinHeight(MIN_HEIGHT);
+    placeWindow();
+    stage.setOnCloseRequest(event -> {
+      event.consume();
+      closeWindow();
+    });
+    tabs.getSelectionModel().selectedItemProperty().addListener((observable, before, after) -> selectionChanged());
+    setSession(new Session(emptyProject(), null, null));
+    stage.show();
+    if (file != null) {
+      open(file);
+    }
+    if (settings.checkUpdates()) {
+      new UpdateController(this, context.updater()).check();
+    }
+  }
+
+  /**
+   * Adds the second shortcuts of the system that a menu item cannot show (DESIGN.md §2.2): Ctrl+Y redoes on Windows,
+   * ⌦ deletes on macOS (⌫ being the shortcut of the menu), Ctrl+G and Ctrl+Shift+G find the next and the previous
+   * result elsewhere (F3 and Shift+F3 being those of the menu, DESIGN.md §10). A shortcut of the scene acts only when
+   * the focused control has not used the key, so that a text field keeps them.
+   *
+   * @param scene the scene of the window.
+   */
+  private void nativeKeys(final Scene scene) {
+    if (context.system() == AppContext.OsKind.WINDOWS) {
+      scene.getAccelerators().put(KeyCombination.valueOf("Shortcut+Y"), () -> {
+        if (!redoItem.isDisable()) {
+          session.redo();
+        }
+      });
+    }
+    if (context.system() == AppContext.OsKind.MAC) {
+      scene.getAccelerators().put(KeyCombination.valueOf("Delete"), () -> run(this::deleteSelection));
+    } else {
+      scene.getAccelerators().put(KeyCombination.valueOf("Shortcut+G"), () -> search(1));
+      scene.getAccelerators().put(KeyCombination.valueOf("Shortcut+Shift+G"), () -> search(-1));
+    }
+  }
+
+  /**
+   * Places the window as it was left, on a screen that still exists, or centred at its default size.
+   */
+  private void placeWindow() {
+    final Rectangle saved = settings.window();
+    final boolean visible = saved != null && !Screen.getScreensForRectangle(
+        new Rectangle2D(saved.x(), saved.y(), Math.max(1, saved.width()), Math.max(1, saved.height()))).isEmpty();
+    if (visible) {
+      stage.setX(saved.x());
+      stage.setY(saved.y());
+      stage.setWidth(saved.width());
+      stage.setHeight(saved.height());
+    } else {
+      stage.setWidth(DEFAULT_WIDTH);
+      stage.setHeight(DEFAULT_HEIGHT);
+      stage.centerOnScreen();
+    }
+    stage.setMaximized(settings.maximized());
+  }
+
+  /**
+   * Lets the pending operations on the files of every window of the application finish, and stops their background
+   * threads, so that the application can exit.
+   *
+   * @throws InterruptedException if the wait is interrupted.
+   */
+  void shutdown() throws InterruptedException {
+    for (final MainWindow window : List.copyOf(windows)) {
+      window.worker.finish(Worker.CLOSE_TIMEOUT);
+    }
+  }
+
+  /**
+   * Saves the settings and the state of the window, without blocking on a failure.
+   */
+  private void saveSettings() {
+    settings = settings.withWindow(new Rectangle(stage.getX(), stage.getY(), Math.max(0, stage.getWidth()),
+                                                 Math.max(0, stage.getHeight())), stage.isMaximized(),
+                                   panels.panels());
+    final Settings toSave = settings;
+    worker.submit(() -> {
+      settingsStore.save(toSave);
+      return null;
+    }, ignored -> { });
+  }
+
+  // *******************************************************************************************************************
+  // Accessors for the controllers
+  // *******************************************************************************************************************
+
+  /**
+   * Returns the dialogs of the window.
+   *
+   * @return the dialogs.
+   */
+  Dialogs dialogs() {
+    return dialogs;
+  }
+
+  /**
+   * Returns the texts.
+   *
+   * @return the texts.
+   */
+  Messages messages() {
+    return messages;
+  }
+
+  /**
+   * Opens the installer of an update once the project of every open window is saved or abandoned, then closes every
+   * window, so that the application quits and the installer can replace it. If the user cancels the closing of a
+   * window, nothing is installed and every window stays open.
+   *
+   * @param installer the installer, checked.
+   */
+  void install(final Path installer) {
+    final List<MainWindow> open = Stream.concat(Stream.of(this),
+                                                windows.stream().filter(window -> window != this
+                                                                                  && window.stage.isShowing()))
+                                        .toList();
+    whenAllClosable(open, () -> {
+      browse(installer.toUri().toString());
+      for (final MainWindow window : open) {
+        window.saveSettings();
+        window.stage.close();
+      }
+    });
+  }
+
+  /**
+   * Asks each window in turn to save or abandon its project, then runs an action; a cancellation stops there.
+   *
+   * @param pending the windows still to ask.
+   * @param proceed the action, once every window can be closed.
+   */
+  private static void whenAllClosable(final List<MainWindow> pending, final Runnable proceed) {
+    if (pending.isEmpty()) {
+      proceed.run();
+      return;
+    }
+    pending.getFirst().whenClosable(() -> whenAllClosable(pending.subList(1, pending.size()), proceed));
+  }
+
+  /**
+   * Opens a web page or a file with the application of the system, on an explicit action of the user.
+   *
+   * @param uri the address.
+   */
+  private void browse(final String uri) {
+    context.natives().opener().accept(host, uri);
+  }
+
+  // *******************************************************************************************************************
+  // Menus and tools
+  // *******************************************************************************************************************
+
+  /**
+   * Builds the menus, at the place of each system (DESIGN.md §2.1, §14).
+   *
+   * @return the menu bar.
+   */
+  private MenuBar menus() {
+    final boolean mac = context.system() == AppContext.OsKind.MAC;
+    final List<Menu> all = new ArrayList<>(List.of(fileMenu(mac), editMenu(mac), viewMenu(mac), diagramMenu()));
+    if (context.system() == AppContext.OsKind.WINDOWS) {
+      all.add(menu("menu.tools", item("menu.settings.windows", null, this::showSettings)));
+    }
+    all.add(menu("menu.help",
+        item("menu.help.update", null, () -> new UpdateController(this, context.updater()).checkNow()),
+        item("menu.help.projectPage", null, () -> browse(messages.get("url.project"))),
+        item("menu.help.issues", null, () -> browse(messages.get("url.issues"))),
+        new SeparatorMenuItem(),
+        item("menu.help.about", null, this::showAbout)));
+    return new MenuBar(all.toArray(Menu[]::new));
+  }
+
+  /**
+   * Builds the menu File; it ends with the settings on macOS, with exit (Windows) or quit (Linux) elsewhere.
+   *
+   * @param mac {@code true} on macOS.
+   *
+   * @return the menu.
+   */
+  private Menu fileMenu(final boolean mac) {
+    final Menu file = menu("menu.file",
+        item("menu.file.new", "Shortcut+N", this::newProject),
+        item("menu.file.newWindow", "Shortcut+Shift+N", this::newWindow),
+        item("menu.file.open", "Shortcut+O", this::chooseAndOpen),
+        recentMenu,
+        new SeparatorMenuItem(),
+        item("menu.file.save", "Shortcut+S", this::save),
+        item("menu.file.saveAs", "Shortcut+Shift+S", this::saveAs),
+        new SeparatorMenuItem(),
+        menu("menu.file.export",
+             item("menu.file.export.png", null, () -> exportImage(false)),
+             item("menu.file.export.jpg", null, () -> exportImage(true)),
+             item("menu.file.export.svg", null, () -> exportVector(DiagramExport.Format.SVG)),
+             item("menu.file.export.eps", null, () -> exportVector(DiagramExport.Format.EPS)),
+             item("menu.file.export.pdf", null, () -> exportVector(DiagramExport.Format.PDF))),
+        new SeparatorMenuItem(),
+        item("menu.file.pageSetup", null, this::pageSetup),
+        item("menu.file.print", "Shortcut+P", this::print),
+        new SeparatorMenuItem(),
+        item("menu.file.convertFolder", null, this::convertFolder),
+        new SeparatorMenuItem(),
+        item("menu.file.close", "Shortcut+W", this::closeWindow));
+    file.getItems().add(new SeparatorMenuItem());
+    if (mac) {
+      file.getItems().add(item("menu.settings.mac", "Shortcut+,", this::showSettings));
+      return file;
+    }
+    final boolean onWindows = context.system() == AppContext.OsKind.WINDOWS;
+    final String quitKey = onWindows ? "menu.file.exit" : "menu.file.quit";
+    final String quitShortcut = onWindows ? null : "Shortcut+Q";
+    file.getItems().add(item(quitKey, quitShortcut, this::closeWindow));
+    return file;
+  }
+
+  /**
+   * Builds the menu Edit; on Linux, it ends with the settings.
+   *
+   * @param mac {@code true} on macOS, whose shortcuts of deletion and of search differ.
+   *
+   * @return the menu.
+   */
+  private Menu editMenu(final boolean mac) {
+    final String deleteShortcut = mac ? "Backspace" : "Delete";
+    final String nextShortcut = mac ? "Shortcut+G" : "F3";
+    final String previousShortcut = mac ? "Shortcut+Shift+G" : "Shift+F3";
+    final Menu edit = menu("menu.edit", undoItem, redoItem, new SeparatorMenuItem(),
+                           item("menu.edit.selectAll", "Shortcut+A", () -> view().ifPresent(DiagramView::selectAll)),
+                           item("menu.edit.selectNone", "Shortcut+Shift+A",
+                                () -> view().ifPresent(view -> view.selection().clear())),
+                           new SeparatorMenuItem(),
+                           item("menu.edit.color", null, () -> view().ifPresent(DiagramView::chooseColor)),
+                           recentColorsMenu,
+                           item("menu.edit.duplicate", "Shortcut+D",
+                                () -> view().ifPresent(DiagramView::duplicateSelection)),
+                           item("menu.edit.hide", null, () -> view().ifPresent(DiagramView::hideSelection)),
+                           item("menu.edit.delete", deleteShortcut, this::deleteSelection),
+                           new SeparatorMenuItem(),
+                           item("menu.edit.find", "Shortcut+F", this::focusSearch),
+                           searchItem("menu.edit.findNext", nextShortcut, 1),
+                           searchItem("menu.edit.findPrevious", previousShortcut, -1));
+    if (context.system() == AppContext.OsKind.LINUX) {
+      edit.getItems().addAll(new SeparatorMenuItem(), item("menu.settings.linux", null, this::showSettings));
+    }
+    return edit;
+  }
+
+  /**
+   * Builds the menu View: zoom, panels, grid and full screen.
+   *
+   * @param mac {@code true} on macOS, whose shortcuts of the panels and of the full screen differ.
+   *
+   * @return the menu.
+   */
+  private Menu viewMenu(final boolean mac) {
+    final String treeKey = mac ? "Ctrl+Shortcut+S" : "Alt+1";
+    final String propertiesKey = mac ? "Alt+Shortcut+I" : "Alt+2";
+    final String diagramOnlyKey = mac ? "Alt+Shortcut+0" : "Alt+0";
+    final String fullScreenKey = mac ? "Ctrl+Shortcut+F" : "F11";
+    return menu("menu.view",
+        item("menu.view.zoomIn", "Shortcut+Plus", () -> view().ifPresent(diagram -> diagram.zoomBy(
+            DiagramView.ZOOM_STEP))),
+        item("menu.view.zoomOut", "Shortcut+Minus", () -> view().ifPresent(diagram -> diagram.zoomBy(
+            1 / DiagramView.ZOOM_STEP))),
+        item("menu.view.zoomReset", "Shortcut+0", () -> view().ifPresent(diagram -> diagram.zoomProperty().set(1))),
+        item("menu.view.zoomFit", "Shortcut+Shift+0", () -> view().ifPresent(DiagramView::zoomToFit)),
+        new SeparatorMenuItem(),
+        panelToggle("menu.view.tree", treeKey, panels.treeShownProperty()),
+        panelToggle("menu.view.properties", propertiesKey, panels.propertiesShownProperty()),
+        diagramOnlyToggle(diagramOnlyKey),
+        new SeparatorMenuItem(),
+        gridToggle(),
+        new SeparatorMenuItem(),
+        item("menu.view.fullScreen", fullScreenKey, () -> stage.setFullScreen(!stage.isFullScreen())));
+  }
+
+  /**
+   * Builds the menu Diagram: the diagrams of the project, the grid, then the tools.
+   *
+   * @return the menu.
+   */
+  private Menu diagramMenu() {
+    final Menu diagram = menu("menu.diagram",
+        item("menu.diagram.new", null, this::newDiagram),
+        item("menu.diagram.rename", null, this::renameDiagram),
+        item("menu.diagram.delete", null, this::deleteDiagram),
+        new SeparatorMenuItem(),
+        gridMenu(),
+        item("menu.diagram.adjustWidth", null, () -> view().ifPresent(DiagramView::adjustWidth)));
+    for (final Tool tool : Tool.values()) {
+      diagram.getItems().add(item(tool.textKey(), null, () -> view().ifPresent(v -> v.toolProperty().set(tool))));
+    }
+    return diagram;
+  }
+
+  /**
+   * Creates the item showing or hiding the dots of the grid of every diagram, a setting of the application.
+   *
+   * @return the item.
+   */
+  private CheckMenuItem gridToggle() {
+    return toggle("menu.view.grid", settings.grid(), shown -> {
+      settings = settings.withGrid(shown);
+      saveSettings();
+      for (final Tab tab : tabs.getTabs()) {
+        ((DiagramView) tab.getContent()).setGridVisible(shown);
+      }
+    });
+  }
+
+  /**
+   * Creates the menu of the size of the grid of the current diagram, where its elements snap.
+   *
+   * @return the menu, its items selected by {@link #updateGridMenu}.
+   */
+  private Menu gridMenu() {
+    final Menu menu = menu("menu.diagram.grid");
+    for (final int size : GRID_SIZES) {
+      final RadioMenuItem item = new RadioMenuItem(size == 0 ? messages.get("menu.diagram.grid.none")
+                                                             : messages.get("menu.diagram.grid.size", size));
+      item.setId("menu.diagram.grid." + size);
+      item.setUserData(size);
+      item.setToggleGroup(gridSizes);
+      item.setOnAction(event -> view().ifPresent(current -> current.setGridSize(size)));
+      menu.getItems().add(item);
+    }
+    return menu;
+  }
+
+  /**
+   * Selects the size of the grid of the current diagram in its menu.
+   */
+  private void updateGridMenu() {
+    final int size = view().map(current -> current.diagram().getGridSize()).orElse(-1);
+    gridSizes.getToggles().forEach(toggle -> toggle.setSelected(toggle.getUserData().equals(size)));
+  }
+
+  /**
+   * Creates a menu.
+   *
+   * @param key the key of its text, with its mnemonic.
+   * @param items its items.
+   *
+   * @return the menu.
+   */
+  private Menu menu(final String key, final MenuItem... items) {
+    final Menu menu = new Menu(messages.get(key), null, items);
+    menu.setId(key);
+    menu.setMnemonicParsing(true);
+    Icons.of(key).ifPresent(menu::setGraphic);
+    if (context.system() == AppContext.OsKind.MAC) {
+      menu.setOnShowing(event -> refreshIcons(menu));
+    }
+    return menu;
+  }
+
+  /**
+   * Gives the items of a menu new views of their icons, just before the menu opens: the menu bar of macOS copies the
+   * pixels of an icon when its graphic changes, and showed no icon at the first opening of the menus otherwise.
+   *
+   * @param menu the menu opening.
+   */
+  private static void refreshIcons(final Menu menu) {
+    for (final MenuItem item : menu.getItems()) {
+      Optional.ofNullable(item.getId()).flatMap(Icons::of).ifPresent(item::setGraphic);
+    }
+  }
+
+  /**
+   * Creates an item of a menu.
+   *
+   * @param key the key of its text, with its mnemonic.
+   * @param accelerator its shortcut ({@code Shortcut+…}), or {@code null}.
+   * @param action its action.
+   *
+   * @return the item.
+   */
+  private MenuItem item(final String key, final String accelerator, final Runnable action) {
+    final MenuItem item = new MenuItem(messages.get(key));
+    item.setId(key);
+    item.setMnemonicParsing(true);
+    Icons.of(key).ifPresent(item::setGraphic);
+    if (accelerator != null) {
+      item.setAccelerator(KeyCombination.valueOf(accelerator));
+    }
+    item.setOnAction(event -> run(action));
+    return item;
+  }
+
+  /**
+   * Creates an item that can be checked.
+   *
+   * @param key the key of its text.
+   * @param selected its state.
+   * @param action applies the state.
+   *
+   * @return the item.
+   */
+  private CheckMenuItem toggle(final String key, final boolean selected,
+                               final java.util.function.Consumer<Boolean> action) {
+    final CheckMenuItem item = new CheckMenuItem(messages.get(key));
+    item.setId(key);
+    item.setSelected(selected);
+    item.selectedProperty().addListener((observable, before, after) -> action.accept(after));
+    return item;
+  }
+
+  /**
+   * Runs an action of the user, explaining an error to the user instead of failing.
+   *
+   * @param action the action.
+   */
+  private void run(final Runnable action) {
+    try {
+      action.run();
+    } catch (final ModelException | java.io.UncheckedIOException e) {
+      error(e);
+    }
+  }
+
+  /**
+   * Builds the tool bar, as Slyum 5.x: undo and redo; the tools of the diagram as toggle buttons with their icon, their
+   * name and shortcut in a tooltip (DESIGN.md §6); duplicate, delete, colour and the recent colours of the selection;
+   * the field of the search at the right.
+   *
+   * @return the tool bar.
+   */
+  private ToolBar toolBar() {
+    final ToolBar bar = new ToolBar();
+    final Button undo = button(UNDO, () -> session.undo());
+    undo.disableProperty().bind(undoItem.disableProperty());
+    final Button redo = button(REDO, () -> session.redo());
+    redo.disableProperty().bind(redoItem.disableProperty());
+    bar.getItems().addAll(undo, redo, new Separator());
+    for (final Tool tool : Tool.values()) {
+      final ToggleButton button = new ToggleButton(messages.plain(tool.textKey()));
+      button.setId(tool.textKey());
+      button.setToggleGroup(tools);
+      button.setUserData(tool);
+      decorate(button, tool.textKey(), messages.plain(tool.textKey()) + " (" + tool.key().getName() + ")");
+      button.setOnAction(event -> view().ifPresent(view -> {
+        view.toolProperty().set(button.isSelected() ? tool : Tool.CURSOR);
+        view.canvas().requestFocus();
+      }));
+      bar.getItems().add(button);
+    }
+    final Region spacer = new Region();
+    HBox.setHgrow(spacer, Priority.ALWAYS);
+    bar.getItems().addAll(new Separator(),
+                          button("menu.edit.duplicate", () -> view().ifPresent(DiagramView::duplicateSelection)),
+                          button("menu.edit.delete", this::deleteSelection),
+                          button("menu.edit.color", () -> view().ifPresent(DiagramView::chooseColor)),
+                          recentColorsBar, spacer, searchField());
+    return bar;
+  }
+
+  /**
+   * Builds the field of the search, at the right of the tool bar: the diagram is searched as the user types; Enter
+   * shows the next result, Shift+Enter the previous one, Escape empties the field and gives the focus back to the
+   * diagram.
+   *
+   * @return the field.
+   */
+  private TextField searchField() {
+    searchField.setId("search");
+    searchField.setPromptText(messages.plain("search.prompt"));
+    searchField.setAccessibleText(messages.plain("search.prompt"));
+    searchField.setPrefColumnCount(SEARCH_COLUMNS);
+    searchField.textProperty().addListener((observable, before, after) -> search(0));
+    searchField.setOnKeyPressed(this::searchKeyPressed);
+    return searchField;
+  }
+
+  /**
+   * Answers a key pressed in the field of the search: Enter shows the next result (Shift+Enter the previous one),
+   * Escape clears the search and gives the focus back to the diagram.
+   *
+   * @param event the key pressed.
+   */
+  private void searchKeyPressed(final KeyEvent event) {
+    if (event.getCode() == KeyCode.ENTER) {
+      search(event.isShiftDown() ? -1 : 1);
+      event.consume();
+      return;
+    }
+    if (event.getCode() == KeyCode.ESCAPE) {
+      searchField.clear();
+      view().ifPresent(view -> view.canvas().requestFocus());
+      event.consume();
+    }
+  }
+
+  /**
+   * Builds the item of the Edit menu that shows the next or the previous result, disabled while nothing is searched.
+   *
+   * @param key the key of its text, also its identifier.
+   * @param shortcut its shortcut.
+   * @param step {@code 1} for the next result, {@code -1} for the previous one.
+   *
+   * @return the item.
+   */
+  private MenuItem searchItem(final String key, final String shortcut, final int step) {
+    final MenuItem item = item(key, shortcut, () -> search(step));
+    item.disableProperty().bind(searchField.textProperty().isEmpty());
+    return item;
+  }
+
+  /**
+   * Gives the focus to the field of the search, its text selected.
+   */
+  private void focusSearch() {
+    searchField.requestFocus();
+    searchField.selectAll();
+  }
+
+  /**
+   * Searches the current diagram for the text of the field ({@link DiagramSearch}), selects the result and centres the
+   * diagram on it, and tells its position in the status bar.
+   *
+   * @param step {@code 0} to keep the selected result, or show the first one; {@code 1} for the next result;
+   *     {@code -1} for the previous one.
+   */
+  private void search(final int step) {
+    final String query = searchField.getText();
+    view().ifPresent(view -> {
+      final List<DiagramSearch.Found> found = DiagramSearch.find(session.project().getModel(),
+                                                                  view.diagram().getNotes(), view.figures(), query);
+      if (found.isEmpty()) {
+        status.setText(query.isBlank() ? "" : messages.get("status.notFound"));
+        return;
+      }
+      final int index = DiagramSearch.step(found, view.selection(), step);
+      view.selection().setAll(found.get(index).selected());
+      view.centerOn(found.get(index).bounds(), true);
+      status.setText(messages.get("status.found", index + 1, found.size()));
+    });
+  }
+
+  /**
+   * Creates a button of the tool bar for a command of a menu.
+   *
+   * @param key the key of the text of the command, which has an icon.
+   * @param action its action.
+   *
+   * @return the button, with the icon only and the name of the command as tooltip and accessible text.
+   */
+  private Button button(final String key, final Runnable action) {
+    final Button button = new Button(messages.plain(key));
+    button.setId("toolbar." + key);
+    decorate(button, key, messages.plain(key));
+    button.setOnAction(event -> run(action));
+    return button;
+  }
+
+  /**
+   * Shows the icon of a command alone on a button, its name as tooltip and accessible text (DESIGN.md §8).
+   *
+   * @param button the button.
+   * @param key the key of the text of the command, which has an icon.
+   * @param tooltip the text of the tooltip.
+   */
+  private static void decorate(final ButtonBase button, final String key, final String tooltip) {
+    Icons.of(key).ifPresent(button::setGraphic);
+    button.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
+    button.setTooltip(new Tooltip(tooltip));
+    button.setAccessibleText(button.getText());
+  }
+
+  /**
+   * Builds the status bar: the message, the zoom.
+   *
+   * @return the status bar.
+   */
+  private HBox statusBar() {
+    final Region spacer = new Region();
+    HBox.setHgrow(spacer, Priority.ALWAYS);
+    status.setId("status");
+    zoomLabel.setId("zoom");
+    status.getStyleClass().add("caption");
+    zoomLabel.getStyleClass().add("caption");
+    final HBox bar = new HBox(status, spacer, zoomLabel);
+    bar.getStyleClass().add("status-bar");
+    return bar;
+  }
+
+  /**
+   * Builds the item of the View menu that shows or hides a side panel, kept in sync with its visibility.
+   *
+   * @param key the key of its text, also its identifier.
+   * @param shortcut its shortcut.
+   * @param shown the visibility of the panel.
+   *
+   * @return the item.
+   */
+  private CheckMenuItem panelToggle(final String key, final String shortcut, final BooleanProperty shown) {
+    final CheckMenuItem item = new CheckMenuItem(messages.get(key));
+    item.setId(key);
+    item.setAccelerator(KeyCombination.valueOf(shortcut));
+    item.selectedProperty().bindBidirectional(shown);
+    return item;
+  }
+
+  /**
+   * Builds the item of the View menu that shows the diagrams alone, hiding both side panels, or shows the panels
+   * again; it is checked while both panels are hidden.
+   *
+   * @param shortcut its shortcut.
+   *
+   * @return the item.
+   */
+  private CheckMenuItem diagramOnlyToggle(final String shortcut) {
+    final CheckMenuItem item = new CheckMenuItem(messages.get("menu.view.diagramOnly"));
+    item.setId("menu.view.diagramOnly");
+    item.setAccelerator(KeyCombination.valueOf(shortcut));
+    final BooleanBinding alone = panels.treeShownProperty().not().and(panels.propertiesShownProperty().not());
+    item.setSelected(alone.get());
+    alone.addListener((observable, before, after) -> item.setSelected(after));
+    item.setOnAction(event -> {
+      panels.toggleDiagramOnly();
+      item.setSelected(alone.get());
+    });
+    return item;
+  }
+
+  // *******************************************************************************************************************
+  // Session and views
+  // *******************************************************************************************************************
+
+  /**
+   * Returns a new project with one empty diagram.
+   *
+   * @return the project.
+   */
+  private Project emptyProject() {
+    final Project project = new Project(messages.get("project.unnamed"));
+    project.addDiagram(new Diagram(messages.get(DEFAULT_DIAGRAM)));
+    return project;
+  }
+
+  /**
+   * Shows a session in the window.
+   *
+   * @param newSession the session.
+   */
+  private void setSession(final Session newSession) {
+    session = newSession;
+    session.onReplaced(project -> showProject());
+    session.onState(this::updateState);
+    showProject();
+    updateState();
+  }
+
+  /**
+   * Shows the project of the session: its tree and a tab per open diagram.
+   */
+  private void showProject() {
+    final Project project = session.project();
+    tabs.getTabs().clear();
+    project.getDiagrams().stream().filter(Diagram::isOpen).forEach(this::openDiagram);
+    if (tabs.getTabs().isEmpty() && !project.getDiagrams().isEmpty()) {
+      openDiagram(project.getDiagrams().getFirst());
+    }
+    tree.show(project);
+    selectionChanged();
+  }
+
+  /**
+   * Opens the tab of a diagram, or selects it if open.
+   *
+   * @param diagram the diagram.
+   */
+  private void openDiagram(final Diagram diagram) {
+    for (final Tab tab : tabs.getTabs()) {
+      if (((DiagramView) tab.getContent()).diagram() == diagram) {
+        tabs.getSelectionModel().select(tab);
+        return;
+      }
+    }
+    final DiagramView view = new DiagramView(session.project(), diagram, style(), measurer, messages::get,
+                                             this::recordAction, this::chooseColor);
+    view.selection().addListener((javafx.collections.ListChangeListener<Selected>) c -> selectionChanged());
+    view.recentColors().setAll(settings.colors());
+    view.setGridVisible(settings.grid());
+    view.zoomProperty().addListener((observable, before, after) -> updateZoom());
+    view.toolProperty().addListener((observable, before, after) -> toolChanged(before, after));
+    final Tab tab = new Tab(diagram.getName(), view);
+    final MenuItem rename = item("menu.diagram.rename", null, () -> renameDiagram(diagram));
+    rename.setId("tab.rename");
+    tab.setContextMenu(new ContextMenu(rename));
+    tab.setOnClosed(event -> {
+      diagram.setOpen(false);
+      recordAction("action.close.diagram");
+    });
+    diagram.setOpen(true);
+    tabs.getTabs().add(tab);
+    tabs.getSelectionModel().select(tab);
+  }
+
+  /**
+   * Returns the style of the drawing, from the settings.
+   *
+   * @return the style.
+   */
+  private DiagramStyle style() {
+    final DiagramStyle defaults = DiagramStyle.DEFAULT;
+    return new DiagramStyle(defaults.font(), defaults.text(), defaults.border(), defaults.background(),
+                            settings.gradient());
+  }
+
+  /**
+   * Returns the view of the selected tab.
+   *
+   * @return the view, or nothing if no diagram is open.
+   */
+  private Optional<DiagramView> view() {
+    return Optional.ofNullable(tabs.getSelectionModel().getSelectedItem()).map(tab -> (DiagramView) tab.getContent());
+  }
+
+  /**
+   * Records the end of an action and refreshes the views, the tree and the properties.
+   *
+   * @param actionKey the key of the name of the action.
+   */
+  private void recordAction(final String actionKey) {
+    session.recordAction(messages.get(actionKey));
+    tabs.getTabs().forEach(tab -> {
+      final DiagramView view = (DiagramView) tab.getContent();
+      view.refresh();
+      tab.setText(view.diagram().getName());
+    });
+    tree.show(session.project());
+    selectionChanged();
+  }
+
+  /**
+   * Shows the properties of the selection of the current view.
+   */
+  private void selectionChanged() {
+    final List<UmlElement> selection = view().map(DiagramView::selectedElements).orElse(List.of());
+    properties.show(session.project(), view().map(DiagramView::diagram).orElse(null), selection);
+    updateZoom();
+    updateGridMenu();
+    status.setText(selection.isEmpty() ? "" : messages.get("status.selection", selection.size()));
+  }
+
+  /**
+   * Shows the zoom of the current view.
+   */
+  private void updateZoom() {
+    zoomLabel.setText(view().map(view -> messages.get("status.zoom", Math.round(view.zoomProperty().get()
+                                                                                * PERCENT)))
+                            .orElse(""));
+  }
+
+  /**
+   * Shows the tool chosen in a diagram: its button is selected; the status bar explains the tool of the n-ary
+   * associations while it is chosen.
+   *
+   * @param before the tool chosen before.
+   * @param after the tool chosen.
+   */
+  private void toolChanged(final Tool before, final Tool after) {
+    tools.getToggles().forEach(toggle -> toggle.setSelected(toggle.getUserData() == after));
+    if (after == Tool.MULTI) {
+      status.setText(messages.get("status.multi"));
+      return;
+    }
+    if (before == Tool.MULTI) {
+      status.setText("");
+    }
+  }
+
+  /**
+   * Returns the title of the window, in the style of each system: "Name — Edited" on macOS, "*Name – Slyum" elsewhere.
+   *
+   * @param name the name of the project or of its file.
+   * @param modified {@code true} if the project has changes not saved.
+   *
+   * @return the title.
+   */
+  private String title(final String name, final boolean modified) {
+    if (context.system() == AppContext.OsKind.MAC) {
+      return modified ? (name + " — " + messages.get("title.edited")) : name;
+    }
+    return (modified ? "*" : "") + name + " – Slyum";
+  }
+
+  /**
+   * Updates the title, the commands undo and redo, after a change of the state of the session (DESIGN.md §2.1).
+   */
+  private void updateState() {
+    final String name = session.file() == null ? session.project().getName()
+                                               : session.file().getFileName().toString();
+    stage.setTitle(title(name, session.isModified()));
+    undoItem.setText(session.history().undoAction().map(action -> messages.get("menu.edit.undoAction", action))
+                            .orElse(messages.get(UNDO)));
+    redoItem.setText(session.history().redoAction().map(action -> messages.get("menu.edit.redoAction", action))
+                            .orElse(messages.get(REDO)));
+    undoItem.setDisable(!session.history().canUndo());
+    redoItem.setDisable(!session.history().canRedo());
+    updateRecent();
+  }
+
+  /**
+   * Shows an element of the model in the current view.
+   *
+   * @param element the element.
+   */
+  private void reveal(final UmlElement element) {
+    view().ifPresent(view -> view.reveal(element.getId()));
+  }
+
+  /**
+   * Adds an element of the model to the current diagram, from the tree of the project; a relation whose classifiers
+   * are not all shown is not added, and the status bar says why.
+   *
+   * @param element a classifier or a relation.
+   */
+  private void addToDiagram(final UmlElement element) {
+    view().ifPresent(view -> {
+      if (view.addExisting(element) == AddToDiagram.Result.MISSING_ENDS) {
+        notice("status.missingEnds");
+      }
+    });
+  }
+
+  /**
+   * Opens the colour chooser (DESIGN.md §2.3), and hands the colour chosen.
+   *
+   * @param initial the colour shown first.
+   * @param chosen receives the colour chosen; not called if cancelled.
+   */
+  private void chooseColor(final Rgb initial, final java.util.function.Consumer<Rgb> chosen) {
+    final ColorPicker picker = new ColorPicker(FxPainter.fx(initial));
+    if (dialogs.panel("color.title", picker, "color.action")) {
+      final Rgb color = FxPainter.rgb(picker.getValue());
+      settings = settings.withColor(color);
+      saveSettings();
+      updateRecentColors();
+      chosen.accept(color);
+    }
+  }
+
+  /**
+   * Shows the recent colours in the Edit menu, in the tool bar and in the context menus of the views, as Slyum 5.x;
+   * a recent colour colours the selection of the current view.
+   */
+  private void updateRecentColors() {
+    recentColorsMenu.getItems().clear();
+    recentColorsBar.getChildren().clear();
+    for (final Rgb color : settings.colors()) {
+      final MenuItem item = new MenuItem(color.toHex(), Icons.swatch(color));
+      item.setOnAction(event -> view().ifPresent(view -> view.applyColor(color)));
+      recentColorsMenu.getItems().add(item);
+      final Button button = new Button(color.toHex(), Icons.swatch(color));
+      button.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
+      button.setTooltip(new Tooltip(messages.get("color.recent", color.toHex())));
+      button.setAccessibleText(button.getTooltip().getText());
+      button.setOnAction(event -> view().ifPresent(view -> view.applyColor(color)));
+      recentColorsBar.getChildren().add(button);
+    }
+    recentColorsMenu.setDisable(settings.colors().isEmpty());
+    for (final Tab tab : tabs.getTabs()) {
+      ((DiagramView) tab.getContent()).recentColors().setAll(settings.colors());
+    }
+  }
+
+  // *******************************************************************************************************************
+  // Files
+  // *******************************************************************************************************************
+
+  /**
+   * Replaces the project by a new one, once the current one is saved or abandoned.
+   */
+  private void newProject() {
+    whenClosable(() -> setSession(new Session(emptyProject(), null, null)));
+  }
+
+  /**
+   * Opens a new window with a new project (DESIGN.md §2.1: one window per project).
+   */
+  private void newWindow() {
+    new MainWindow(new Stage(), messages, context, host, windows).start(null);
+  }
+
+  /**
+   * Asks for a file and opens it.
+   */
+  private void chooseAndOpen() {
+    dialogs.openFile("open.title", "open.filter", "*." + ProjectFormat.EXTENSION + ";*."
+                                                  + LegacyConversion.LEGACY_EXTENSION).ifPresent(this::open);
+  }
+
+  /**
+   * Opens a project file or a file of Slyum 5.x, once the current project is saved or abandoned.
+   *
+   * @param file the file.
+   */
+  void open(final Path file) {
+    whenClosable(() -> openNow(file));
+  }
+
+  /**
+   * Opens a project file or a file of Slyum 5.x in place of the current project.
+   *
+   * @param file the file.
+   */
+  private void openNow(final Path file) {
+    if (LegacyConversion.isLegacy(file)) {
+      convert(file);
+      return;
+    }
+    worker.submit(() -> ProjectFormat.open(file), project -> {
+      setSession(new Session(project, file, null));
+      remember(file);
+    });
+  }
+
+  /**
+   * Converts a file of Slyum 5.x: a warning first, then a copy of the original, then the import; the project is then
+   * modified, until it is saved in the project format (AGENTS.md §1).
+   *
+   * @param file the file of Slyum 5.x.
+   */
+  private void convert(final Path file) {
+    if (!dialogs.confirm("convert", file.getFileName().toString())) {
+      return;
+    }
+    final LegacyConversion conversion = new LegacyConversion(context.folders().backups());
+    final String diagramName = messages.get(DEFAULT_DIAGRAM);
+    worker.submit(() -> {
+      final SlyImporter.Result result = SlyImporter.read(file, diagramName);
+      final Path copy = conversion.backup(file);
+      return new Object[] {result, copy};
+    }, done -> {
+      final SlyImporter.Result result = (SlyImporter.Result) done[0];
+      setSession(new Session(result.project(), null, file));
+      notice("convert.done", ((Path) done[1]).getFileName().toString());
+      if (!result.notices().isEmpty()) {
+        dialogs.information("convert.notices", describe(result.notices()));
+      }
+    });
+  }
+
+  /**
+   * Describes the corrections of an import for the user.
+   *
+   * @param notices the corrections.
+   *
+   * @return one line per correction.
+   */
+  private String describe(final List<Notice> notices) {
+    return notices.stream().map(notice -> messages.get("notice." + notice.kind().name(), notice.subject()))
+                  .collect(Collectors.joining("\n"));
+  }
+
+  /**
+   * Converts every file of Slyum 5.x of a folder chosen by the user, and reports the result.
+   */
+  private void convertFolder() {
+    final Optional<Path> folder = dialogs.openFolder("convertFolder.title", settings.lastFolder());
+    if (folder.isEmpty() || !dialogs.confirm("convertFolder", folder.get().getFileName())) {
+      return;
+    }
+    final LegacyConversion conversion = new LegacyConversion(context.folders().backups());
+    final String diagramName = messages.get(DEFAULT_DIAGRAM);
+    worker.submit(() -> conversion.convertFolder(folder.get(), diagramName), outcomes -> {
+      final long converted = outcomes.stream().filter(outcome -> outcome.target() != null).count();
+      final long skipped = outcomes.stream().filter(LegacyConversion.Outcome::skipped).count();
+      final long failed = outcomes.stream().filter(outcome -> outcome.error() != null).count();
+      dialogs.information("convertFolder.done", converted, skipped, failed);
+    });
+  }
+
+  /**
+   * Saves the project in its file, or asks for one.
+   */
+  private void save() {
+    save(() -> { });
+  }
+
+  /**
+   * Saves the project in its file, or asks for one, then goes on.
+   *
+   * @param then run once the project is saved; not run if the user cancels or the save fails.
+   */
+  private void save(final Runnable then) {
+    if (session.file() == null) {
+      saveAs(then);
+    } else {
+      saveTo(session.file(), then);
+    }
+  }
+
+  /**
+   * Asks for a file and saves the project in it.
+   */
+  private void saveAs() {
+    saveAs(() -> { });
+  }
+
+  /**
+   * Asks for a file and saves the project in it, then goes on.
+   *
+   * @param then run once the project is saved; not run if the user cancels or the save fails.
+   */
+  private void saveAs(final Runnable then) {
+    final String proposed = session.legacy() != null ? LegacyConversion.projectFileOf(session.legacy())
+                                                                       .getFileName().toString()
+                                                     : (session.project().getName() + "." + ProjectFormat.EXTENSION);
+    dialogs.saveFile("save.title", proposed, "save.filter", "*." + ProjectFormat.EXTENSION)
+           .map(MainWindow::withExtension).ifPresent(file -> saveTo(file, then));
+  }
+
+  /**
+   * Adds the extension of the project format to a file named without it (DESIGN.md §2.3).
+   *
+   * @param file the file chosen.
+   *
+   * @return the file with the extension.
+   */
+  static Path withExtension(final Path file) {
+    final String name = file.getFileName().toString();
+    return name.endsWith("." + ProjectFormat.EXTENSION) ? file : file.resolveSibling(name + "."
+                                                                                      + ProjectFormat.EXTENSION);
+  }
+
+  /**
+   * Saves the project in a file, in the background, then goes on.
+   *
+   * @param file the file.
+   * @param then run once the project is saved; not run if the save fails.
+   */
+  private void saveTo(final Path file, final Runnable then) {
+    final byte[] snapshot = Session.snapshot(session.project());
+    final Session saving = session;
+    worker.submit(() -> {
+      writeAtomically(file, snapshot);
+      return file;
+    }, saved -> {
+      saving.saved(saved);
+      remember(saved);
+      notice("save.done", saved.getFileName().toString());
+      then.run();
+    });
+  }
+
+  /**
+   * Adds a file to the recent projects.
+   *
+   * @param file the file.
+   */
+  private void remember(final Path file) {
+    settings = settings.withRecent(file);
+    saveSettings();
+    updateRecent();
+  }
+
+  /**
+   * Updates the menu of the recent projects.
+   */
+  private void updateRecent() {
+    recentMenu.getItems().clear();
+    for (final Path file : settings.recent()) {
+      final MenuItem item = new MenuItem(file.getFileName().toString());
+      item.setMnemonicParsing(false);
+      item.setOnAction(event -> open(file));
+      recentMenu.getItems().add(item);
+    }
+    recentMenu.getItems().addAll(new SeparatorMenuItem(), item("menu.file.recent.clear", null, () -> {
+      settings = settings.withoutRecent();
+      saveSettings();
+      updateRecent();
+    }));
+  }
+
+  /**
+   * Goes on with an action that closes the project once it is not modified, saved, or abandoned by the user
+   * (DESIGN.md §2.3): a modified project asks first; "Save" saves it, then goes on.
+   *
+   * @param proceed the action, not run if the user cancels or the save fails.
+   */
+  private void whenClosable(final Runnable proceed) {
+    if (session == null || !session.isModified()) {
+      proceed.run();
+      return;
+    }
+    final Alert alert = new Alert(Alert.AlertType.WARNING);
+    alert.initOwner(stage);
+    alert.setHeaderText(messages.get("close.title", session.project().getName()));
+    alert.setContentText(messages.get(session.legacy() != null ? "close.text.legacy" : "close.text"));
+    final ButtonType save = new ButtonType(messages.get("close.save"), ButtonBar.ButtonData.YES);
+    final ButtonType discard = new ButtonType(messages.get("close.discard"), ButtonBar.ButtonData.NO);
+    final ButtonType cancel = new ButtonType(messages.get("button.cancel"), ButtonBar.ButtonData.CANCEL_CLOSE);
+    alert.getButtonTypes().setAll(save, discard, cancel);
+    final Optional<ButtonType> answer = context.natives().question().apply(alert);
+    if (answer.isEmpty() || answer.get() == cancel) {
+      return;
+    }
+    if (answer.get() == save) {
+      save(proceed);
+    } else {
+      proceed.run();
+    }
+  }
+
+  /**
+   * Closes the window, once the project is saved or abandoned.
+   */
+  private void closeWindow() {
+    whenClosable(() -> {
+      saveSettings();
+      stage.close();
+    });
+  }
+
+  // *******************************************************************************************************************
+  // Exports
+  // *******************************************************************************************************************
+
+  /**
+   * Returns the options of the exports and of the printing: the title block when the project has one, without the
+   * background colour of the diagram, as Slyum 5.x exported them.
+   *
+   * @param view the view exported.
+   *
+   * @return the options.
+   */
+  private DiagramExport.Options exportOptions(final DiagramView view) {
+    final Project project = session.project();
+    return new DiagramExport.Options(DiagramExport.MARGIN,
+                                     project.hasTitleBlock() ? titleBlock(messages, project, view.diagram())
+                                                             : DiagramExport.TitleBlock.NONE, false);
+  }
+
+  /**
+   * Returns the title block of a diagram: the name of the project, the name of the view, the type of the diagram, its
+   * version, the authors of the project and, when there is one, the description of the project.
+   *
+   * @param messages the texts of the labels.
+   * @param project the project.
+   * @param diagram the diagram.
+   *
+   * @return the title block.
+   */
+  static DiagramExport.TitleBlock titleBlock(final Messages messages, final Project project, final Diagram diagram) {
+    final DiagramType type = diagram.getType();
+    final List<DiagramExport.Field> fields = new ArrayList<>(List.of(
+        new DiagramExport.Field(messages.get("titleBlock.project"), project.getName()),
+        new DiagramExport.Field(messages.get("titleBlock.view"), diagram.getName()),
+        new DiagramExport.Field(messages.get("titleBlock.type"),
+                                messages.get("titleBlock.type.value", messages.get("notation." + type.notation().id()),
+                                             messages.get("diagram.type." + type.id() + ".long"))),
+        new DiagramExport.Field(messages.get("titleBlock.version"), diagram.getVersion()),
+        new DiagramExport.Field(messages.get("titleBlock.authors"), project.getAuthors())));
+    if (!project.getDescription().isBlank()) {
+      fields.add(new DiagramExport.Field(messages.get("titleBlock.description"), project.getDescription().strip()));
+    }
+    return new DiagramExport.TitleBlock(fields);
+  }
+
+  /**
+   * Exports the current diagram as SVG, EPS or PDF: drawn on the JavaFX thread (the texts are measured by JavaFX),
+   * written in the background, atomically.
+   *
+   * @param format the format.
+   */
+  private void exportVector(final DiagramExport.Format format) {
+    final Optional<DiagramView> current = view();
+    if (current.isEmpty()) {
+      return;
+    }
+    final DiagramView view = current.get();
+    final Optional<Path> file = dialogs.saveFile("export.title", view.diagram().getName() + "." + format.extension(),
+                                                 "export.filter." + format.name(), "*." + format.extension());
+    if (file.isEmpty()) {
+      return;
+    }
+    final java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+    try {
+      DiagramExport.write(format, view.figures(), style(), measurer, exportOptions(view), out);
+    } catch (final java.io.IOException e) {
+      error(e);
+      return;
+    }
+    final byte[] bytes = out.toByteArray();
+    worker.submit(() -> {
+      writeAtomically(file.get(), bytes);
+      return file.get();
+    }, saved -> notice("export.done", saved.getFileName().toString()));
+  }
+
+  /**
+   * Exports the current diagram as a PNG image, transparent, or a JPEG image, on white, at twice the size of the screen
+   * (144 dpi), drawn on a canvas.
+   *
+   * @param jpeg {@code true} for a JPEG image, {@code false} for a PNG image.
+   */
+  private void exportImage(final boolean jpeg) {
+    final Optional<DiagramView> current = view();
+    if (current.isEmpty()) {
+      return;
+    }
+    final DiagramView view = current.get();
+    final String extension = jpeg ? "jpg" : "png";
+    final Optional<Path> file = dialogs.saveFile("export.title", view.diagram().getName() + "." + extension,
+                                                 jpeg ? "export.filter.JPEG" : "export.filter.PNG",
+                                                 jpeg ? "*.jpg;*.jpeg" : "*.png");
+    if (file.isEmpty()) {
+      return;
+    }
+    final DiagramExport.Options options = exportOptions(view);
+    final ch.heig.sipa.slyum.geometry.Dimension size = DiagramExport.size(view.figures(), style(), measurer, options);
+    final int width = (int) Math.ceil(size.width() * IMAGE_SCALE);
+    final int height = (int) Math.ceil(size.height() * IMAGE_SCALE);
+    final javafx.scene.canvas.Canvas canvas = new javafx.scene.canvas.Canvas(width, height);
+    final FxPainter painter = new FxPainter(canvas.getGraphicsContext2D(), measurer);
+    painter.scale(IMAGE_SCALE);
+    DiagramExport.paint(painter, view.figures(), style(), options);
+    final javafx.scene.SnapshotParameters parameters = new javafx.scene.SnapshotParameters();
+    parameters.setFill(javafx.scene.paint.Color.TRANSPARENT);
+    final javafx.scene.image.WritableImage image = canvas.snapshot(parameters, null);
+    final int[] pixels = new int[width * height];
+    image.getPixelReader().getPixels(0, 0, width, height, javafx.scene.image.PixelFormat.getIntArgbInstance(),
+                                     pixels, 0, width);
+    worker.submit(() -> {
+      if (jpeg) {
+        DiagramExport.saveJpeg(pixels, width, height, IMAGE_DPI, file.get());
+      } else {
+        DiagramExport.savePng(pixels, width, height, IMAGE_DPI, file.get());
+      }
+      return file.get();
+    }, saved -> notice("export.done", saved.getFileName().toString()));
+  }
+
+  // *******************************************************************************************************************
+  // Printing
+  // *******************************************************************************************************************
+
+  /**
+   * Shows the page setup dialog of the system; the page setup accepted is kept for the next printings.
+   */
+  private void pageSetup() {
+    printed(printing().pageSetup(stage), null);
+  }
+
+  /**
+   * Prints the current diagram on one page, as its exports, after the print dialog of the system.
+   */
+  private void print() {
+    view().ifPresent(view -> {
+      final String name = view.diagram().getName();
+      printed(printing().print(stage, name, view.figures(), style(), measurer, exportOptions(view)), name);
+    });
+  }
+
+  /**
+   * Returns the printing of the window, on the printer of the system.
+   *
+   * @return the printing.
+   */
+  private Printing printing() {
+    return new Printing(context.natives().printer());
+  }
+
+  /**
+   * Tells the user the outcome of a printing or of a page setup: a notice when a diagram was printed, a message box
+   * when the system has no printer or the printer refused the job, nothing otherwise.
+   *
+   * @param outcome the outcome.
+   * @param name the name of the diagram printed, or {@code null} for a page setup.
+   */
+  private void printed(final Printing.Outcome outcome, final String name) {
+    if (outcome == Printing.Outcome.NO_PRINTER) {
+      dialogs.information("print.noPrinter");
+      return;
+    }
+    if (outcome == Printing.Outcome.FAILED) {
+      dialogs.information("print.failed");
+      return;
+    }
+    if (outcome == Printing.Outcome.DONE && name != null) {
+      notice("print.done", name);
+    }
+  }
+
+  /**
+   * Writes a file atomically: a temporary file of the same folder, then a move.
+   *
+   * @param file the file.
+   * @param bytes its content.
+   *
+   * @throws java.io.IOException if the file cannot be written.
+   */
+  private static void writeAtomically(final Path file, final byte[] bytes) throws java.io.IOException {
+    final Path temporary = Files.createTempFile(file.toAbsolutePath().getParent(), ".slyum-", ".tmp");
+    try {
+      Files.write(temporary, bytes);
+      Files.move(temporary, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+    } finally {
+      Files.deleteIfExists(temporary);
+    }
+  }
+
+  // *******************************************************************************************************************
+  // Diagrams
+  // *******************************************************************************************************************
+
+  /**
+   * Adds a diagram of the only type available, {@link DiagramType#DEFAULT}, to the project and opens it: a chooser of
+   * the type, offering {@link DiagramType#values()}, will come with a second type.
+   */
+  private void newDiagram() {
+    newDiagram(DiagramType.DEFAULT);
+  }
+
+  /**
+   * Adds a diagram of a type to the project and opens it.
+   *
+   * @param type the type of the diagram.
+   */
+  private void newDiagram(final DiagramType type) {
+    final Diagram diagram = session.project().addDiagram(new Diagram(messages.get(DEFAULT_DIAGRAM), type));
+    recordAction("action.add.diagram");
+    openDiagram(diagram);
+  }
+
+  /**
+   * Renames the current diagram.
+   */
+  private void renameDiagram() {
+    view().map(DiagramView::diagram).ifPresent(this::renameDiagram);
+  }
+
+  /**
+   * Asks for the new name of a diagram and renames it; a blank name is refused.
+   *
+   * @param diagram the diagram, of the project of the window.
+   */
+  private void renameDiagram(final Diagram diagram) {
+    final TextField field = new TextField(diagram.getName());
+    field.setId("diagramName");
+    field.setAccessibleText(messages.get("diagram.rename"));
+    dialogs.input("diagram.rename", field, "diagram.rename.action").ifPresent(name -> {
+      diagram.setName(name);
+      recordAction("action.rename");
+    });
+  }
+
+  /**
+   * Deletes the current diagram after a confirmation; its elements stay in the project.
+   */
+  private void deleteDiagram() {
+    view().ifPresent(view -> {
+      if (session.project().getDiagrams().size() > 1
+          && dialogs.confirmDestructive("diagram.delete", view.diagram().getName())) {
+        session.project().removeDiagram(view.diagram());
+        recordAction("action.delete.diagram");
+        showProject();
+      }
+    });
+  }
+
+  /**
+   * Deletes the selection of the current view: from this diagram only, or from the project when the user confirms
+   * (issue #119).
+   */
+  private void deleteSelection() {
+    view().ifPresent(view -> {
+      if (view.selection().isEmpty()) {
+        return;
+      }
+      final long shownElsewhere = view.selectedElements().stream().filter(element -> session.project().getDiagrams()
+          .stream().anyMatch(diagram -> diagram != view.diagram() && diagram.shows(element.getId()))).count();
+      if (shownElsewhere > 0 && !dialogs.confirmDestructive("delete.shared", shownElsewhere)) {
+        return;
+      }
+      view.deleteSelection();
+    });
+  }
+
+  // *******************************************************************************************************************
+  // Settings, about, notices
+  // *******************************************************************************************************************
+
+  /**
+   * Shows the settings: appearance and update check.
+   */
+  private void showSettings() {
+    final ToggleGroup group = new ToggleGroup();
+    final VBox content = new VBox();
+    content.getStyleClass().add("properties");
+    for (final Settings.Theme mode : Settings.Theme.values()) {
+      final javafx.scene.control.RadioButton button = new javafx.scene.control.RadioButton(
+          messages.get("settings.theme." + mode.name()));
+      button.setToggleGroup(group);
+      button.setUserData(mode);
+      button.setSelected(settings.theme() == mode);
+      content.getChildren().add(button);
+    }
+    final javafx.scene.control.CheckBox updates = new javafx.scene.control.CheckBox(messages.get("settings.updates"));
+    updates.setSelected(settings.checkUpdates());
+    final javafx.scene.control.CheckBox gradient = new javafx.scene.control.CheckBox(
+        messages.get("settings.gradient"));
+    gradient.setSelected(settings.gradient());
+    content.getChildren().addAll(updates, gradient);
+    if (dialogs.panel("settings.title", content, "settings.action")) {
+      settings = settings.withTheme((Settings.Theme) group.getSelectedToggle().getUserData())
+                         .withCheckUpdates(updates.isSelected()).withGradient(gradient.isSelected());
+      theme.setMode(settings.theme());
+      tabs.getTabs().forEach(tab -> ((DiagramView) tab.getContent()).setDiagramStyle(style()));
+      saveSettings();
+    }
+  }
+
+  /**
+   * Shows the window about Slyum, as Slyum 5.x: the logo of Slyum beside the version, the licence and the authors, the
+   * logo of the HEIG-VD below them.
+   */
+  private void showAbout() {
+    final Label text = new Label(messages.get("about.text", context.updater().current().toString()));
+    text.setWrapText(true);
+    final javafx.scene.image.ImageView school = Icons.school();
+    school.setAccessibleText(messages.get("about.school"));
+    final javafx.scene.image.ImageView logo = Icons.logo();
+    logo.setAccessibleText(messages.get("about.logo"));
+    final HBox content = new HBox(logo, new VBox(text, school));
+    content.getStyleClass().add("about");
+    content.setId("about");
+    dialogs.panel("about.title", content);
+  }
+
+  /**
+   * Shows a notice in the status bar for a few seconds (DESIGN.md §7).
+   *
+   * @param key the key of the text.
+   * @param arguments its arguments.
+   */
+  private void notice(final String key, final Object... arguments) {
+    final String text = messages.get(key, arguments);
+    status.setText(text);
+    final javafx.animation.PauseTransition pause = new javafx.animation.PauseTransition(
+        javafx.util.Duration.millis(NOTICE_MILLIS));
+    pause.setOnFinished(event -> {
+      if (text.equals(status.getText())) {
+        status.setText("");
+      }
+    });
+    pause.play();
+  }
+
+  /**
+   * Explains an error to the user.
+   *
+   * @param error the error.
+   */
+  private void error(final Throwable error) {
+    LOGGER.log(Level.WARNING, "An operation failed: {0}", error.getClass().getSimpleName());
+    dialogs.error(error instanceof java.io.UncheckedIOException unchecked ? unchecked.getCause() : error);
+  }
+
+}

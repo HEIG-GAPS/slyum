@@ -1,0 +1,6 @@
+--name Slyum
+--app-image target/installer/image/Slyum.app
+--dest target/installer/dist
+--license-file LICENSE
+--mac-package-identifier ch.heig.sipa.slyum
+--mac-package-name Slyum

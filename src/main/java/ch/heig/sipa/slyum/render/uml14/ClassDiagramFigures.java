@@ -1,0 +1,703 @@
+package ch.heig.sipa.slyum.render.uml14;
+
+import ch.heig.sipa.slyum.geometry.Doubles;
+import ch.heig.sipa.slyum.geometry.Point;
+import ch.heig.sipa.slyum.geometry.Rectangle;
+import ch.heig.sipa.slyum.model.project.Diagram;
+import ch.heig.sipa.slyum.model.project.EdgeLayout;
+import ch.heig.sipa.slyum.model.project.MultiLayout;
+import ch.heig.sipa.slyum.model.project.NodeLayout;
+import ch.heig.sipa.slyum.model.project.Note;
+import ch.heig.sipa.slyum.model.project.Project;
+import ch.heig.sipa.slyum.model.uml14.Association;
+import ch.heig.sipa.slyum.model.uml14.AssociationClass;
+import ch.heig.sipa.slyum.model.uml14.Binary;
+import ch.heig.sipa.slyum.model.uml14.ClassModel;
+import ch.heig.sipa.slyum.model.uml14.Dependency;
+import ch.heig.sipa.slyum.model.uml14.Entity;
+import ch.heig.sipa.slyum.model.uml14.Inheritance;
+import ch.heig.sipa.slyum.model.uml14.InnerClass;
+import ch.heig.sipa.slyum.model.uml14.InterfaceEntity;
+import ch.heig.sipa.slyum.model.uml14.Multi;
+import ch.heig.sipa.slyum.model.uml14.Navigation;
+import ch.heig.sipa.slyum.model.uml14.Relation;
+import ch.heig.sipa.slyum.model.uml14.Role;
+import ch.heig.sipa.slyum.model.uml14.UmlElement;
+import ch.heig.sipa.slyum.render.LineStyle;
+import ch.heig.sipa.slyum.render.Painter;
+import ch.heig.sipa.slyum.render.TextMeasurer;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * The figures of a class diagram, laid out from the project: one per classifier shown, per link, per n-ary
+ * association and per note. The canvas of the application draws them and finds what the pointer is on; the exports
+ * draw them on their own surface, so that an export looks exactly like the screen.
+ *
+ * <p>The line of an association class is laid out after the links, from the point of its association closest to
+ * the first point of its route (the middle of the association without route): the user slides it along the
+ * association.</p>
+ *
+ * <p><b>Order of drawing</b> (and reverse order of the hit test, but for the lines of the notes, found last): the
+ * links, the classifiers, the diamonds of the n-ary associations, the lines of the notes, the notes.</p>
+ *
+ * <p><b>Notation of the links</b> (§2.1 of AGENTS.md): an association is a solid line, with an arrow at a navigable end
+ * and a diamond at the aggregate (first end) of an aggregation or a composition; a generalization a solid line with a
+ * triangle at the parent, dashed for a realization (a class towards an interface); an inner class a solid line with
+ * an anchor at the enclosing classifier; a dependency a dashed line with an arrow at the supplier; the line of an
+ * association class and of a note is dashed.</p>
+ *
+ * <p><b>Dashes</b>: as Slyum 5.x, long dashes for the dependencies and the realizations, medium for the line of an
+ * association class, short for the lines of the notes ({@link LineStyle}).</p>
+ *
+ * <p><b>Crossings</b> ({@link #jump}): as Slyum 5.x, a line jumps over each line of the same style (solid or dashes)
+ * drawn before it, but a generalization over another generalization, so that the generalizations sharing a parent
+ * stay joined.</p>
+ *
+ * <p>Immutable, safe for concurrent use once laid out.</p>
+ */
+public final class ClassDiagramFigures {
+
+  /** The size of a diamond of an n-ary association placed automatically. */
+  public static final double DIAMOND = 20;
+  /** The factor of the half of a size. */
+  private static final double HALF = 0.5;
+
+  /**
+   * What is at a point of the diagram.
+   */
+  public sealed interface Hit {
+
+    /**
+     * Returns the identifier of the element of the model hit.
+     *
+     * @return the identifier of the classifier or of the relation, or -1 for a note or the line of a note.
+     */
+    default int elementId() {
+      return switch (this) {
+        case EntityHit(final int id, var _) -> id;
+        case LinkHit(final int id, var _) -> id;
+        case MultiHit(final int id) -> id;
+        case NoteHit _, NoteLineHit _ -> -1;
+      };
+    }
+
+  }
+
+  /**
+   * A classifier, and the line of text under the point, if any.
+   *
+   * @param id the identifier of the classifier.
+   * @param line the line of text, or nothing.
+   */
+  public record EntityHit(int id, Optional<EntityFigure.Line> line) implements Hit {
+  }
+
+  /**
+   * A link: a relation, the line of an association class or of an n-ary association, and the label under the point,
+   * if any.
+   *
+   * @param id the identifier of the relation or of the association class.
+   * @param label the label, or nothing.
+   */
+  public record LinkHit(int id, Optional<LinkFigure.Label> label) implements Hit {
+  }
+
+  /**
+   * The diamond of an n-ary association.
+   *
+   * @param id the identifier of the association.
+   */
+  public record MultiHit(int id) implements Hit {
+  }
+
+  /**
+   * A note.
+   *
+   * @param index the position of the note in the diagram.
+   */
+  public record NoteHit(int index) implements Hit {
+  }
+
+  /**
+   * The line of a note, attaching it to an element.
+   *
+   * @param note the position of the note in the diagram.
+   * @param link the position of the line among the lines of the note.
+   */
+  public record NoteLineHit(int note, int link) implements Hit {
+  }
+
+  /**
+   * The key of the line of a note.
+   *
+   * @param note the position of the note in the diagram.
+   * @param link the position of the line among the lines of the note ({@link Note#links()}).
+   */
+  public record NoteLine(int note, int link) implements Comparable<NoteLine> {
+
+    /** The order of the keys: by note, then by line. */
+    private static final Comparator<NoteLine> ORDER = Comparator.comparingInt(NoteLine::note)
+                                                                .thenComparingInt(NoteLine::link);
+
+    /**
+     * Compares this key with another one, by note then by line.
+     *
+     * @param other the other key.
+     *
+     * @return a negative number, zero or a positive number if this key comes before, with or after the other one.
+     */
+    @Override
+    public int compareTo(final NoteLine other) {
+      return ORDER.compare(this, other);
+    }
+
+  }
+
+  /** The style of the diagram. */
+  private final DiagramStyle style;
+  /** The figures of the classifiers, by identifier. */
+  private final Map<Integer, EntityFigure> entities = new LinkedHashMap<>();
+  /** The figures of the links, by identifier of the relation or of the association class. */
+  private final Map<Integer, LinkFigure> links = new LinkedHashMap<>();
+  /** The figures of the lines of the n-ary associations, by identifier of the association. */
+  private final Map<Integer, List<LinkFigure>> multiLines = new LinkedHashMap<>();
+  /** The diamonds of the n-ary associations, by identifier. */
+  private final Map<Integer, Rectangle> diamonds = new LinkedHashMap<>();
+  /** The figures of the notes, in order. */
+  private final List<NoteFigure> notes = new ArrayList<>();
+  /** The figures of the lines of the notes, by note and line; a line to an element not shown has no figure. */
+  private final Map<NoteLine, LinkFigure> noteLines = new LinkedHashMap<>();
+  /** The identifiers of the generalizations laid out, which do not jump over each other. */
+  private final Set<Integer> inheritances = new HashSet<>();
+
+  /**
+   * A line drawn, over which the lines drawn after it jump.
+   *
+   * @param route the route of the line.
+   * @param style its style.
+   * @param inheritance {@code true} for a generalization.
+   */
+  private record Drawn(List<Point> route, LineStyle style, boolean inheritance) {
+  }
+
+  /**
+   * Creates the figures.
+   *
+   * @param style the style of the diagram.
+   */
+  private ClassDiagramFigures(final DiagramStyle style) {
+    this.style = style;
+  }
+
+  /**
+   * Lays out the figures of a diagram.
+   *
+   * @param project the project of the diagram.
+   * @param diagram the diagram.
+   * @param style the style of the drawing.
+   * @param measurer the measure of the texts.
+   *
+   * @return the figures.
+   */
+  public static ClassDiagramFigures layout(final Project project, final Diagram diagram, final DiagramStyle style,
+                                           final TextMeasurer measurer) {
+    final ClassDiagramFigures figures = new ClassDiagramFigures(style);
+    final ClassModel model = project.getModel();
+    for (final Map.Entry<Integer, NodeLayout> node : diagram.getNodes().entrySet()) {
+      model.find(node.getKey()).filter(Entity.class::isInstance).map(Entity.class::cast).ifPresent(
+          entity -> figures.entities.put(entity.getId(), EntityFigure.layout(entity, node.getValue(),
+                                                                             project.getDisplay(), style, measurer)));
+    }
+    for (final Map.Entry<Integer, MultiLayout> multi : diagram.getMultis().entrySet()) {
+      model.find(multi.getKey()).filter(Multi.class::isInstance).map(Multi.class::cast)
+           .ifPresent(association -> figures.multi(association, multi.getValue(), measurer));
+    }
+    for (final boolean associationClasses : new boolean[] {false, true}) {
+      for (final Map.Entry<Integer, EdgeLayout> edge : diagram.getEdges().entrySet()) {
+        model.find(edge.getKey()).filter(element -> element instanceof AssociationClass == associationClasses)
+             .ifPresent(element -> figures.link(element, edge.getValue(), measurer));
+      }
+    }
+    final List<Note> diagramNotes = diagram.getNotes();
+    for (int index = 0; index < diagramNotes.size(); index++) {
+      final NoteFigure figure = NoteFigure.layout(diagramNotes.get(index), style, measurer);
+      figures.notes.add(figure);
+      final List<Note.Link> links = figure.note().links();
+      for (int link = 0; link < links.size(); link++) {
+        final EdgeLayout route = links.get(link).route();
+        final NoteLine key = new NoteLine(index, link);
+        figures.bounds(links.get(link).elementId(), route.points()).ifPresent(target -> figures.noteLines.put(
+            key, LinkFigure.layout(route, figure.bounds(), target, LineStyle.DASHED, ends(Ends.NONE, Ends.NONE),
+                                   LinkFigure.Texts.NONE, style.font(), measurer)));
+      }
+    }
+    figures.jump();
+    return figures;
+  }
+
+  /**
+   * Makes every line jump over the lines drawn before it, in the order of drawing: the lines of the n-ary
+   * associations, the links, the lines of the notes.
+   */
+  private void jump() {
+    final List<Drawn> drawn = new ArrayList<>();
+    multiLines.values().forEach(lines -> lines.replaceAll(line -> over(line, false, drawn)));
+    links.replaceAll((id, link) -> over(link, inheritances.contains(id), drawn));
+    noteLines.replaceAll((key, line) -> over(line, false, drawn));
+  }
+
+  /**
+   * Makes a line jump over the lines drawn before it of the same style, then adds it to them.
+   *
+   * @param line the line.
+   * @param inheritance {@code true} for a generalization, which does not jump over a generalization.
+   * @param drawn the lines drawn before it; receives this one.
+   *
+   * @return the line with its jumps.
+   */
+  private static LinkFigure over(final LinkFigure line, final boolean inheritance, final List<Drawn> drawn) {
+    final List<List<Point>> under = drawn.stream()
+                                         .filter(other -> other.style() == line.style()
+                                                          && !(inheritance && other.inheritance()))
+                                         .map(Drawn::route).toList();
+    drawn.add(new Drawn(line.points(), line.style(), inheritance));
+    return line.over(under);
+  }
+
+  /**
+   * Lays out an n-ary association: its diamond, at the centre of its classifiers when it has no place yet, and its
+   * lines with the roles and multiplicities at the classifiers.
+   *
+   * @param multi the association.
+   * @param layout its layout.
+   * @param measurer the measure of the texts.
+   */
+  private void multi(final Multi multi, final MultiLayout layout, final TextMeasurer measurer) {
+    final List<Rectangle> ends = multi.getEntities().stream().map(entity -> entities.get(entity.getId()))
+                                      .filter(Objects::nonNull).map(EntityFigure::bounds).toList();
+    Rectangle diamond = layout.bounds();
+    if (Doubles.isZero(diamond.width()) && !ends.isEmpty()) {
+      final Point centre = Rectangle.union(ends).center();
+      diamond = new Rectangle(centre.x() - DIAMOND * HALF, centre.y() - DIAMOND * HALF, DIAMOND, DIAMOND);
+    }
+    diamonds.put(multi.getId(), diamond);
+    final List<LinkFigure> lines = new ArrayList<>();
+    for (final Role role : multi.getRoles()) {
+      final EntityFigure figure = entities.get(role.getEntity().getId());
+      if (figure == null) {
+        continue;
+      }
+      final EdgeLayout line = layout.lines().getOrDefault(role.getEntity().getId(), EdgeLayout.of(layout.color()));
+      final EdgeLayout atEntity = line.withLabels(null, endLast(line.roles()), endLast(line.multiplicities()));
+      lines.add(LinkFigure.layout(atEntity, diamond, figure.bounds(), LineStyle.SOLID, ends(Ends.NONE, Ends.NONE),
+                                  new LinkFigure.Texts("", List.of("", role.toText()),
+                                                       List.of("", role.getMultiplicity().toString())),
+                                  style.font(), measurer));
+    }
+    multiLines.put(multi.getId(), lines);
+  }
+
+  /**
+   * Moves the place of the single label of the end of a line of an n-ary association to its second end.
+   *
+   * @param placed the places left by the user, at most one.
+   *
+   * @return an empty list, or a list whose second place is the one left by the user.
+   */
+  private static List<Rectangle> endLast(final List<Rectangle> placed) {
+    return placed.isEmpty() ? List.of() : List.of(Rectangle.EMPTY, placed.getFirst());
+  }
+
+  /**
+   * Lays out a link: a relation between two classifiers, or the line of an association class.
+   *
+   * @param element the relation or the association class.
+   * @param edge its layout.
+   * @param measurer the measure of the texts.
+   */
+  private void link(final UmlElement element, final EdgeLayout edge, final TextMeasurer measurer) {
+    if (element instanceof AssociationClass associationClass) {
+      final Optional<Rectangle> line = Optional.ofNullable(links.get(associationClass.getAssociation().getId()))
+                                               .map(figure -> around(attachment(figure, edge.points(), true)));
+      final EntityFigure figure = entities.get(associationClass.getId());
+      if (line.isPresent() && figure != null) {
+        links.put(element.getId(), LinkFigure.layout(edge, line.get(), figure.bounds(), LineStyle.MEDIUM_DASHED,
+                                                     ends(Ends.NONE, Ends.NONE), LinkFigure.Texts.NONE, style.font(),
+                                                     measurer));
+      }
+      return;
+    }
+    if (!(element instanceof Relation relation) || relation instanceof Multi) {
+      return;
+    }
+    final EntityFigure source = entities.get(relation.getSource().getId());
+    final EntityFigure target = entities.get(relation.getTarget().getId());
+    if (source == null || target == null) {
+      return;
+    }
+    if (relation instanceof Inheritance) {
+      inheritances.add(relation.getId());
+    }
+    links.put(relation.getId(), LinkFigure.layout(edge, source.bounds(), target.bounds(),
+                                                  styleOf(relation), endsOf(relation), texts(relation), style.font(),
+                                                  measurer));
+  }
+
+  /**
+   * Returns the style of the line of a relation: long dashes for a dependency and for a realization (a generalization
+   * of a class towards an interface, "dashed generalization arrow" of UML 1.4), solid otherwise, a generalization
+   * between two interfaces included.
+   *
+   * @param relation the relation.
+   *
+   * @return the style of its line.
+   */
+  static LineStyle styleOf(final Relation relation) {
+    final boolean realization = relation instanceof Inheritance inheritance
+                                && inheritance.getParent() instanceof InterfaceEntity
+                                && !(inheritance.getChild() instanceof InterfaceEntity);
+    return relation instanceof Dependency || realization ? LineStyle.LONG_DASHED : LineStyle.SOLID;
+  }
+
+  /**
+   * Returns the ends of a relation.
+   *
+   * @param relation the relation.
+   *
+   * @return the end at the source and the end at the target.
+   */
+  static Ends[] endsOf(final Relation relation) {
+    return switch (relation) {
+      case Binary binary -> ends(firstEnd(binary),
+                                 binary.getNavigation() == Navigation.FIRST_TO_SECOND ? Ends.ARROW : Ends.NONE);
+      case Inheritance _ -> ends(Ends.NONE, Ends.TRIANGLE);
+      case InnerClass _ -> ends(Ends.NONE, Ends.ANCHOR);
+      case Dependency _ -> ends(Ends.NONE, Ends.ARROW);
+      case Association _ -> ends(Ends.NONE, Ends.NONE);
+    };
+  }
+
+  /**
+   * Returns the end of a binary association at its first classifier: the diamond of an aggregation or of a
+   * composition, otherwise the arrow of a navigation towards the first classifier.
+   *
+   * @param binary the association.
+   *
+   * @return the end at the first classifier.
+   */
+  private static Ends firstEnd(final Binary binary) {
+    return switch (binary.getKind()) {
+      case AGGREGATION -> Ends.HOLLOW_DIAMOND;
+      case COMPOSITION -> Ends.FILLED_DIAMOND;
+      case NONE -> binary.getNavigation() == Navigation.SECOND_TO_FIRST ? Ends.ARROW : Ends.NONE;
+    };
+  }
+
+  /**
+   * Returns the texts of the labels of a relation.
+   *
+   * @param relation the relation.
+   *
+   * @return the name, the roles and the multiplicities of an association, the label of a dependency, nothing else.
+   */
+  static LinkFigure.Texts texts(final Relation relation) {
+    return switch (relation) {
+      case Binary binary -> new LinkFigure.Texts(binary.getName(),
+                                                 binary.getRoles().stream().map(Role::toText).toList(),
+                                                 binary.getRoles().stream()
+                                                       .map(role -> role.getMultiplicity().toString()).toList());
+      case Dependency dependency -> new LinkFigure.Texts(dependency.getLabel(), List.of(), List.of());
+      default -> LinkFigure.Texts.NONE;
+    };
+  }
+
+  /**
+   * Returns the pair of the ends of a link.
+   *
+   * @param start the end at the first point.
+   * @param end the end at the last point.
+   *
+   * @return both ends.
+   */
+  private static Ends[] ends(final Ends start, final Ends end) {
+    return new Ends[] {start, end};
+  }
+
+  /**
+   * Returns the point of a link where a line is attached: the line of an association class, or of a note.
+   *
+   * @param link the figure of the link.
+   * @param route the route of the line, possibly empty; its end at the link keeps its place, brought back on the
+   *              link, so that the user can slide it along the link.
+   * @param atFirst {@code true} if the line is attached by its first point, {@code false} by its last one.
+   *
+   * @return the point of the link closest to the end of the route, or the middle of the link without route.
+   */
+  private static Point attachment(final LinkFigure link, final List<Point> route, final boolean atFirst) {
+    if (route.isEmpty()) {
+      return LinkFigure.middle(link.points());
+    }
+    return link.nearest(atFirst ? route.getFirst() : route.getLast());
+  }
+
+  /**
+   * Returns an empty rectangle at a point: the end of a link attached to a point (the middle of an association).
+   *
+   * @param point the point.
+   *
+   * @return the rectangle of size zero.
+   */
+  private static Rectangle around(final Point point) {
+    return new Rectangle(point.x(), point.y(), 0, 0);
+  }
+
+  /**
+   * Returns the bounds of the figure of an element, as the end of a line of a note.
+   *
+   * @param id the identifier of the element.
+   * @param route the route of the line of the note, possibly empty: a line attached to a link keeps the place of its
+   *              last point, brought back on the link.
+   *
+   * @return the bounds of the classifier, of the diamond, or around the point of the link closest to the last point
+   *     of the route (its middle without route); nothing if not shown.
+   */
+  private Optional<Rectangle> bounds(final int id, final List<Point> route) {
+    if (entities.containsKey(id)) {
+      return Optional.of(entities.get(id).bounds());
+    }
+    if (diamonds.containsKey(id)) {
+      return Optional.of(diamonds.get(id));
+    }
+    return Optional.ofNullable(links.get(id)).map(link -> around(attachment(link, route, false)));
+  }
+
+  /**
+   * Returns the figures of the classifiers.
+   *
+   * @return the figures by identifier, unmodifiable.
+   */
+  public Map<Integer, EntityFigure> entities() {
+    return Map.copyOf(entities);
+  }
+
+  /**
+   * Returns the figures of the links.
+   *
+   * @return the figures by identifier of the relation or of the association class, unmodifiable.
+   */
+  public Map<Integer, LinkFigure> links() {
+    return Map.copyOf(links);
+  }
+
+  /**
+   * Returns the figures of the lines of the notes.
+   *
+   * @return the figures by note and line, unmodifiable; a line to an element not shown has none.
+   */
+  public Map<NoteLine, LinkFigure> noteLines() {
+    return Map.copyOf(noteLines);
+  }
+
+  /**
+   * Returns the figures of the notes.
+   *
+   * @return the figures, in the order of the notes of the diagram, unmodifiable.
+   */
+  public List<NoteFigure> notes() {
+    return List.copyOf(notes);
+  }
+
+  /**
+   * Returns the diamonds of the n-ary associations.
+   *
+   * @return their bounds by identifier, unmodifiable.
+   */
+  public Map<Integer, Rectangle> diamonds() {
+    return Map.copyOf(diamonds);
+  }
+
+  /**
+   * Returns the smallest rectangle holding every figure, labels included.
+   *
+   * @return the bounds of the drawing, or {@link Rectangle#EMPTY} for an empty diagram.
+   */
+  public Rectangle bounds() {
+    final List<Rectangle> all = new ArrayList<>();
+    entities.values().forEach(figure -> all.add(figure.bounds()));
+    all.addAll(diamonds.values());
+    notes.forEach(figure -> all.add(figure.bounds()));
+    final List<LinkFigure> allLinks = new ArrayList<>(links.values());
+    multiLines.values().forEach(allLinks::addAll);
+    allLinks.addAll(noteLines.values());
+    for (final LinkFigure link : allLinks) {
+      link.points().forEach(point -> all.add(around(point)));
+      link.labels().forEach(label -> all.add(label.bounds()));
+    }
+    return Rectangle.union(all);
+  }
+
+  /**
+   * Draws every figure, in the order of the diagram.
+   *
+   * @param painter the surface.
+   */
+  public void paint(final Painter painter) {
+    multiLines.values().forEach(lines -> lines.forEach(line -> line.paint(painter, style)));
+    links.values().forEach(link -> link.paint(painter, style));
+    entities.values().forEach(entity -> entity.paint(painter, style));
+    diamonds.values().forEach(diamond -> {
+      final List<Point> shape = diamondOf(diamond);
+      painter.setFill(style.background());
+      painter.fillPolygon(shape);
+      painter.setStroke(style.border(), Ends.LINE_WIDTH, LineStyle.SOLID);
+      painter.strokePolygon(shape);
+    });
+    noteLines.values().forEach(link -> link.paint(painter, style));
+    notes.forEach(note -> note.paint(painter, style));
+  }
+
+  /**
+   * Returns the corners of a diamond inscribed in a rectangle.
+   *
+   * @param bounds the rectangle.
+   *
+   * @return the top, right, bottom and left corners.
+   */
+  static List<Point> diamondOf(final Rectangle bounds) {
+    final Point centre = bounds.center();
+    return List.of(new Point(centre.x(), bounds.y()), new Point(bounds.maxX(), centre.y()),
+                   new Point(centre.x(), bounds.maxY()), new Point(bounds.x(), centre.y()));
+  }
+
+  /**
+   * Finds the figure at a point: the one drawn last first, except the lines of the notes, found last so that the links
+   * and labels they cross or touch stay reachable.
+   *
+   * @param point a point of the diagram.
+   *
+   * @return what is at the point, or nothing (the background).
+   */
+  public Optional<Hit> hit(final Point point) {
+    return noteAt(point).or(() -> diamondAt(point)).or(() -> entityAt(point)).or(() -> linkAt(point))
+                        .or(() -> multiLineAt(point)).or(() -> noteLineAt(point));
+  }
+
+  /**
+   * Finds the note at a point, the one drawn last first.
+   *
+   * @param point a point of the diagram.
+   *
+   * @return the note whose rectangle holds the point, or nothing.
+   */
+  private Optional<Hit> noteAt(final Point point) {
+    for (int index = notes.size() - 1; index >= 0; index--) {
+      if (notes.get(index).bounds().contains(point)) {
+        return Optional.of(new NoteHit(index));
+      }
+    }
+    return Optional.empty();
+  }
+
+  /**
+   * Finds the diamond of an n-ary association at a point, the one drawn last first.
+   *
+   * @param point a point of the diagram.
+   *
+   * @return the association whose diamond holds the point, or nothing.
+   */
+  private Optional<Hit> diamondAt(final Point point) {
+    for (final Map.Entry<Integer, Rectangle> diamond : reversed(diamonds)) {
+      if (diamond.getValue().contains(point)) {
+        return Optional.of(new MultiHit(diamond.getKey()));
+      }
+    }
+    return Optional.empty();
+  }
+
+  /**
+   * Finds the classifier at a point, the one drawn last first, with the line of its texts under the point.
+   *
+   * @param point a point of the diagram.
+   *
+   * @return the classifier whose rectangle holds the point, or nothing.
+   */
+  private Optional<Hit> entityAt(final Point point) {
+    for (final Map.Entry<Integer, EntityFigure> entity : reversed(entities)) {
+      if (entity.getValue().bounds().contains(point)) {
+        return Optional.of(new EntityHit(entity.getKey(), entity.getValue().lineAt(point)));
+      }
+    }
+    return Optional.empty();
+  }
+
+  /**
+   * Finds the link at a point, the one drawn last first: on one of its labels or near its route.
+   *
+   * @param point a point of the diagram.
+   *
+   * @return the link with the label under the point if any, or nothing.
+   */
+  private Optional<Hit> linkAt(final Point point) {
+    for (final Map.Entry<Integer, LinkFigure> link : reversed(links)) {
+      final Optional<LinkFigure.Label> label = link.getValue().labelAt(point);
+      if (label.isPresent() || link.getValue().contains(point)) {
+        return Optional.of(new LinkHit(link.getKey(), label));
+      }
+    }
+    return Optional.empty();
+  }
+
+  /**
+   * Finds the n-ary association one of whose lines passes at a point, the one drawn last first.
+   *
+   * @param point a point of the diagram.
+   *
+   * @return the association, or nothing.
+   */
+  private Optional<Hit> multiLineAt(final Point point) {
+    for (final Map.Entry<Integer, List<LinkFigure>> multi : reversed(multiLines)) {
+      if (multi.getValue().stream().anyMatch(line -> line.contains(point))) {
+        return Optional.of(new MultiHit(multi.getKey()));
+      }
+    }
+    return Optional.empty();
+  }
+
+  /**
+   * Finds the line of a note at a point, the one drawn last first.
+   *
+   * @param point a point of the diagram.
+   *
+   * @return the line, by note and position, or nothing.
+   */
+  private Optional<Hit> noteLineAt(final Point point) {
+    for (final Map.Entry<NoteLine, LinkFigure> line : new ArrayList<>(noteLines.entrySet()).reversed()) {
+      if (line.getValue().contains(point)) {
+        return Optional.of(new NoteLineHit(line.getKey().note(), line.getKey().link()));
+      }
+    }
+    return Optional.empty();
+  }
+
+  /**
+   * Returns the entries of a map in reverse order.
+   *
+   * @param map the map, in the order of drawing.
+   * @param <V> the type of the values.
+   *
+   * @return its entries, the last drawn first.
+   */
+  private static <V> List<Map.Entry<Integer, V>> reversed(final Map<Integer, V> map) {
+    return new ArrayList<>(map.entrySet()).reversed();
+  }
+
+}

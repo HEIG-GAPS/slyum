@@ -3,231 +3,173 @@
     <modelVersion>4.0.0</modelVersion>
 
     <name>Slyum</name>
-    <groupId>ch.heig.gaps</groupId>
+    <groupId>ch.heig.sipa</groupId>
     <artifactId>slyum</artifactId>
-    <version>5.1.3-SNAPSHOT</version>
+    <version>6.0.0-SNAPSHOT</version>
     <packaging>jar</packaging>
 
-    <description>UML diagram editor</description>
+    <description>Editor of UML class diagrams</description>
 
     <organization>
-        <name>GAPS // HEIG-VD</name>
-        <url>http://gaps.heig-vd.ch</url>
+        <name>HEIG-VD</name>
+        <url>https://heig-vd.ch</url>
     </organization>
-    <url>http://gaps.heig-vd.ch</url>
+    <url>https://github.com/HEIG-GAPS/slyum</url>
 
+    <licenses>
+        <license>
+            <name>MIT</name>
+            <url>https://opensource.org/license/mit</url>
+        </license>
+    </licenses>
+
+    <!-- The public repository: the SCM goals (scm:check-local-modification, release:prepare without push) only work
+         on the local copy, whatever the remote. -->
     <scm>
-        <url>scm:git:https://github.com/HEIG-GAPS/slyum.git</url>
+        <url>https://github.com/HEIG-GAPS/slyum</url>
         <connection>scm:git:https://github.com/HEIG-GAPS/slyum.git</connection>
         <tag>HEAD</tag>
     </scm>
 
     <properties>
+        <java.version>25</java.version>
+        <maven.compiler.release>${java.version}</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <java.version>21</java.version>
-        <junit.version>5.8.1</junit.version>
-        <batik.version>1.18</batik.version>
+        <jupiter.version>6.1.3</jupiter.version>
+        <jupiter.platform.version>6.1.3</jupiter.platform.version>
+        <checkstyle.version>14.5.0</checkstyle.version>
+        <jacoco.version>0.8.16</jacoco.version>
+        <!-- Ratchet of the coverage (AGENTS.md, 4.3): the coverage measured, rounded down to the percent, only ever
+             raised, until 0.80, then towards 1.00. -->
+        <jacoco.minimum.coverage>0.95</jacoco.minimum.coverage>
+        <!-- The Checkstyle of the plugin of the SonarQube server cannot parse module-info.java (the analysis stops on
+             it), which Checkstyle of the build checks; it holds no code. -->
+        <sonar.exclusions>src/main/java/module-info.java</sonar.exclusions>
+        <!-- The main window and the diagram view are long by design (decided by the maintainer): the file length of
+             SonarQube (java:S104) is reported on the first line of the file, out of reach of @SuppressWarnings. -->
+        <sonar.issue.ignore.multicriteria>window,view</sonar.issue.ignore.multicriteria>
+        <sonar.issue.ignore.multicriteria.window.ruleKey>java:S104</sonar.issue.ignore.multicriteria.window.ruleKey>
+        <sonar.issue.ignore.multicriteria.window.resourceKey>**/app/MainWindow.java</sonar.issue.ignore.multicriteria.window.resourceKey>
+        <sonar.issue.ignore.multicriteria.view.ruleKey>java:S104</sonar.issue.ignore.multicriteria.view.ruleKey>
+        <sonar.issue.ignore.multicriteria.view.resourceKey>**/app/diagram/DiagramView.java</sonar.issue.ignore.multicriteria.view.resourceKey>
+        <javafx.version>25.0.5.1</javafx.version>
+        <testfx.version>4.0.18</testfx.version>
+        <monocle.version>21.0.2</monocle.version>
+        <app.mainClass>ch.heig.sipa.slyum.app.Launcher</app.mainClass>
+        <pdfbox.version>3.0.8</pdfbox.version>
+        <commonmark.version>0.33.0</commonmark.version>
     </properties>
 
     <dependencies>
-
         <dependency>
-            <groupId>org.apache.xmlgraphics</groupId>
-            <artifactId>fop</artifactId>
-            <version>2.10</version>
-
-            <!--<exclusions>
-                <exclusion>
-                    <groupId>xml-apis</groupId>
-                    <artifactId>xml-apis</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>org.apache.xmlgraphics</groupId>
-                    <artifactId>fop-core</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>org.apache.xmlgraphics</groupId>
-                    <artifactId>fop-tools</artifactId>
-                </exclusion>
-            </exclusions>-->
+            <groupId>org.openjfx</groupId>
+            <artifactId>javafx-controls</artifactId>
+            <version>${javafx.version}</version>
         </dependency>
 
         <dependency>
-            <groupId>org.apache.xmlgraphics</groupId>
-            <artifactId>batik-dom</artifactId>
-            <version>${batik.version}</version>
+            <groupId>org.openjfx</groupId>
+            <artifactId>javafx-fxml</artifactId>
+            <version>${javafx.version}</version>
         </dependency>
 
         <dependency>
-            <groupId>org.apache.xmlgraphics</groupId>
-            <artifactId>batik-svggen</artifactId>
-            <version>${batik.version}</version>
-        </dependency>
-
-        <dependency>
-            <groupId>org.apache.xmlgraphics</groupId>
-            <artifactId>batik-util</artifactId>
-            <version>${batik.version}</version>
-        </dependency>
-
-        <dependency>
-            <groupId>org.apache.xmlgraphics</groupId>
-            <artifactId>batik-transcoder</artifactId>
-            <version>${batik.version}</version>
-        </dependency>
-
-        <dependency>
-            <groupId>org.imgscalr</groupId>
-            <artifactId>imgscalr-lib</artifactId>
-            <version>4.2</version>
-        </dependency>
-
-        <dependency>
-            <groupId>org.apache.maven</groupId>
-            <artifactId>maven-model</artifactId>
-            <version>4.0.0-rc-3</version>
-        </dependency>
-
-        <dependency>
-            <groupId>com.vdurmont</groupId>
-            <artifactId>semver4j</artifactId>
-            <version>3.1.0</version>
-        </dependency>
-
-        <dependency>
-            <groupId>org.kohsuke</groupId>
-            <artifactId>github-api</artifactId>
-            <version>2.0-rc.1</version>
-        </dependency>
-
-        <dependency>
-            <groupId>com.fasterxml.jackson.core</groupId>
-            <artifactId>jackson-databind</artifactId>
-            <version>2.18.3</version>
+            <groupId>org.apache.pdfbox</groupId>
+            <artifactId>pdfbox</artifactId>
+            <version>${pdfbox.version}</version>
         </dependency>
 
         <dependency>
             <groupId>org.commonmark</groupId>
             <artifactId>commonmark</artifactId>
-            <version>0.24.0</version>
+            <version>${commonmark.version}</version>
         </dependency>
 
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter-api</artifactId>
+            <version>${jupiter.version}</version>
+            <scope>test</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter-params</artifactId>
+            <version>${jupiter.version}</version>
+            <scope>test</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter-engine</artifactId>
+            <version>${jupiter.version}</version>
+            <scope>test</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>org.junit.platform</groupId>
+            <artifactId>junit-platform-commons</artifactId>
+            <version>${jupiter.platform.version}</version>
+            <scope>test</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>org.testfx</groupId>
+            <artifactId>testfx-junit5</artifactId>
+            <version>${testfx.version}</version>
+            <scope>test</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>org.testfx</groupId>
+            <artifactId>openjfx-monocle</artifactId>
+            <version>${monocle.version}</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
-
-        <pluginManagement>
-            <plugins>
-                <plugin>
-                    <artifactId>maven-clean-plugin</artifactId>
-                    <version>3.4.1</version>
-                </plugin>
-
-                <plugin>
-                    <artifactId>maven-compiler-plugin</artifactId>
-                    <version>3.14.0</version>
-                </plugin>
-
-                <plugin>
-                    <artifactId>maven-enforcer-plugin</artifactId>
-                    <version>3.5.0</version>
-                </plugin>
-
-                <plugin>
-                    <artifactId>maven-source-plugin</artifactId>
-                    <version>3.3.1</version>
-                </plugin>
-
-                <plugin>
-                    <groupId>org.codehaus.mojo</groupId>
-                    <artifactId>versions-maven-plugin</artifactId>
-                    <version>2.18.0</version>
-                </plugin>
-
-                <plugin>
-                    <artifactId>maven-checkstyle-plugin</artifactId>
-                    <version>3.6.0</version>
-                </plugin>
-
-                <plugin>
-                    <artifactId>maven-dependency-plugin</artifactId>
-                    <version>3.8.1</version>
-                </plugin>
-
-                <plugin>
-                    <artifactId>maven-surefire-plugin</artifactId>
-                    <version>3.5.2</version>
-                </plugin>
-
-                <plugin>
-                    <groupId>org.jacoco</groupId>
-                    <artifactId>jacoco-maven-plugin</artifactId>
-                    <version>0.8.12</version>
-                </plugin>
-
-                <plugin>
-                    <artifactId>maven-jar-plugin</artifactId>
-                    <version>3.4.2</version>
-                </plugin>
-
-                <plugin>
-                    <artifactId>maven-resources-plugin</artifactId>
-                    <version>3.3.1</version>
-                </plugin>
-
-                <plugin>
-                    <groupId>com.github.wvengen</groupId>
-                    <artifactId>proguard-maven-plugin</artifactId>
-                    <version>2.6.1</version>
-                </plugin>
-
-                <plugin>
-                    <artifactId>maven-javadoc-plugin</artifactId>
-                    <version>3.11.2</version>
-                </plugin>
-
-                <plugin>
-                    <artifactId>maven-deploy-plugin</artifactId>
-                    <version>3.1.4</version>
-                </plugin>
-
-                <plugin>
-                    <artifactId>maven-install-plugin</artifactId>
-                    <version>3.1.4</version>
-                </plugin>
-
-                <plugin>
-                    <artifactId>maven-site-plugin</artifactId>
-                    <version>4.0.0-M16</version>
-                </plugin>
-
-                <plugin>
-                    <artifactId>maven-release-plugin</artifactId>
-                    <version>3.1.1</version>
-                </plugin>
-
-                <plugin>
-                    <artifactId>maven-help-plugin</artifactId>
-                    <version>3.5.1</version>
-                </plugin>
-
-            </plugins>
-        </pluginManagement>
-
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+            </resource>
+            <resource>
+                <!-- The resources holding values of pom.xml, e.g. the version of the application compared with the
+                     latest release (ch.heig.sipa.slyum.update.Version). -->
+                <directory>src/main/resources-filtered</directory>
+                <filtering>true</filtering>
+            </resource>
+        </resources>
         <plugins>
-
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-compiler-plugin</artifactId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.6.1</version>
                 <configuration>
-                    <source>${java.version}</source>
-                    <target>${java.version}</target>
+                    <!-- Monocle must share the class loader of JavaFX: the tests run on the class path. -->
+                    <useModulePath>false</useModulePath>
+                    <!-- One JVM per test class: Application.launch() can only be called once per JVM. -->
+                    <reuseForks>false</reuseForks>
+                    <!-- @{argLine} carries the Jacoco agent; the JavaFX tests run headless with Monocle. -->
+                    <argLine>@{argLine} --enable-native-access=ALL-UNNAMED -Dtestfx.robot=glass -Dtestfx.headless=true
+                        -Dglass.platform=Monocle -Dmonocle.platform=Headless -Dprism.order=sw -Dprism.text=t2k</argLine>
+                    <!-- The tests never touch the settings nor the files of the user (AGENTS.md, 6). -->
+                    <systemPropertyVariables>
+                        <ch.heig.sipa.slyum.dataFolder>${project.build.directory}/test-data</ch.heig.sipa.slyum.dataFolder>
+                    </systemPropertyVariables>
                 </configuration>
+                <dependencies>
+                    <dependency>
+                        <groupId>org.junit.jupiter</groupId>
+                        <artifactId>junit-jupiter</artifactId>
+                        <version>${jupiter.version}</version>
+                    </dependency>
+                </dependencies>
             </plugin>
 
             <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-enforcer-plugin</artifactId>
+                <version>3.7.0</version>
                 <executions>
                     <execution>
                         <id>enforce-maven</id>
@@ -238,7 +180,7 @@
                             <fail>true</fail>
                             <rules>
                                 <requireMavenVersion>
-                                    <version>3.8.3</version>
+                                    <version>3.9.0</version>
                                 </requireMavenVersion>
                                 <requireJavaVersion>
                                     <version>${java.version}</version>
@@ -256,25 +198,140 @@
             </plugin>
 
             <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-checkstyle-plugin</artifactId>
+                <version>3.6.0</version>
                 <configuration>
-                    <configLocation>${basedir}/gaps_java_checks.xml</configLocation>
+                    <configLocation>${basedir}/slyum_java_checks.xml</configLocation>
                     <consoleOutput>true</consoleOutput>
-                    <failsOnError>true</failsOnError>
+                    <failOnViolation>true</failOnViolation>
+                    <violationSeverity>warning</violationSeverity>
+                    <includeTestSourceDirectory>true</includeTestSourceDirectory>
+                    <includeResources>true</includeResources>
+                    <includeTestResources>true</includeTestResources>
                     <linkXRef>false</linkXRef>
                 </configuration>
                 <dependencies>
                     <dependency>
                         <groupId>com.puppycrawl.tools</groupId>
                         <artifactId>checkstyle</artifactId>
-                        <version>10.21.4</version>
+                        <version>${checkstyle.version}</version>
                     </dependency>
                 </dependencies>
+                <executions>
+                    <execution>
+                        <!-- Every build checks the style of the main and test sources (AGENTS.md, 4.1). -->
+                        <id>checkstyle-check</id>
+                        <phase>validate</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>${jacoco.version}</version>
+                <executions>
+                    <execution>
+                        <id>prepare-agent</id>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>report</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <!-- Coverage of every counter, no exclusion (AGENTS.md, 4.3). -->
+                        <id>check-coverage</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <rule>
+                                    <element>BUNDLE</element>
+                                    <limits>
+                                        <limit>
+                                            <counter>INSTRUCTION</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>${jacoco.minimum.coverage}</minimum>
+                                        </limit>
+                                        <limit>
+                                            <counter>BRANCH</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>${jacoco.minimum.coverage}</minimum>
+                                        </limit>
+                                        <limit>
+                                            <counter>LINE</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>${jacoco.minimum.coverage}</minimum>
+                                        </limit>
+                                        <limit>
+                                            <counter>METHOD</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>${jacoco.minimum.coverage}</minimum>
+                                        </limit>
+                                        <limit>
+                                            <counter>CLASS</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>${jacoco.minimum.coverage}</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-javadoc-plugin</artifactId>
+                <version>3.12.0</version>
+                <configuration>
+                    <!-- Every member is documented, private ones included (AGENTS.md, 11.2). -->
+                    <show>private</show>
+                    <failOnWarnings>true</failOnWarnings>
+                    <failOnError>true</failOnError>
+                    <quiet>true</quiet>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>javadoc-check</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>javadoc</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <plugin>
+                <!-- Runs the application: mvn compile javafx:run -->
+                <groupId>org.openjfx</groupId>
+                <artifactId>javafx-maven-plugin</artifactId>
+                <version>0.0.8</version>
+                <configuration>
+                    <mainClass>ch.heig.sipa.slyum/${app.mainClass}</mainClass>
+                    <options>
+                        <option>--enable-native-access=javafx.graphics</option>
+                    </options>
+                </configuration>
             </plugin>
 
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>versions-maven-plugin</artifactId>
+                <version>2.25.3</version>
                 <configuration>
                     <generateBackupPoms>false</generateBackupPoms>
                     <allowSnapshots>false</allowSnapshots>
@@ -283,152 +340,409 @@
             </plugin>
 
             <plugin>
-                <artifactId>maven-dependency-plugin</artifactId>
-                <executions>
-                    <execution>
-                        <id>analyze</id>
-                        <goals>
-                            <goal>analyze-only</goal>
-                        </goals>
-                        <configuration>
-                            <failOnWarning>false</failOnWarning>
-
-                        </configuration>
-                    </execution>
-
-                    <execution>
-                        <id>dep-mgt</id>
-                        <goals>
-                            <goal>analyze-dep-mgt</goal>
-                        </goals>
-                        <configuration>
-                            <failBuild>false</failBuild>
-                        </configuration>
-                    </execution>
-
-                    <execution>
-                        <id>cp-dependencies</id>
-                        <phase>prepare-package</phase>
-                        <goals>
-                            <goal>copy-dependencies</goal>
-                        </goals>
-                        <configuration>
-                            <outputDirectory>${project.build.directory}/lib</outputDirectory>
-                            <overWriteReleases>false</overWriteReleases>
-                            <overWriteSnapshots>false</overWriteSnapshots>
-                            <overWriteIfNewer>true</overWriteIfNewer>
-                            <excludeArtifactIds />
-                            <includeScope>compile</includeScope>
-                        </configuration>
-                    </execution>
-
-                </executions>
-
+                <artifactId>maven-clean-plugin</artifactId>
+                <version>3.5.0</version>
             </plugin>
 
             <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.16.0</version>
+            </plugin>
+
+            <plugin>
+                <artifactId>maven-install-plugin</artifactId>
+                <version>3.2.0</version>
+            </plugin>
+
+            <plugin>
+                <artifactId>maven-deploy-plugin</artifactId>
+                <version>3.2.0</version>
+            </plugin>
+
+            <plugin>
                 <artifactId>maven-jar-plugin</artifactId>
-                <configuration>
-                    <archive>
-                        <manifest>
-                            <addDefaultImplementationEntries>true</addDefaultImplementationEntries>
-                            <addDefaultSpecificationEntries>true</addDefaultSpecificationEntries>
-                        </manifest>
-                    </archive>
-                </configuration>
+                <version>3.5.1</version>
             </plugin>
 
             <plugin>
-                <artifactId>maven-surefire-plugin</artifactId>
-                <!-- Do not add the engine as a dependency, it does not work, tests are not executed. -->
-                <configuration>
-                    <properties>
-                        <configurationParameters>
-                            junit.jupiter.execution.parallel.enabled=true
-                            junit.jupiter.execution.parallel.config.dynamic.factor=2
-                        </configurationParameters>
-                    </properties>
-                    <skipTests>true</skipTests>
-                </configuration>
+                <artifactId>maven-resources-plugin</artifactId>
+                <version>3.5.0</version>
             </plugin>
 
             <plugin>
-                <groupId>org.jacoco</groupId>
-                <artifactId>jacoco-maven-plugin</artifactId>
-                <executions>
-                    <execution>
-                        <id>pre-unit-test</id>
-                        <goals>
-                            <goal>prepare-agent</goal>
-                        </goals>
-                    </execution>
-                    <execution>
-                        <id>post-unit-test</id>
-                        <phase>test</phase>
-                        <goals>
-                            <goal>report</goal>
-                        </goals>
-                    </execution>
-                </executions>
-            </plugin>
-
-            <plugin>
-                <groupId>com.github.wvengen</groupId>
-                <artifactId>proguard-maven-plugin</artifactId>
-                <executions>
-                    <execution>
-                        <phase>package</phase>
-                        <goals>
-                            <goal>proguard</goal>
-                        </goals>
-                    </execution>
-                </executions>
-                <configuration>
-                    <proguardInclude>${basedir}/proguard_app.conf</proguardInclude>
-                    <libs>
-                        <lib>${java.home}/jmods</lib>
-                    </libs>
-                    <obfuscate>false</obfuscate>
-                </configuration>
-            </plugin>
-
-            <plugin>
-                <artifactId>maven-javadoc-plugin</artifactId>
-                <executions>
-                    <execution>
-                        <id>attach-javadocs</id>
-                        <goals>
-                            <goal>jar</goal>
-                        </goals>
-                        <configuration>
-                            <failOnWarnings>false</failOnWarnings>
-                            <failOnError>true</failOnError>
-                            <source>${java.version}</source>
-                        </configuration>
-                    </execution>
-                </executions>
+                <artifactId>maven-site-plugin</artifactId>
+                <version>4.0.0-M16</version>
             </plugin>
 
             <plugin>
                 <artifactId>maven-release-plugin</artifactId>
+                <version>3.3.1</version>
                 <configuration>
-                    <arguments>-Dmaven.deploy.skip=true</arguments>
+                    <arguments>-Dmaven.deploy.skip=true -Dmaven.test.skip=true</arguments>
                     <pushChanges>false</pushChanges>
                     <localCheckout>true</localCheckout>
+                    <!-- slyum-X.Y.Z: the form of the tags of the releases of the Swing version, whose update check
+                         reads the version after "slyum-" (AGENTS.md, 7). -->
+                    <tagNameFormat>slyum-@{project.version}</tagNameFormat>
                 </configuration>
             </plugin>
 
             <plugin>
-                <groupId>org.codehaus.mojo</groupId>
-                <artifactId>exec-maven-plugin</artifactId>
-                <version>3.5.0</version>
-                <configuration>
-                    <mainClass>swing.Slyum</mainClass>
-                </configuration>
+                <groupId>org.sonarsource.scanner.maven</groupId>
+                <artifactId>sonar-maven-plugin</artifactId>
+                <version>5.9.0.7382</version>
             </plugin>
 
         </plugins>
     </build>
+
+    <profiles>
+        <profile>
+            <!-- Installer of the application (AGENTS.md, 7): mvn -P installer clean verify.
+                 1. the application jar and its automatic modules (PDFBox, Commonmark...) go to target/installer/mods,
+                    without JavaFX;
+                 2. the native libraries of JavaFX of the platform are unpacked, flat, into target/installer/native,
+                    shipped in the application and loaded through java.library.path (never extracted at run time);
+                 3. jlink links the runtime from the JDK and the JavaFX modular jars of the platform, without the
+                    JavaFX native libraries kept as resources;
+                 4. jpackage makes the application image (target/installer/image), then the installer of the platform
+                    (installer.type) into target/installer/dist; the options are in src/packaging/*.args. On Linux,
+                    a second application image (target/installer/image-rpm) and an RPM package are made as well.
+                 Each application image tells its kind of package to the automatic update through the system property
+                 ch.heig.sipa.slyum.target (ch.heig.sipa.slyum.update.Target): the platform in the name of the
+                 installer. jpackage cannot cross-compile: each installer is built on its own system. -->
+            <id>installer</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>build-helper-maven-plugin</artifactId>
+                        <version>3.8.0</version>
+                        <executions>
+                            <execution>
+                                <!-- The version of the installer: major.minor.incremental, without qualifier. -->
+                                <id>parse-version</id>
+                                <goals>
+                                    <goal>parse-version</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <artifactId>maven-clean-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <!-- jlink and jpackage refuse an existing output directory; not earlier than
+                                     prepare-package, as the Javadoc forks the lifecycle up to generate-sources. -->
+                                <id>clean-installer</id>
+                                <phase>prepare-package</phase>
+                                <goals>
+                                    <goal>clean</goal>
+                                </goals>
+                                <configuration>
+                                    <excludeDefaultDirectories>true</excludeDefaultDirectories>
+                                    <filesets>
+                                        <fileset>
+                                            <directory>${project.build.directory}/installer</directory>
+                                        </fileset>
+                                    </filesets>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <artifactId>maven-jar-plugin</artifactId>
+                        <configuration>
+                            <outputDirectory>${project.build.directory}/installer/mods</outputDirectory>
+                        </configuration>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-dependency-plugin</artifactId>
+                        <version>3.11.0</version>
+                        <executions>
+                            <execution>
+                                <id>installer-modules</id>
+                                <phase>prepare-package</phase>
+                                <goals>
+                                    <goal>copy-dependencies</goal>
+                                </goals>
+                                <configuration>
+                                    <includeScope>runtime</includeScope>
+                                    <excludeGroupIds>org.openjfx</excludeGroupIds>
+                                    <outputDirectory>${project.build.directory}/installer/mods</outputDirectory>
+                                </configuration>
+                            </execution>
+                            <execution>
+                                <id>installer-javafx</id>
+                                <phase>prepare-package</phase>
+                                <goals>
+                                    <goal>copy-dependencies</goal>
+                                </goals>
+                                <configuration>
+                                    <includeScope>runtime</includeScope>
+                                    <includeGroupIds>org.openjfx</includeGroupIds>
+                                    <classifier>${installer.javafx}</classifier>
+                                    <outputDirectory>${project.build.directory}/installer/javafx</outputDirectory>
+                                </configuration>
+                            </execution>
+                            <execution>
+                                <id>installer-native</id>
+                                <phase>prepare-package</phase>
+                                <goals>
+                                    <goal>unpack</goal>
+                                </goals>
+                                <configuration>
+                                    <artifactItems>
+                                        <artifactItem>
+                                            <groupId>org.openjfx</groupId>
+                                            <artifactId>javafx-graphics</artifactId>
+                                            <version>${javafx.version}</version>
+                                            <classifier>${installer.javafx}</classifier>
+                                            <includes>*.dylib,*.so,*.dll</includes>
+                                            <fileMappers>
+                                                <org.codehaus.plexus.components.io.filemappers.FlattenFileMapper />
+                                            </fileMappers>
+                                        </artifactItem>
+                                    </artifactItems>
+                                    <outputDirectory>${project.build.directory}/installer/native</outputDirectory>
+                                    <markersDirectory>${project.build.directory}/installer/markers</markersDirectory>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>exec-maven-plugin</artifactId>
+                        <version>3.7.0</version>
+                        <configuration>
+                            <workingDirectory>${project.basedir}</workingDirectory>
+                        </configuration>
+                        <executions>
+                            <execution>
+                                <id>jlink</id>
+                                <phase>package</phase>
+                                <goals>
+                                    <goal>exec</goal>
+                                </goals>
+                                <configuration>
+                                    <executable>${java.home}/bin/jlink${installer.exe}</executable>
+                                    <arguments>
+                                        <argument>--module-path</argument>
+                                        <argument>${project.build.directory}/installer/javafx</argument>
+                                        <!-- java.desktop: PDFBox (java.awt.geom, javax.imageio); jdk.charsets: the
+                                             encodings of the legacy .sly files. -->
+                                        <argument>--add-modules</argument>
+                                        <argument>java.base,java.desktop,java.logging,java.net.http,java.prefs,java.xml,jdk.charsets,jdk.localedata,jdk.unsupported,javafx.controls,javafx.fxml</argument>
+                                        <argument>--include-locales=fr,de,it,en</argument>
+                                        <argument>--exclude-resources=glob:/javafx.graphics/**.dylib,glob:/javafx.graphics/**.so,glob:/javafx.graphics/**.dll</argument>
+                                        <argument>--strip-debug</argument>
+                                        <argument>--no-header-files</argument>
+                                        <argument>--no-man-pages</argument>
+                                        <argument>--output</argument>
+                                        <argument>${project.build.directory}/installer/runtime</argument>
+                                    </arguments>
+                                </configuration>
+                            </execution>
+                            <execution>
+                                <id>jpackage-image</id>
+                                <phase>package</phase>
+                                <goals>
+                                    <goal>exec</goal>
+                                </goals>
+                                <configuration>
+                                    <executable>${java.home}/bin/jpackage${installer.exe}</executable>
+                                    <arguments>
+                                        <argument>--type</argument>
+                                        <argument>app-image</argument>
+                                        <argument>--app-version</argument>
+                                        <argument>${parsedVersion.majorVersion}.${parsedVersion.minorVersion}.${parsedVersion.incrementalVersion}</argument>
+                                        <argument>--module</argument>
+                                        <argument>ch.heig.sipa.slyum/${app.mainClass}</argument>
+                                        <argument>--java-options</argument>
+                                        <argument>-Dch.heig.sipa.slyum.target=${installer.platform}</argument>
+                                        <argument>--dest</argument>
+                                        <argument>${project.build.directory}/installer/image</argument>
+                                        <argument>@src/packaging/app-image.args</argument>
+                                        <argument>@src/packaging/${installer.os}-image.args</argument>
+                                    </arguments>
+                                </configuration>
+                            </execution>
+                            <execution>
+                                <id>jpackage-installer</id>
+                                <phase>package</phase>
+                                <goals>
+                                    <goal>exec</goal>
+                                </goals>
+                                <configuration>
+                                    <executable>${java.home}/bin/jpackage${installer.exe}</executable>
+                                    <arguments>
+                                        <argument>--type</argument>
+                                        <argument>${installer.type}</argument>
+                                        <argument>--app-version</argument>
+                                        <argument>${parsedVersion.majorVersion}.${parsedVersion.minorVersion}.${parsedVersion.incrementalVersion}</argument>
+                                        <argument>@src/packaging/${installer.args}.args</argument>
+                                    </arguments>
+                                </configuration>
+                            </execution>
+                            <execution>
+                                <!-- Linux only: the application image of the RPM package, which tells its own kind of
+                                     package to the automatic update. -->
+                                <id>jpackage-image-rpm</id>
+                                <phase>package</phase>
+                                <goals>
+                                    <goal>exec</goal>
+                                </goals>
+                                <configuration>
+                                    <skip>${installer.rpm.skip}</skip>
+                                    <executable>${java.home}/bin/jpackage${installer.exe}</executable>
+                                    <arguments>
+                                        <argument>--type</argument>
+                                        <argument>app-image</argument>
+                                        <argument>--app-version</argument>
+                                        <argument>${parsedVersion.majorVersion}.${parsedVersion.minorVersion}.${parsedVersion.incrementalVersion}</argument>
+                                        <argument>--module</argument>
+                                        <argument>ch.heig.sipa.slyum/${app.mainClass}</argument>
+                                        <argument>--java-options</argument>
+                                        <argument>-Dch.heig.sipa.slyum.target=${installer.rpm.platform}</argument>
+                                        <argument>--dest</argument>
+                                        <argument>${project.build.directory}/installer/image-rpm</argument>
+                                        <argument>@src/packaging/app-image.args</argument>
+                                        <argument>@src/packaging/${installer.os}-image.args</argument>
+                                    </arguments>
+                                </configuration>
+                            </execution>
+                            <execution>
+                                <!-- Linux only: the RPM package, next to the Debian package. -->
+                                <id>jpackage-installer-rpm</id>
+                                <phase>package</phase>
+                                <goals>
+                                    <goal>exec</goal>
+                                </goals>
+                                <configuration>
+                                    <skip>${installer.rpm.skip}</skip>
+                                    <executable>${java.home}/bin/jpackage${installer.exe}</executable>
+                                    <arguments>
+                                        <argument>--type</argument>
+                                        <argument>rpm</argument>
+                                        <argument>--app-version</argument>
+                                        <argument>${parsedVersion.majorVersion}.${parsedVersion.minorVersion}.${parsedVersion.incrementalVersion}</argument>
+                                        <argument>@src/packaging/linux-rpm.args</argument>
+                                    </arguments>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <profile>
+            <!-- Platform of the installer (AGENTS.md, 7): JavaFX native artifacts, type of installer, options of
+                 jpackage, platform told to the automatic update (ch.heig.sipa.slyum.update.Target). -->
+            <id>installer-mac-aarch64</id>
+            <activation>
+                <os>
+                    <family>mac</family>
+                    <arch>aarch64</arch>
+                </os>
+            </activation>
+            <properties>
+                <installer.javafx>mac-aarch64</installer.javafx>
+                <installer.type>dmg</installer.type>
+                <installer.os>mac</installer.os>
+                <installer.args>mac</installer.args>
+                <installer.platform>macos-aarch64</installer.platform>
+                <installer.rpm.platform>macos-aarch64</installer.rpm.platform>
+                <installer.rpm.skip>true</installer.rpm.skip>
+                <installer.exe />
+            </properties>
+        </profile>
+        <profile>
+            <!-- Platform of the installer (AGENTS.md, 7): JavaFX native artifacts, type of installer, options of
+                 jpackage, platform told to the automatic update (ch.heig.sipa.slyum.update.Target). -->
+            <id>installer-mac-x64</id>
+            <activation>
+                <os>
+                    <family>mac</family>
+                    <arch>x86_64</arch>
+                </os>
+            </activation>
+            <properties>
+                <installer.javafx>mac</installer.javafx>
+                <installer.type>dmg</installer.type>
+                <installer.os>mac</installer.os>
+                <installer.args>mac</installer.args>
+                <installer.platform>macos-x64</installer.platform>
+                <installer.rpm.platform>macos-x64</installer.rpm.platform>
+                <installer.rpm.skip>true</installer.rpm.skip>
+                <installer.exe />
+            </properties>
+        </profile>
+        <profile>
+            <!-- Platform of the installer (AGENTS.md, 7): JavaFX native artifacts, type of installer, options of
+                 jpackage, platform told to the automatic update (ch.heig.sipa.slyum.update.Target). -->
+            <id>installer-windows-x64</id>
+            <activation>
+                <os>
+                    <family>windows</family>
+                    <arch>amd64</arch>
+                </os>
+            </activation>
+            <properties>
+                <installer.javafx>win</installer.javafx>
+                <installer.type>msi</installer.type>
+                <installer.os>windows</installer.os>
+                <installer.args>windows</installer.args>
+                <installer.platform>windows-x64</installer.platform>
+                <installer.rpm.platform>windows-x64</installer.rpm.platform>
+                <installer.rpm.skip>true</installer.rpm.skip>
+                <installer.exe>.exe</installer.exe>
+            </properties>
+        </profile>
+        <profile>
+            <!-- Platform of the installer (AGENTS.md, 7): JavaFX native artifacts, type of installer, options of
+                 jpackage, platform told to the automatic update (ch.heig.sipa.slyum.update.Target). -->
+            <id>installer-linux-x64</id>
+            <activation>
+                <os>
+                    <name>Linux</name>
+                    <arch>amd64</arch>
+                </os>
+            </activation>
+            <properties>
+                <installer.javafx>linux</installer.javafx>
+                <installer.type>deb</installer.type>
+                <installer.os>linux</installer.os>
+                <installer.args>linux-deb</installer.args>
+                <installer.platform>linux-x64-deb</installer.platform>
+                <installer.rpm.platform>linux-x64-rpm</installer.rpm.platform>
+                <installer.rpm.skip>false</installer.rpm.skip>
+                <installer.exe />
+            </properties>
+        </profile>
+        <profile>
+            <!-- Platform of the installer (AGENTS.md, 7): JavaFX native artifacts, type of installer, options of
+                 jpackage, platform told to the automatic update (ch.heig.sipa.slyum.update.Target). -->
+            <id>installer-linux-aarch64</id>
+            <activation>
+                <os>
+                    <name>Linux</name>
+                    <arch>aarch64</arch>
+                </os>
+            </activation>
+            <properties>
+                <installer.javafx>linux-aarch64</installer.javafx>
+                <installer.type>deb</installer.type>
+                <installer.os>linux</installer.os>
+                <installer.args>linux-deb</installer.args>
+                <installer.platform>linux-aarch64-deb</installer.platform>
+                <installer.rpm.platform>linux-aarch64-rpm</installer.rpm.platform>
+                <installer.rpm.skip>false</installer.rpm.skip>
+                <installer.exe />
+            </properties>
+        </profile>
+        <!-- Windows on ARM (windows-aarch64): no JavaFX artifact is published on Maven Central for this platform
+             (classifier win-aarch64), so no installer profile is declared for it yet. -->
+    </profiles>
 
 </project>

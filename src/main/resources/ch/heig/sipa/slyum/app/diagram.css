@@ -1,0 +1,54 @@
+/* Frame of the diagram, tools, tree, properties and status bar (DESIGN.md, 6, 7). */
+.diagram {
+    -fx-background-color: -c-bg;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+}
+
+.inline-editor {
+    -fx-padding: 0 2 0 2;
+}
+
+.inline-editor.error {
+    -fx-border-color: -c-danger;
+    -fx-border-width: 2;
+}
+
+.status-bar {
+    -fx-padding: 2 12 2 12;
+    -fx-border-color: -c-border transparent transparent transparent;
+}
+
+.properties {
+    -fx-padding: 12;
+    -fx-hgap: 8;
+    -fx-vgap: 8;
+}
+
+.properties .table-buttons {
+    -fx-hgap: 8;
+    -fx-vgap: 4;
+}
+
+.properties .table-view.error {
+    -fx-border-color: -c-danger;
+    -fx-border-width: 2;
+}
+
+.field-error {
+    -fx-text-fill: -c-danger;
+}
+
+.empty-state {
+    -fx-text-fill: -c-text-2;
+}
+
+/* Type of a diagram in the tree: secondary text after its name (DESIGN.md, 4). */
+.diagram-type {
+    -fx-font-size: 0.85em;
+    -fx-text-fill: -c-text-2;
+}
+
+.tree-view:focused .tree-cell:filled:selected .diagram-type {
+    -fx-text-fill: -fx-selection-bar-text;
+}

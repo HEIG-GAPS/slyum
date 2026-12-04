@@ -1,0 +1,10 @@
+/* Looked-up colours of the light appearance (DESIGN.md, 3). The accent is replaced by the one of the system. */
+.root {
+    -c-accent: #2d6ae0;
+    -c-bg: #f6f7f9;
+    -c-surface: #ffffff;
+    -c-border: #dadde3;
+    -c-text: #1d2128;
+    -c-text-2: #5b6270;
+    -c-danger: #b4363a;
+}

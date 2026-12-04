@@ -1,0 +1,106 @@
+package ch.heig.sipa.slyum.model.uml14;
+
+import java.util.Objects;
+
+/**
+ * An inner classifier: a line with a circled cross (anchor) at the end of the enclosing classifier
+ * (§2.1 of AGENTS.md).
+ *
+ * <p>Not thread-safe, as its model.</p>
+ */
+public final class InnerClass extends Relation {
+
+  /** The inner classifier. */
+  private Entity child;
+  /** The enclosing classifier. */
+  private Entity parent;
+
+  /**
+   * Creates an inner classifier.
+   *
+   * @param id the identifier, unique in the model, positive.
+   * @param child the inner classifier.
+   * @param parent the enclosing classifier.
+   *
+   * @throws IllegalArgumentException if the identifier is not positive.
+   * @throws NullPointerException if a classifier is {@code null}.
+   */
+  public InnerClass(final int id, final Entity child, final Entity parent) {
+    super(id);
+    this.child = Objects.requireNonNull(child, "child");
+    this.parent = Objects.requireNonNull(parent, "parent");
+  }
+
+  /**
+   * Returns the name shown in the tree of the project.
+   *
+   * @return {@code child - parent}, as in Slyum 5.x.
+   */
+  @Override
+  public String getName() {
+    return child.getName() + " - " + parent.getName();
+  }
+
+  /**
+   * Returns the inner classifier.
+   *
+   * @return the child.
+   */
+  public Entity getChild() {
+    return child;
+  }
+
+  /**
+   * Returns the enclosing classifier.
+   *
+   * @return the parent.
+   */
+  public Entity getParent() {
+    return parent;
+  }
+
+  /**
+   * Changes the inner classifier.
+   *
+   * @param newChild the child.
+   *
+   * @throws NullPointerException if the classifier is {@code null}.
+   */
+  public void setChild(final Entity newChild) {
+    child = Objects.requireNonNull(newChild, "child");
+    changed();
+  }
+
+  /**
+   * Changes the enclosing classifier.
+   *
+   * @param newParent the parent.
+   *
+   * @throws NullPointerException if the classifier is {@code null}.
+   */
+  public void setParent(final Entity newParent) {
+    parent = Objects.requireNonNull(newParent, "parent");
+    changed();
+  }
+
+  /**
+   * Returns the inner classifier.
+   *
+   * @return the child.
+   */
+  @Override
+  public Entity getSource() {
+    return getChild();
+  }
+
+  /**
+   * Returns the enclosing classifier.
+   *
+   * @return the parent.
+   */
+  @Override
+  public Entity getTarget() {
+    return getParent();
+  }
+
+}
