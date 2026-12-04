@@ -356,8 +356,8 @@ later".
   `src/packaging/icons/`); the installer goes to `target/installer/dist/`. `jlink` of the JDK and JavaFX modules only;
   the JavaFX native libraries are unpacked into the `native` directory of the application and loaded through
   `java.library.path`, so that JavaFX never extracts them at run time. The entry point (`Launcher`) does not extend
-  `javafx.application.Application`. The smoke test is `Launcher --smoke-test` (`SmokeTest`: opening a project, export,
-  JavaFX toolkit).
+  `javafx.application.Application`. The smoke test is `Launcher --smoke-test` (`SmokeTest`: import of a `.sly`
+  file, save and opening in the project format, JavaFX toolkit, bundled font, drawing of the diagram on a canvas).
 - **Installers on GitHub** (decided by the maintainer, 2026-12-04): `release.yml` builds them without the tests nor the
   coverage check (`-DskipTests -Djacoco.skip=true`), the only exception to §4.3: a tag reaches GitHub only after the
   tests of the GitLab pipeline (`github_sync` needs the job `test`). Checkstyle and the smoke test of the packaged

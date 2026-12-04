@@ -16,11 +16,12 @@
 # tag reaches GitHub only after the tests of the GitLab pipeline (github_sync
 # needs them; decided by the maintainer, 2026-12-04); Checkstyle still runs. On
 # Linux, this build makes a Debian and an RPM package. The packaged application
-# is then smoke-tested (`--smoke-test`: opening a project, export, JavaFX
-# toolkit). The release publishes the installers, its notes (release-notes.md)
-# and their SHA-256 checksums (SHA256SUMS): the automatic update of the
-# application reads SHA256SUMS and release-notes.md of the release it offers and
-# downloads the installer named by ch.heig.sipa.slyum.update.Target,
+# is then smoke-tested (`--smoke-test`: import of a .sly file, save and opening
+# in the project format, JavaFX toolkit, bundled font, drawing of the diagram).
+# The release publishes the installers, its notes (release-notes.md) and their
+# SHA-256 checksums (SHA256SUMS): the automatic update of the application reads
+# SHA256SUMS and release-notes.md of the release it offers and downloads the
+# installer named by ch.heig.sipa.slyum.update.Target,
 # slyum-<version>-<platform>.<extension> (the full version,
 # slyum-X.Y.Z-beta.N-... for a pre-release), so these names must not change.
 # Once the release is published, the open issues of GitHub cited in its notes
