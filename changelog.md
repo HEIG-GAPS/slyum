@@ -4,12 +4,20 @@ All notable changes of Slyum are recorded here. The section of a version is the 
 
 ## [Unreleased]
 
+## [6.0.0-alpha.1] - 2026-12-04
+
+First pre-release of Slyum 6, rewritten with JavaFX, for testing: it is not offered to the users of Slyum 5. A `.sly`
+file converted and saved by Slyum 6 can no longer be opened by Slyum 5; Slyum keeps a copy of the original file next
+to it, named "(Slyum 5)". The installers are not signed yet: on macOS, open the application the first time with a
+right click › Open; on Windows, choose "More info › Run anyway" when SmartScreen warns.
+
 - **JavaFX**: the user interface is rewritten with JavaFX, native on macOS, Windows and Linux (menu bar of the
   system, shortcuts, order of the dialog buttons, light and dark appearance).
 - **Projects**: a new project format, `.slyum`; the `.sly` files of the previous versions are opened and converted into it, one
   by one or a whole folder at once, without modifying them.
 - **Automatic update**: the installer of the new version is downloaded, checked and opened from the application.
-- **Installers**: installers for macOS, Windows and Linux (Intel/AMD and ARM), with Java included.
+- **Installers**: installers for macOS and Linux (Intel/AMD and ARM) and for Windows (Intel/AMD), with Java
+  included.
 - **Languages**: the interface is available in French, German, Italian and English.
 - **Old projects**: before a `.sly` file is converted, Slyum says clearly that the converted project can no longer be
   opened by Slyum 5, and keeps a copy of the original file next to it, named "(Slyum 5)".
