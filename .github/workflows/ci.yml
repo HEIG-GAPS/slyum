@@ -19,8 +19,12 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  # A download refused by Maven Central (HTTP 429, 503) is tried again, up to
+  # 10 times, 10 s apart at least (or after the delay it asks for).
   MAVEN_CLI_OPTS: >-
     --batch-mode --errors --show-version --no-transfer-progress
+    -Daether.connector.http.retryHandler.count=10
+    -Daether.connector.http.retryHandler.interval=10000
   # The headless JavaFX tests (Monocle, software rendering) need the font
   # rasterizer of JavaFX on Linux: Pango, FreeType, Fontconfig and a font;
   # libglass links against libX11. Installing them explicitly keeps the gate
@@ -40,7 +44,17 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
+      # The local repository of Maven, kept between the runs. Its key follows
+      # pom.xml; after a change of pom.xml (a new version), a run starts from
+      # the last cache of its system, so that every dependency is not
+      # downloaded again from Maven Central, which then refuses the requests
+      # (HTTP 429) of the jobs running at the same time.
+      - uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: >-
+            m2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pom.xml') }}
+          restore-keys: m2-${{ runner.os }}-${{ runner.arch }}-
       - name: Install the libraries of JavaFX (fonts)
         run: >-
           sudo apt-get update && sudo apt-get install --yes

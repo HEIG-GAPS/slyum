@@ -358,6 +358,10 @@ later".
   `java.library.path`, so that JavaFX never extracts them at run time. The entry point (`Launcher`) does not extend
   `javafx.application.Application`. The smoke test is `Launcher --smoke-test` (`SmokeTest`: opening a project, export,
   JavaFX toolkit).
+- **Installers on GitHub** (decided by the maintainer, 2026-12-04): `release.yml` builds them without the tests nor the
+  coverage check (`-DskipTests -Djacoco.skip=true`), the only exception to §4.3: a tag reaches GitHub only after the
+  tests of the GitLab pipeline (`github_sync` needs the job `test`). Checkstyle and the smoke test of the packaged
+  application still run; the CI workflow of GitHub runs the whole quality gate on `master`.
 - `jpackage` cannot cross-compile: each installer is built on a runner of the target OS, by
   `.github/workflows/release.yml` on a version tag. Use Maven profiles activated by OS and architecture for the
   platform-specific configuration.

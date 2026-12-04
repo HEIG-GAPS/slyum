@@ -30,7 +30,17 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
+      # The local repository of Maven, kept between the runs. Its key follows
+      # pom.xml; after a change of pom.xml (a new version), a run starts from
+      # the last cache of its system, so that every dependency is not
+      # downloaded again from Maven Central, which then refuses the requests
+      # (HTTP 429) of the jobs running at the same time.
+      - uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: >-
+            m2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pom.xml') }}
+          restore-keys: m2-${{ runner.os }}-${{ runner.arch }}-
       - uses: github/codeql-action/init@v4
         with:
           languages: java-kotlin
@@ -39,6 +49,8 @@ jobs:
       - name: Compile the main and test sources
         run: >-
           mvn --batch-mode --no-transfer-progress -Dcheckstyle.skip
+          -Daether.connector.http.retryHandler.count=10
+          -Daether.connector.http.retryHandler.interval=10000
           clean test-compile
       - uses: github/codeql-action/analyze@v4
         with:

@@ -12,13 +12,15 @@
 # shared by several versions), whose text becomes the notes of the release.
 #
 # Each installer is built on its own system (jpackage cannot cross-compile) by
-# `mvn -P installer clean verify`, the quality gate included; on Linux, this
-# build makes a Debian and an RPM package. The packaged application is then
-# smoke-tested (`--smoke-test`: opening a project, export, JavaFX toolkit). The
-# release publishes the installers, its notes (release-notes.md) and their
-# SHA-256 checksums (SHA256SUMS): the automatic update of the application reads
-# SHA256SUMS and release-notes.md of the release it offers and downloads the
-# installer named by ch.heig.sipa.slyum.update.Target,
+# `mvn -P installer clean verify` without the tests nor the coverage check: the
+# tag reaches GitHub only after the tests of the GitLab pipeline (github_sync
+# needs them; decided by the maintainer, 2026-12-04); Checkstyle still runs. On
+# Linux, this build makes a Debian and an RPM package. The packaged application
+# is then smoke-tested (`--smoke-test`: opening a project, export, JavaFX
+# toolkit). The release publishes the installers, its notes (release-notes.md)
+# and their SHA-256 checksums (SHA256SUMS): the automatic update of the
+# application reads SHA256SUMS and release-notes.md of the release it offers and
+# downloads the installer named by ch.heig.sipa.slyum.update.Target,
 # slyum-<version>-<platform>.<extension> (the full version,
 # slyum-X.Y.Z-beta.N-... for a pre-release), so these names must not change.
 # Once the release is published, the open issues of GitHub cited in its notes
@@ -41,8 +43,12 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  # A download refused by Maven Central (HTTP 429, 503) is tried again, up to
+  # 10 times, 10 s apart at least (or after the delay it asks for).
   MAVEN_CLI_OPTS: >-
     --batch-mode --errors --show-version --no-transfer-progress
+    -Daether.connector.http.retryHandler.count=10
+    -Daether.connector.http.retryHandler.interval=10000
 
 jobs:
   version:
@@ -56,11 +62,23 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
+      # The local repository of Maven, kept between the runs. Its key follows
+      # pom.xml; after a change of pom.xml (a new version), a run starts from
+      # the last cache of its system, so that every dependency is not
+      # downloaded again from Maven Central, which then refuses the requests
+      # (HTTP 429) of the jobs running at the same time.
+      - uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: >-
+            m2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pom.xml') }}
+          restore-keys: m2-${{ runner.os }}-${{ runner.arch }}-
       - name: Check that the version of pom.xml is the one of the tag
         id: version
         run: |
           VERSION=$(mvn --batch-mode --quiet -DforceStdout \
+            -Daether.connector.http.retryHandler.count=10 \
+            -Daether.connector.http.retryHandler.interval=10000 \
             org.apache.maven.plugins:maven-help-plugin:3.5.2:evaluate \
             -Dexpression=project.version)
           TAG="${GITHUB_REF_NAME#slyum-}"
@@ -134,7 +152,17 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
+      # The local repository of Maven, kept between the runs. Its key follows
+      # pom.xml; after a change of pom.xml (a new version), a run starts from
+      # the last cache of its system, so that every dependency is not
+      # downloaded again from Maven Central, which then refuses the requests
+      # (HTTP 429) of the jobs running at the same time.
+      - uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: >-
+            m2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pom.xml') }}
+          restore-keys: m2-${{ runner.os }}-${{ runner.arch }}-
       - name: Install WiX 5 (MSI installers)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -158,8 +186,10 @@ jobs:
           sudo apt-get update && sudo apt-get install --yes fakeroot rpm xvfb
           libpangoft2-1.0-0 libfreetype6 libfontconfig1 fonts-dejavu-core
           libx11-6
-      - name: Build, test and package
-        run: mvn ${{ env.MAVEN_CLI_OPTS }} -P installer clean verify
+      - name: Build and package (tested by the GitLab pipeline of the tag)
+        run: >-
+          mvn ${{ env.MAVEN_CLI_OPTS }} -P installer
+          -DskipTests -Djacoco.skip=true clean verify
       - name: Smoke test (macOS)
         if: runner.os == 'macOS'
         run: >-
