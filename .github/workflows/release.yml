@@ -187,7 +187,10 @@ jobs:
           sudo apt-get update && sudo apt-get install --yes fakeroot rpm xvfb
           libpangoft2-1.0-0 libfreetype6 libfontconfig1 fonts-dejavu-core
           libx11-6
+      # Bash on every system: PowerShell, the default shell on Windows, splits
+      # an argument -Dname.with.dots=value at its first dot.
       - name: Build and package (tested by the GitLab pipeline of the tag)
+        shell: bash
         run: >-
           mvn ${{ env.MAVEN_CLI_OPTS }} -P installer
           -DskipTests -Djacoco.skip=true clean verify
