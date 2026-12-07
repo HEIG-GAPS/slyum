@@ -6,8 +6,8 @@ import ch.heig.sipa.slyum.model.project.Diagram;
 import ch.heig.sipa.slyum.model.project.Project;
 import ch.heig.sipa.slyum.persistence.ProjectFormat;
 import ch.heig.sipa.slyum.persistence.legacy.SlyImporter;
-import ch.heig.sipa.slyum.render.uml14.ClassDiagramFigures;
-import ch.heig.sipa.slyum.render.uml14.DiagramStyle;
+import ch.heig.sipa.slyum.render.uml.ClassDiagramFigures;
+import ch.heig.sipa.slyum.render.uml.DiagramStyle;
 import javafx.application.Platform;
 import javafx.scene.canvas.Canvas;
 

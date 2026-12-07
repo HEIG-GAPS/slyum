@@ -14,6 +14,14 @@ All notable changes of Slyum are recorded here. The section of a version is the 
 - **Clean diagram**: the command Edit › Clean diagram of Slyum 5 and its setting are not taken over: an element
   removed is removed from every diagram with its relations and the lines of its notes, so that no diagram keeps a
   component without an element.
+- **Opening a file from the system** (#58): on Windows and Linux, a double-click on a `.slyum` or `.sly` file opens
+  it in Slyum. On macOS, a double-click starts Slyum without opening the file, JavaFX not receiving the requests of the
+  Finder: drag the file onto the window, or use File › Open….
+- **Version of UML**: the tag of a diagram, its accessible name and the title block show the notation without its
+  version, "UML · classes", Slyum following from now on the latest version of UML.
+- **Type of the diagrams in the project files**: a class diagram is saved with the type `uml.class` instead of
+  `uml14.class`. The projects saved by 6.0.0-alpha.1 still open; once saved again, they no longer open in
+  6.0.0-alpha.1.
 
 ## [6.0.0-alpha.1] - 2026-12-04
 

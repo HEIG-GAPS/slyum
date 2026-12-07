@@ -9,27 +9,27 @@ import ch.heig.sipa.slyum.model.project.MultiLayout;
 import ch.heig.sipa.slyum.model.project.NodeLayout;
 import ch.heig.sipa.slyum.model.project.Note;
 import ch.heig.sipa.slyum.model.project.Project;
-import ch.heig.sipa.slyum.model.uml14.AggregationKind;
-import ch.heig.sipa.slyum.model.uml14.AssociationClass;
-import ch.heig.sipa.slyum.model.uml14.Attribute;
-import ch.heig.sipa.slyum.model.uml14.Binary;
-import ch.heig.sipa.slyum.model.uml14.ClassDisplay;
-import ch.heig.sipa.slyum.model.uml14.ClassEntity;
-import ch.heig.sipa.slyum.model.uml14.ClassModel;
-import ch.heig.sipa.slyum.model.uml14.Dependency;
-import ch.heig.sipa.slyum.model.uml14.EntityDisplay;
-import ch.heig.sipa.slyum.model.uml14.EnumEntity;
-import ch.heig.sipa.slyum.model.uml14.EnumValue;
-import ch.heig.sipa.slyum.model.uml14.Inheritance;
-import ch.heig.sipa.slyum.model.uml14.InnerClass;
-import ch.heig.sipa.slyum.model.uml14.InterfaceEntity;
-import ch.heig.sipa.slyum.model.uml14.Method;
-import ch.heig.sipa.slyum.model.uml14.Multi;
-import ch.heig.sipa.slyum.model.uml14.Multiplicity;
-import ch.heig.sipa.slyum.model.uml14.Navigation;
-import ch.heig.sipa.slyum.model.uml14.ParametersView;
-import ch.heig.sipa.slyum.model.uml14.ViewEntity;
-import ch.heig.sipa.slyum.model.uml14.Visibility;
+import ch.heig.sipa.slyum.model.uml.AggregationKind;
+import ch.heig.sipa.slyum.model.uml.AssociationClass;
+import ch.heig.sipa.slyum.model.uml.Attribute;
+import ch.heig.sipa.slyum.model.uml.Binary;
+import ch.heig.sipa.slyum.model.uml.ClassDisplay;
+import ch.heig.sipa.slyum.model.uml.ClassEntity;
+import ch.heig.sipa.slyum.model.uml.ClassModel;
+import ch.heig.sipa.slyum.model.uml.Dependency;
+import ch.heig.sipa.slyum.model.uml.EntityDisplay;
+import ch.heig.sipa.slyum.model.uml.EnumEntity;
+import ch.heig.sipa.slyum.model.uml.EnumValue;
+import ch.heig.sipa.slyum.model.uml.Inheritance;
+import ch.heig.sipa.slyum.model.uml.InnerClass;
+import ch.heig.sipa.slyum.model.uml.InterfaceEntity;
+import ch.heig.sipa.slyum.model.uml.Method;
+import ch.heig.sipa.slyum.model.uml.Multi;
+import ch.heig.sipa.slyum.model.uml.Multiplicity;
+import ch.heig.sipa.slyum.model.uml.Navigation;
+import ch.heig.sipa.slyum.model.uml.ParametersView;
+import ch.heig.sipa.slyum.model.uml.ViewEntity;
+import ch.heig.sipa.slyum.model.uml.Visibility;
 import ch.heig.sipa.slyum.persistence.FileFormatException;
 import ch.heig.sipa.slyum.persistence.FormatError;
 import org.junit.jupiter.api.DisplayName;
@@ -215,7 +215,7 @@ final class SlyImporterTest {
     final Note note = overview.getNotes().getFirst();
     assertAll(
         () -> assertEquals("Overview", overview.getName()),
-        () -> assertEquals(DiagramType.UML14_CLASS, overview.getType()),
+        () -> assertEquals(DiagramType.UML_CLASS, overview.getType()),
         () -> assertEquals(GRID, overview.getGridSize()),
         () -> assertEquals(CUSTOMER_BOUNDS, customer.bounds()),
         () -> assertEquals(new EntityDisplay(false, true, false, EntityDisplay.EnumValues.DEFAULT), customer.display()),
@@ -337,7 +337,7 @@ final class SlyImporterTest {
     assertAll(
         () -> assertEquals("Old", project.getName()),
         () -> assertEquals(DEFAULT_DIAGRAM, diagram.getName()),
-        () -> assertEquals(DiagramType.UML14_CLASS, diagram.getType()),
+        () -> assertEquals(DiagramType.UML_CLASS, diagram.getType()),
         () -> assertEquals(project.getModel().getEntities().size(), diagram.getNodes().size()),
         () -> assertTrue(diagram.shows(2 + 2)),
         () -> assertTrue(diagram.edge(2 + 2 + 1).isPresent()),

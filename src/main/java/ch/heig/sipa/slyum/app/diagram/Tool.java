@@ -1,15 +1,15 @@
 package ch.heig.sipa.slyum.app.diagram;
 
-import ch.heig.sipa.slyum.model.uml14.AggregationKind;
-import ch.heig.sipa.slyum.model.uml14.Binary;
-import ch.heig.sipa.slyum.model.uml14.Dependency;
-import ch.heig.sipa.slyum.model.uml14.Entity;
-import ch.heig.sipa.slyum.model.uml14.Inheritance;
-import ch.heig.sipa.slyum.model.uml14.InnerClass;
-import ch.heig.sipa.slyum.model.uml14.ModelException;
-import ch.heig.sipa.slyum.model.uml14.Relation;
-import ch.heig.sipa.slyum.model.uml14.SimpleEntity;
-import ch.heig.sipa.slyum.model.uml14.ValidationError;
+import ch.heig.sipa.slyum.model.uml.AggregationKind;
+import ch.heig.sipa.slyum.model.uml.Binary;
+import ch.heig.sipa.slyum.model.uml.Dependency;
+import ch.heig.sipa.slyum.model.uml.Entity;
+import ch.heig.sipa.slyum.model.uml.Inheritance;
+import ch.heig.sipa.slyum.model.uml.InnerClass;
+import ch.heig.sipa.slyum.model.uml.ModelException;
+import ch.heig.sipa.slyum.model.uml.Relation;
+import ch.heig.sipa.slyum.model.uml.SimpleEntity;
+import ch.heig.sipa.slyum.model.uml.ValidationError;
 import javafx.scene.input.KeyCode;
 
 /**

@@ -2,9 +2,9 @@ package ch.heig.sipa.slyum.persistence;
 
 import ch.heig.sipa.slyum.geometry.Rectangle;
 import ch.heig.sipa.slyum.geometry.Rgb;
-import ch.heig.sipa.slyum.model.uml14.ClassDisplay;
-import ch.heig.sipa.slyum.model.uml14.ParametersView;
-import ch.heig.sipa.slyum.model.uml14.ViewEntity;
+import ch.heig.sipa.slyum.model.uml.ClassDisplay;
+import ch.heig.sipa.slyum.model.uml.ParametersView;
+import ch.heig.sipa.slyum.model.uml.ViewEntity;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

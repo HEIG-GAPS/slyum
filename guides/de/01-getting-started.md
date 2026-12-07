@@ -42,7 +42,11 @@ Jede Änderung kann mit Bearbeiten › Rückgängig rückgängig gemacht werden 
 - **Datei › Speichern** (⌘S / Ctrl+S) speichert das Projekt. Ein Projekt von Slyum 6 ist eine einzige Datei mit der
   Endung `.slyum`. **Datei › Speichern unter…** speichert es unter einem anderen Namen.
 - **Datei › Öffnen…** (⌘O / Ctrl+O) öffnet ein Projekt `.slyum` oder eine `.sly`-Datei von Slyum 5 (siehe
-  [Projekte von Slyum 5](10-old-projects.md)).
+  [Projekte von Slyum 5](10-old-projects.md)). Eine auf ein Fenster von Slyum gezogene Datei wird ebenfalls
+  geöffnet.
+- Unter Windows und Linux öffnet ein Doppelklick auf eine `.slyum`- oder `.sly`-Datei sie in Slyum. Unter macOS
+  startet ein Doppelklick Slyum, öffnet die Datei aber noch nicht: Ziehen Sie sie auf das Fenster, oder verwenden Sie
+  **Datei › Öffnen…**.
 - **Datei › Zuletzt verwendete Projekte** listet die zuletzt geöffneten Projekte auf; **Liste leeren** leert sie.
 - **Datei › Neues Projekt** (⌘N / Ctrl+N) beginnt ein leeres Projekt; **Datei › Neues Fenster** (⇧⌘N /
   Ctrl+Shift+N) öffnet ein weiteres Fenster, um an zwei Projekten gleichzeitig zu arbeiten.

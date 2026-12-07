@@ -221,7 +221,8 @@
 
     <!--
       The type of a diagram (ch.heig.sipa.slyum.model.project.DiagramType): the identifier of its notation, a dot and
-      its kind, e.g. uml14.class, the only type of this version. A diagram without type is a class diagram of UML 1.4.
+      its kind, e.g. uml.class, the only type of this version (uml14.class, written by 6.0.0-alpha.1, is read as
+      uml.class). A diagram without type is a UML class diagram.
       The schema checks the form only: the reader rejects a type it does not know.
     -->
     <xs:simpleType name="diagramType">

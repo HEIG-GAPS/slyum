@@ -10,7 +10,7 @@ una vista: mostra alcuni elementi del modello, con la propria disposizione. La s
 diagrammi; una modifica del suo nome o dei suoi membri si vede in tutti.
 
 Ogni diagramma ha una notazione e un tipo, mostrati come etichetta accanto al suo nome nell’albero del progetto:
-`[UML 1.4 · classi]`. Il diagramma delle classi di UML 1.4 è per ora l’unico tipo.
+`[UML · classi]`. Il diagramma delle classi UML è per ora l’unico tipo.
 
 ## Gestire i diagrammi
 

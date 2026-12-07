@@ -2,9 +2,9 @@ package ch.heig.sipa.slyum.persistence.legacy;
 
 import ch.heig.sipa.slyum.model.project.Diagram;
 import ch.heig.sipa.slyum.model.project.Project;
-import ch.heig.sipa.slyum.model.uml14.Entity;
-import ch.heig.sipa.slyum.model.uml14.Multi;
-import ch.heig.sipa.slyum.model.uml14.UmlElement;
+import ch.heig.sipa.slyum.model.uml.Entity;
+import ch.heig.sipa.slyum.model.uml.Multi;
+import ch.heig.sipa.slyum.model.uml.UmlElement;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;

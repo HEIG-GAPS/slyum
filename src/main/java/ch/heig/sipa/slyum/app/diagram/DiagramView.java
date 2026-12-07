@@ -10,35 +10,35 @@ import ch.heig.sipa.slyum.model.project.EdgeLayout;
 import ch.heig.sipa.slyum.model.project.NodeLayout;
 import ch.heig.sipa.slyum.model.project.Note;
 import ch.heig.sipa.slyum.model.project.Project;
-import ch.heig.sipa.slyum.model.uml14.AssociationClass;
-import ch.heig.sipa.slyum.model.uml14.Attribute;
-import ch.heig.sipa.slyum.model.uml14.Binary;
-import ch.heig.sipa.slyum.model.uml14.ClassEntity;
-import ch.heig.sipa.slyum.model.uml14.ClassModel;
-import ch.heig.sipa.slyum.model.uml14.Dependency;
-import ch.heig.sipa.slyum.model.uml14.Entity;
-import ch.heig.sipa.slyum.model.uml14.EntityDisplay;
-import ch.heig.sipa.slyum.model.uml14.EnumEntity;
-import ch.heig.sipa.slyum.model.uml14.EnumValue;
-import ch.heig.sipa.slyum.model.uml14.Inheritance;
-import ch.heig.sipa.slyum.model.uml14.InterfaceEntity;
-import ch.heig.sipa.slyum.model.uml14.Member;
-import ch.heig.sipa.slyum.model.uml14.Method;
-import ch.heig.sipa.slyum.model.uml14.ModelException;
-import ch.heig.sipa.slyum.model.uml14.Multiplicity;
-import ch.heig.sipa.slyum.model.uml14.Names;
-import ch.heig.sipa.slyum.model.uml14.Relation;
-import ch.heig.sipa.slyum.model.uml14.SimpleEntity;
-import ch.heig.sipa.slyum.model.uml14.Type;
-import ch.heig.sipa.slyum.model.uml14.UmlElement;
-import ch.heig.sipa.slyum.model.uml14.Visibility;
+import ch.heig.sipa.slyum.model.uml.AssociationClass;
+import ch.heig.sipa.slyum.model.uml.Attribute;
+import ch.heig.sipa.slyum.model.uml.Binary;
+import ch.heig.sipa.slyum.model.uml.ClassEntity;
+import ch.heig.sipa.slyum.model.uml.ClassModel;
+import ch.heig.sipa.slyum.model.uml.Dependency;
+import ch.heig.sipa.slyum.model.uml.Entity;
+import ch.heig.sipa.slyum.model.uml.EntityDisplay;
+import ch.heig.sipa.slyum.model.uml.EnumEntity;
+import ch.heig.sipa.slyum.model.uml.EnumValue;
+import ch.heig.sipa.slyum.model.uml.Inheritance;
+import ch.heig.sipa.slyum.model.uml.InterfaceEntity;
+import ch.heig.sipa.slyum.model.uml.Member;
+import ch.heig.sipa.slyum.model.uml.Method;
+import ch.heig.sipa.slyum.model.uml.ModelException;
+import ch.heig.sipa.slyum.model.uml.Multiplicity;
+import ch.heig.sipa.slyum.model.uml.Names;
+import ch.heig.sipa.slyum.model.uml.Relation;
+import ch.heig.sipa.slyum.model.uml.SimpleEntity;
+import ch.heig.sipa.slyum.model.uml.Type;
+import ch.heig.sipa.slyum.model.uml.UmlElement;
+import ch.heig.sipa.slyum.model.uml.Visibility;
 import ch.heig.sipa.slyum.render.LineStyle;
-import ch.heig.sipa.slyum.render.uml14.ClassDiagramFigures;
-import ch.heig.sipa.slyum.render.uml14.DiagramStyle;
-import ch.heig.sipa.slyum.render.uml14.EntityFigure;
-import ch.heig.sipa.slyum.render.uml14.LinkFigure;
-import ch.heig.sipa.slyum.render.uml14.NoteFigure;
-import ch.heig.sipa.slyum.render.uml14.Routes;
+import ch.heig.sipa.slyum.render.uml.ClassDiagramFigures;
+import ch.heig.sipa.slyum.render.uml.DiagramStyle;
+import ch.heig.sipa.slyum.render.uml.EntityFigure;
+import ch.heig.sipa.slyum.render.uml.LinkFigure;
+import ch.heig.sipa.slyum.render.uml.NoteFigure;
+import ch.heig.sipa.slyum.render.uml.Routes;
 import javafx.beans.property.DoubleProperty;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.SimpleDoubleProperty;
@@ -1552,7 +1552,7 @@ public final class DiagramView extends ScrollPane {
     switch (member) {
       case Attribute attribute -> open(new TextField(attribute.toText().replace(" {const}", "")), line.bounds(),
                                        attribute::setText, "action.edit.attribute");
-      case Method method -> open(new TextField(method.toText(ch.heig.sipa.slyum.model.uml14.ParametersView.DEFAULT,
+      case Method method -> open(new TextField(method.toText(ch.heig.sipa.slyum.model.uml.ParametersView.DEFAULT,
                                                              true)), line.bounds(), method::setText,
                                  "action.edit.method");
       case EnumValue value -> open(new TextField(value.getValue()), line.bounds(),

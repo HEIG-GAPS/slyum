@@ -37,7 +37,7 @@ automatic update.
 - **Projects**: a project holds one model and several diagrams (views) of it; an element can be hidden from a diagram
   without being deleted from the model, and an element of the model is added to a diagram from the tree (context
   menu or drag), with its relations to the classifiers shown. The tree of the project lists the diagrams, each with
-  the tag of its notation and type (e.g. "[UML 1.4 · classes]"), the classifiers and the relations; a diagram is
+  the tag of its notation and type (e.g. "[UML · classes]"), the classifiers and the relations; a diagram is
   renamed from the tree, its tab or the Diagram menu.
 - **Editing**: tools chosen from the tool bar, the Diagram menu or a single letter; the names and members are edited in
   place; a relation is drawn by a drag or by two clicks, an n-ary association by a click on each of its classes then

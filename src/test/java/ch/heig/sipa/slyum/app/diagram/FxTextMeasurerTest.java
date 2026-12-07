@@ -1,7 +1,7 @@
 package ch.heig.sipa.slyum.app.diagram;
 
 import ch.heig.sipa.slyum.render.FontSpec;
-import ch.heig.sipa.slyum.render.uml14.DiagramStyle;
+import ch.heig.sipa.slyum.render.uml.DiagramStyle;
 import javafx.scene.text.Font;
 import javafx.stage.Stage;
 import org.junit.jupiter.api.DisplayName;

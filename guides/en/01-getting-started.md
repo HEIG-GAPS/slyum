@@ -38,7 +38,9 @@ Every change can be undone with Edit › Undo (⌘Z on macOS, Ctrl+Z elsewhere).
 - **File › Save** (⌘S / Ctrl+S) saves the project. A project of Slyum 6 is a single file with the extension
   `.slyum`. **File › Save as…** saves it under another name.
 - **File › Open…** (⌘O / Ctrl+O) opens a project, `.slyum`, or a `.sly` file of Slyum 5 (see
-  [Projects of Slyum 5](10-old-projects.md)).
+  [Projects of Slyum 5](10-old-projects.md)). A file dragged onto a window of Slyum opens too.
+- On Windows and Linux, a double-click on a `.slyum` or `.sly` file opens it in Slyum. On macOS, a double-click
+  starts Slyum but does not open the file yet: drag it onto the window, or use **File › Open…**.
 - **File › Recent projects** lists the projects opened lately; **Clear the list** empties it.
 - **File › New project** (⌘N / Ctrl+N) starts an empty project; **File › New window** (⇧⌘N / Ctrl+Shift+N) opens
   another window, to work on two projects at once.

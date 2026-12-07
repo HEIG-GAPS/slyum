@@ -14,16 +14,17 @@ codebase. All rules below are **mandatory** unless explicitly overridden by a hu
   1. migration from Swing to **JavaFX 25**, following [`doc/javafx-migration-plan.md`](doc/javafx-migration-plan.md);
   2. the notion of **project**: a project holds several models and diagrams, of one or several notations; the
      diagrams form a **flat typed list** (decided by the maintainer, 2026-12-01): each diagram has a notation and a
-     type (`model.project.Notation`, `DiagramType`, e.g. UML 1.4 · class diagram), shown as a tag next to its name in
+     type (`model.project.Notation`, `DiagramType`, e.g. UML · class diagram), shown as a tag next to its name in
      the tree of the project, without grouping;
-  3. **UML 1.4 complete**: every diagram of the specification (use case, class, object, sequence, collaboration,
-     statechart, activity, component, deployment);
-  4. **UML 2.5.1**: every diagram of the specification (structure and behaviour);
-  5. **Merise**: conceptual, logical and physical data models (MCD, MLD, MPD) and the treatment models, with the
+  3. **UML 2.5.1**, the latest version of UML: every diagram of the specification (structure and behaviour). Slyum
+     **follows the latest version of UML** (decided by the maintainer, 2026-12-07): the UML 1.4 class diagrams are
+     converted to it when they are opened, and the other diagrams are implemented in the latest version only, never
+     in UML 1.4;
+  4. **Merise**: conceptual, logical and physical data models (MCD, MLD, MPD) and the treatment models, with the
      **import of PowerDesigner** projects;
-  6. **MADS** (after Merise), its reference work to be fixed by the maintainer;
-  7. **Entity-relationship** diagrams;
-  8. an **MCP server** (`slyum --mcp`, standard input and output only) so that an AI agent can drive Slyum to produce
+  5. **MADS** (after Merise), its reference work to be fixed by the maintainer;
+  6. **Entity-relationship** diagrams;
+  7. an **MCP server** (`slyum --mcp`, standard input and output only) so that an AI agent can drive Slyum to produce
      diagrams (plan, §10).
 
   The roadmap and its order are in the plan (§7 of the plan). The features are specified by the maintainer — **do not
@@ -31,7 +32,8 @@ codebase. All rules below are **mandatory** unless explicitly overridden by a hu
   fixed.
 - **Compatibility of the projects** (decided by the maintainer, 2026-11-29): the old files must be **easy to take
   over and convert into the new format**. Every `.sly` file saved by any released version of Slyum (1.x to 5.x)
-  **must** open in every later version, without loss, as a project holding one UML 1.4 class diagram; saving it writes
+  **must** open in every later version, without loss, as a project holding one UML class diagram (UML 1.4 today,
+  converted to the latest version of UML once it is implemented, §2); saving it writes
   the **new project format** (§5), never the old one. A conversion of a whole folder of `.sly` files is offered too.
   Adding a notation, a version of UML or a type of diagram never breaks this rule.
 - **Conversion of an old file** (decided by the maintainer, 2026-11-29): the user is told **clearly**, before the
@@ -74,15 +76,15 @@ codebase. All rules below are **mandatory** unless explicitly overridden by a hu
   - `ch.heig.sipa.slyum.model` — the models, no JavaFX: `model.project` (project, models, diagrams and their
     classification — `Notation`, `DiagramType` —, layout of the elements in a diagram: positions, sizes, colours,
     routes of the links), and one package per notation (§2):
-    `model.uml14` (today the class diagram: `ClassModel`, entities `ClassEntity`, `InterfaceEntity`, `EnumEntity`,
+    `model.uml` (today the class diagram: `ClassModel`, entities `ClassEntity`, `InterfaceEntity`, `EnumEntity`,
     `AssociationClass`; members `Attribute`, `Method` (constructors included), `Parameter`, `EnumValue`; `Type`,
     `Visibility`; relations `Binary` (with its `AggregationKind`: association, aggregation, composition), `Multi`,
     `Inheritance`, `InnerClass`, `Dependency`, `Role`, `Multiplicity`; name validation, `ModelException` and
-    `ValidationError`), later `model.uml25`, `model.merise`, `model.er`. The notes are `model.project.Note`.
+    `ValidationError`), later `model.merise`, `model.mads`, `model.er`. The notes are `model.project.Note`.
   - `ch.heig.sipa.slyum.history` — undo / redo of the changes (`History`, snapshots of the project). No JavaFX.
   - `ch.heig.sipa.slyum.geometry` — points, dimensions, rectangles, lines and colours (`Rgb`) of the diagrams. No
     JavaFX.
-  - `ch.heig.sipa.slyum.render` — the drawing surface of a diagram (`Painter`, text measures); `render.uml14`, the
+  - `ch.heig.sipa.slyum.render` — the drawing surface of a diagram (`Painter`, text measures); `render.uml`, the
     figures of the class diagram (`ClassDiagramFigures`, `EntityFigure`, `LinkFigure`, `NoteFigure`); `render.export`,
     its exports (SVG, EPS, PDF, PNG). No JavaFX.
   - `ch.heig.sipa.slyum.persistence` — the project format (reader, writer, schema), the importer of the legacy `.sly`
@@ -104,14 +106,14 @@ silently choosing one.
 
 | Notation | Source of truth | Status |
 |----------|-----------------|--------|
-| UML 1.4 | OMG *Unified Modeling Language Specification*, version 1.4 (formal/01-09-67), chapter 3 "UML Notation Guide" | Class diagram implemented; other diagrams to do |
-| UML 2.5.1 | OMG *Unified Modeling Language*, version 2.5.1 (formal/17-12-05) | To do |
+| UML 1.4 | OMG *Unified Modeling Language Specification*, version 1.4 (formal/01-09-67), chapter 3 "UML Notation Guide" | Class diagram implemented, to be converted to UML 2.5.1 when it is opened once UML 2.5.1 is implemented; no other diagram in UML 1.4 |
+| UML 2.5.1 | OMG *Unified Modeling Language*, version 2.5.1 (formal/17-12-05) | To do: the latest version of UML, followed by Slyum (notation `uml`); notations of UML 1.4 to keep, decision pending |
 | Merise | Reference work to be fixed by the maintainer | To do; decision pending |
 | PowerDesigner import | Formats of the files of PowerDesigner (`.mcd`, `.mld`, `.mpd`, `.pdm`, XML form) | To do; versions supported to be fixed by the maintainer |
 | MADS | Reference work to be fixed by the maintainer | To do; decision pending |
 | Entity-relationship | P. P. Chen, *The Entity-Relationship Model — Toward a Unified View of Data*, ACM TODS 1(1), 1976, unless the maintainer fixes another reference | To do; decision pending |
 
-Each notation lives in its own model package (`model.uml14`, `model.uml25`, `model.merise`, `model.mads`,
+Each notation lives in its own model package (`model.uml`, for the latest version of UML, `model.merise`, `model.mads`,
 `model.er`) on a common core (`model.project`: project, models, diagrams, identifiers); the diagram framework of the
 `app` and the `Painter` are shared by every notation. Each diagram is classified by its `DiagramType`, which names its
 `Notation` and its kind; a type is declared only when it is implemented, and a diagram never changes its type.
@@ -142,9 +144,11 @@ Section "Static Structure Diagrams" of the specification. The rules relevant to 
 - Never change the notation of an element without the maintainer: the diagrams are used to teach UML.
 - Every rule of notation or of validation implemented in the code is covered by a test whose `@DisplayName` names it
   (e.g. `"Multiplicity: the lower bound cannot exceed the upper bound"`).
-- The notation (and the version of UML) is a property of each model of the project: adding UML 2.5.1 never changes
-  the behaviour of the elements of UML 1.4. A conversion from one notation to another, if requested, is an explicit
-  command that creates a new model, never an implicit change.
+- The notation (and the version of UML) is a property of each model of the project. Slyum follows the latest version
+  of UML (decided by the maintainer, 2026-12-07): a diagram of an older version of UML is converted to the latest one
+  when it is opened, without loss, the corrections made listed to the user, and it always opens, never blocked; each
+  conversion is covered by tests with diagrams of the older version. A conversion from one notation to another (e.g.
+  UML to Merise), if requested, is an explicit command that creates a new model, never an implicit change.
 - Every other diagram or notation gets its table of rules in this section, citing its source, before it is
   implemented.
 
@@ -284,8 +288,9 @@ later".
   - **Legacy format** `.sly` (XML, described by [`doc/DescriptionFileXML.xsd`](doc/DescriptionFileXML.xsd)): read
     only, by a dedicated importer (`persistence.legacy`), for the files of every released version (§1); never written.
   - **Project format** (new, extension `.slyum`, decided by the maintainer, 2026-11-30): a ZIP archive holding a `project.xml` (the
-    project, its models and diagrams — each `<diagram>` with its type, attribute `type` such as `uml14.class`, a UML
-    1.4 class diagram when it is missing, an unknown type rejected —, with a `formatVersion`, described by an XSD)
+    project, its models and diagrams — each `<diagram>` with its type, attribute `type` such as `uml.class`, a UML
+    class diagram when it is missing (`uml14.class` of 6.0.0-alpha.1 read as `uml.class`), an unknown type
+    rejected —, with a `formatVersion`, described by an XSD)
     and, later, the resources of the project. Once a version of the application is released — a pre-release included — every change of its schema
     increments the format version
     and adds an explicit conversion of the older versions in the reader, covered by tests with files of every older
@@ -585,7 +590,7 @@ slyum/
     ├── main/java/
     │   ├── module-info.java        # JPMS module ch.heig.sipa.slyum
     │   └── ch/heig/sipa/slyum/
-    │       ├── model/              # Project and models per notation: project, uml14, uml25, merise, mads, er (no JavaFX)
+    │       ├── model/              # Project and models per notation: project, uml, merise, mads, er (no JavaFX)
     │       ├── history/            # Undo / redo (no JavaFX)
     │       ├── geometry/           # Points, rectangles, colours (no JavaFX)
     │       ├── render/             # Drawing surface and exports SVG, EPS, PDF (no JavaFX)

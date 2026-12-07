@@ -9,7 +9,7 @@ view: it shows some elements of the model, with its own layout. The same class c
 change of its name or of its members is seen in all of them.
 
 Each diagram has a notation and a type, shown as a tag next to its name in the project tree:
-`[UML 1.4 · classes]`. The class diagram of UML 1.4 is the only type yet.
+`[UML · classes]`. The UML class diagram is the only type yet.
 
 ## Manage the diagrams
 

@@ -7,8 +7,8 @@ import ch.heig.sipa.slyum.render.FontSpec;
 import ch.heig.sipa.slyum.render.LineStyle;
 import ch.heig.sipa.slyum.render.Painter;
 import ch.heig.sipa.slyum.render.TextMeasurer;
-import ch.heig.sipa.slyum.render.uml14.ClassDiagramFigures;
-import ch.heig.sipa.slyum.render.uml14.DiagramStyle;
+import ch.heig.sipa.slyum.render.uml.ClassDiagramFigures;
+import ch.heig.sipa.slyum.render.uml.DiagramStyle;
 
 import java.util.ArrayList;
 import java.util.List;

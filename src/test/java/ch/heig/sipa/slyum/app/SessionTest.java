@@ -2,7 +2,7 @@ package ch.heig.sipa.slyum.app;
 
 import ch.heig.sipa.slyum.model.project.Diagram;
 import ch.heig.sipa.slyum.model.project.Project;
-import ch.heig.sipa.slyum.model.uml14.ClassEntity;
+import ch.heig.sipa.slyum.model.uml.ClassEntity;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 

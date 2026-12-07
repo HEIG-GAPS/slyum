@@ -15,11 +15,11 @@ package ch.heig.sipa.slyum.model.project;
  */
 public enum Notation {
 
-  /** UML 1.4, OMG formal/01-09-67: the class diagram is implemented. */
-  UML_14("uml14"),
-
-  /** UML 2.5.1, OMG formal/17-12-05: to do. */
-  UML_251("uml251"),
+  /**
+   * UML, followed in its latest version (decided by the maintainer, 2026-12-07), today OMG UML 2.5.1, formal/17-12-05:
+   * the class diagram is implemented, still in the notation of UML 1.4 (OMG formal/01-09-67) until its conversion.
+   */
+  UML("uml"),
 
   /** Merise: to do, reference work to be fixed by the maintainer. */
   MERISE("merise"),
@@ -45,7 +45,7 @@ public enum Notation {
   /**
    * Returns the identifier written in the project files and used by the keys of the texts of the interface.
    *
-   * @return the identifier, lower case letters and digits, e.g. {@code uml14}.
+   * @return the identifier, lower case letters and digits, e.g. {@code uml}.
    */
   public String id() {
     return id;

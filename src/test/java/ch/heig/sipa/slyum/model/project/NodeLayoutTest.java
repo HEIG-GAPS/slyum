@@ -2,7 +2,7 @@ package ch.heig.sipa.slyum.model.project;
 
 import ch.heig.sipa.slyum.geometry.Rectangle;
 import ch.heig.sipa.slyum.geometry.Rgb;
-import ch.heig.sipa.slyum.model.uml14.EntityDisplay;
+import ch.heig.sipa.slyum.model.uml.EntityDisplay;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 

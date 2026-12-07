@@ -8,27 +8,27 @@ import ch.heig.sipa.slyum.model.project.MultiLayout;
 import ch.heig.sipa.slyum.model.project.NodeLayout;
 import ch.heig.sipa.slyum.model.project.Note;
 import ch.heig.sipa.slyum.model.project.Project;
-import ch.heig.sipa.slyum.model.uml14.AggregationKind;
-import ch.heig.sipa.slyum.model.uml14.AssociationClass;
-import ch.heig.sipa.slyum.model.uml14.Attribute;
-import ch.heig.sipa.slyum.model.uml14.Binary;
-import ch.heig.sipa.slyum.model.uml14.ClassEntity;
-import ch.heig.sipa.slyum.model.uml14.ClassModel;
-import ch.heig.sipa.slyum.model.uml14.Dependency;
-import ch.heig.sipa.slyum.model.uml14.EntityDisplay;
-import ch.heig.sipa.slyum.model.uml14.EnumEntity;
-import ch.heig.sipa.slyum.model.uml14.EnumValue;
-import ch.heig.sipa.slyum.model.uml14.Inheritance;
-import ch.heig.sipa.slyum.model.uml14.InterfaceEntity;
-import ch.heig.sipa.slyum.model.uml14.Method;
-import ch.heig.sipa.slyum.model.uml14.Multi;
-import ch.heig.sipa.slyum.model.uml14.Multiplicity;
-import ch.heig.sipa.slyum.model.uml14.Parameter;
-import ch.heig.sipa.slyum.model.uml14.Type;
-import ch.heig.sipa.slyum.model.uml14.Visibility;
+import ch.heig.sipa.slyum.model.uml.AggregationKind;
+import ch.heig.sipa.slyum.model.uml.AssociationClass;
+import ch.heig.sipa.slyum.model.uml.Attribute;
+import ch.heig.sipa.slyum.model.uml.Binary;
+import ch.heig.sipa.slyum.model.uml.ClassEntity;
+import ch.heig.sipa.slyum.model.uml.ClassModel;
+import ch.heig.sipa.slyum.model.uml.Dependency;
+import ch.heig.sipa.slyum.model.uml.EntityDisplay;
+import ch.heig.sipa.slyum.model.uml.EnumEntity;
+import ch.heig.sipa.slyum.model.uml.EnumValue;
+import ch.heig.sipa.slyum.model.uml.Inheritance;
+import ch.heig.sipa.slyum.model.uml.InterfaceEntity;
+import ch.heig.sipa.slyum.model.uml.Method;
+import ch.heig.sipa.slyum.model.uml.Multi;
+import ch.heig.sipa.slyum.model.uml.Multiplicity;
+import ch.heig.sipa.slyum.model.uml.Parameter;
+import ch.heig.sipa.slyum.model.uml.Type;
+import ch.heig.sipa.slyum.model.uml.Visibility;
 import ch.heig.sipa.slyum.render.FixedMeasurer;
-import ch.heig.sipa.slyum.render.uml14.ClassDiagramFigures;
-import ch.heig.sipa.slyum.render.uml14.DiagramStyle;
+import ch.heig.sipa.slyum.render.uml.ClassDiagramFigures;
+import ch.heig.sipa.slyum.render.uml.DiagramStyle;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -137,7 +137,7 @@ final class DiagramSearchTest {
    * @param x the abscissa of its figure.
    * @param y the ordinate of its figure.
    */
-  private void place(final ch.heig.sipa.slyum.model.uml14.Entity entity, final double x, final double y) {
+  private void place(final ch.heig.sipa.slyum.model.uml.Entity entity, final double x, final double y) {
     diagram.putNode(entity.getId(), new NodeLayout(new Rectangle(x, y, WIDTH, 0), COLOR, EntityDisplay.DEFAULT));
   }
 

@@ -57,7 +57,7 @@ secondo.
 
 L’albero elenca, sotto il progetto:
 
-- **Diagrammi**: ciascuno con un’etichetta che indica la sua notazione e il suo tipo, p. es. `[UML 1.4 · classi]`.
+- **Diagrammi**: ciascuno con un’etichetta che indica la sua notazione e il suo tipo, p. es. `[UML · classi]`.
   Fate doppio clic su un diagramma, o selezionatelo e premete Invio, per aprirlo; F2 o il suo menu contestuale lo
   rinomina.
 - **Classificatori** e **Relazioni**: ogni elemento del modello, che sia mostrato in un diagramma o no. Selezionarne

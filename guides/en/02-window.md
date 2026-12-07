@@ -55,7 +55,7 @@ A link can also be drawn by two clicks instead of a drag: one on its first eleme
 
 The tree lists, under the project:
 
-- **Diagrams**: each with a tag giving its notation and type, e.g. `[UML 1.4 · classes]`. Double-click a diagram, or
+- **Diagrams**: each with a tag giving its notation and type, e.g. `[UML · classes]`. Double-click a diagram, or
   select it and press Enter, to open it; F2 or its context menu renames it.
 - **Classifiers** and **Relations**: every element of the model, whether it is shown in a diagram or not. Selecting
   one selects it in the diagram. Its context menu **Add to the current diagram** shows it in the open diagram; you can

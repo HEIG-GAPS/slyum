@@ -17,9 +17,9 @@ final class NotationTest {
    * The notations of the roadmap are declared, each with a stable identifier.
    */
   @Test
-  @DisplayName("Notation: UML 1.4, UML 2.5.1, Merise, MADS and ER are declared with stable identifiers")
+  @DisplayName("Notation: UML, Merise, MADS and ER are declared with stable identifiers")
   void testIdentifiers() {
-    assertEquals(List.of("uml14", "uml251", "merise", "mads", "er"),
+    assertEquals(List.of("uml", "merise", "mads", "er"),
                  Arrays.stream(Notation.values()).map(Notation::id).toList());
   }
 

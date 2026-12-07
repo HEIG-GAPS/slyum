@@ -1,9 +1,9 @@
 package ch.heig.sipa.slyum.model.project;
 
-import ch.heig.sipa.slyum.model.uml14.ClassDisplay;
-import ch.heig.sipa.slyum.model.uml14.ClassModel;
-import ch.heig.sipa.slyum.model.uml14.ModelListener;
-import ch.heig.sipa.slyum.model.uml14.UmlElement;
+import ch.heig.sipa.slyum.model.uml.ClassDisplay;
+import ch.heig.sipa.slyum.model.uml.ClassModel;
+import ch.heig.sipa.slyum.model.uml.ModelListener;
+import ch.heig.sipa.slyum.model.uml.UmlElement;
 
 import java.util.ArrayList;
 import java.util.List;

@@ -9,7 +9,7 @@ Diagramm ist eine Ansicht: Es zeigt einige Elemente des Modells, mit seiner eige
 mehreren Diagrammen erscheinen; eine Änderung ihres Namens oder ihrer Mitglieder ist in allen zu sehen.
 
 Jedes Diagramm hat eine Notation und einen Typ, die als Markierung neben seinem Namen im Projektbaum angezeigt
-werden: `[UML 1.4 · Klassen]`. Das Klassendiagramm der UML 1.4 ist bisher der einzige Typ.
+werden: `[UML · Klassen]`. Das UML-Klassendiagramm ist bisher der einzige Typ.
 
 ## Die Diagramme verwalten
 

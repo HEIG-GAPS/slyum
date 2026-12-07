@@ -23,11 +23,11 @@ import java.util.Optional;
  */
 public enum DiagramType {
 
-  /** The class diagram of UML 1.4 ("Static Structure Diagrams" of the UML Notation Guide). */
-  UML14_CLASS(Notation.UML_14, "class");
+  /** The class diagram of UML ("Static Structure Diagrams" of the UML Notation Guide of UML 1.4 today). */
+  UML_CLASS(Notation.UML, "class");
 
   /** The type of a diagram created without a type, and of the diagrams of the files without type (Slyum 5.x). */
-  public static final DiagramType DEFAULT = UML14_CLASS;
+  public static final DiagramType DEFAULT = UML_CLASS;
 
   /** The notation. */
   private final Notation notation;
@@ -57,7 +57,7 @@ public enum DiagramType {
   /**
    * Returns the identifier written in the project files and used by the keys of the texts of the interface.
    *
-   * @return the identifier of the notation, a dot and the kind of diagram, e.g. {@code uml14.class}.
+   * @return the identifier of the notation, a dot and the kind of diagram, e.g. {@code uml.class}.
    */
   public String id() {
     return notation.id() + "." + kind;

@@ -3,7 +3,7 @@ package ch.heig.sipa.slyum.model.project;
 import ch.heig.sipa.slyum.geometry.Point;
 import ch.heig.sipa.slyum.geometry.Rectangle;
 import ch.heig.sipa.slyum.geometry.Rgb;
-import ch.heig.sipa.slyum.model.uml14.EntityDisplay;
+import ch.heig.sipa.slyum.model.uml.EntityDisplay;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -109,14 +109,14 @@ final class DiagramTest {
   }
 
   /**
-   * A diagram has a type, the class diagram of UML 1.4 by default.
+   * A diagram has a type, the UML class diagram by default.
    */
   @Test
-  @DisplayName("Diagram: a diagram has a type, fixed at its creation, the UML 1.4 class diagram by default")
+  @DisplayName("Diagram: a diagram has a type, fixed at its creation, the UML class diagram by default")
   void testType() {
     assertAll(
-        () -> assertSame(DiagramType.UML14_CLASS, new Diagram("Main").getType()),
-        () -> assertSame(DiagramType.UML14_CLASS, new Diagram("Main", DiagramType.UML14_CLASS).getType()),
+        () -> assertSame(DiagramType.UML_CLASS, new Diagram("Main").getType()),
+        () -> assertSame(DiagramType.UML_CLASS, new Diagram("Main", DiagramType.UML_CLASS).getType()),
         () -> assertThrows(NullPointerException.class, () -> new Diagram("Main", null)),
         () -> assertThrows(NullPointerException.class, () -> new Diagram(null, DiagramType.DEFAULT)));
   }

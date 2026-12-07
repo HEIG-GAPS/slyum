@@ -9,7 +9,7 @@ Un diagramme est une vue : il montre certains éléments du modèle, avec sa pro
 apparaître dans plusieurs diagrammes ; une modification de son nom ou de ses membres se voit dans tous.
 
 Chaque diagramme a une notation et un type, affichés comme une étiquette à côté de son nom dans l’arbre du projet :
-`[UML 1.4 · classes]`. Le diagramme de classes d’UML 1.4 est pour l’instant le seul type.
+`[UML · classes]`. Le diagramme de classes UML est pour l’instant le seul type.
 
 ## Gérer les diagrammes
 

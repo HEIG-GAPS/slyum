@@ -4,8 +4,8 @@ import ch.heig.sipa.slyum.geometry.Dimension;
 import ch.heig.sipa.slyum.geometry.Rectangle;
 import ch.heig.sipa.slyum.render.Painter;
 import ch.heig.sipa.slyum.render.TextMeasurer;
-import ch.heig.sipa.slyum.render.uml14.ClassDiagramFigures;
-import ch.heig.sipa.slyum.render.uml14.DiagramStyle;
+import ch.heig.sipa.slyum.render.uml.ClassDiagramFigures;
+import ch.heig.sipa.slyum.render.uml.DiagramStyle;
 
 import java.io.IOException;
 import java.io.OutputStream;

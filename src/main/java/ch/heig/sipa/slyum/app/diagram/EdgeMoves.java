@@ -4,11 +4,11 @@ import ch.heig.sipa.slyum.geometry.Point;
 import ch.heig.sipa.slyum.geometry.Rectangle;
 import ch.heig.sipa.slyum.model.project.Diagram;
 import ch.heig.sipa.slyum.model.project.EdgeLayout;
-import ch.heig.sipa.slyum.model.uml14.ClassModel;
-import ch.heig.sipa.slyum.model.uml14.Relation;
-import ch.heig.sipa.slyum.render.uml14.ClassDiagramFigures;
-import ch.heig.sipa.slyum.render.uml14.EntityFigure;
-import ch.heig.sipa.slyum.render.uml14.LinkFigure;
+import ch.heig.sipa.slyum.model.uml.ClassModel;
+import ch.heig.sipa.slyum.model.uml.Relation;
+import ch.heig.sipa.slyum.render.uml.ClassDiagramFigures;
+import ch.heig.sipa.slyum.render.uml.EntityFigure;
+import ch.heig.sipa.slyum.render.uml.LinkFigure;
 
 import java.util.ArrayList;
 import java.util.List;

@@ -1,6 +1,6 @@
 package ch.heig.sipa.slyum.app;
 
-import ch.heig.sipa.slyum.model.uml14.ModelException;
+import ch.heig.sipa.slyum.model.uml.ModelException;
 import ch.heig.sipa.slyum.persistence.FileFormatException;
 import ch.heig.sipa.slyum.update.UpdateException;
 

@@ -2,8 +2,8 @@ package ch.heig.sipa.slyum.app.diagram;
 
 import ch.heig.sipa.slyum.model.project.Diagram;
 import ch.heig.sipa.slyum.model.project.Project;
-import ch.heig.sipa.slyum.model.uml14.ClassModel;
-import ch.heig.sipa.slyum.model.uml14.Entity;
+import ch.heig.sipa.slyum.model.uml.ClassModel;
+import ch.heig.sipa.slyum.model.uml.Entity;
 
 import java.util.ArrayList;
 import java.util.List;

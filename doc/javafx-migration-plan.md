@@ -41,7 +41,7 @@ Other observations:
   `persistence`, `update` without any graphical toolkit; `app` in JavaFX. No Swing, no AWT: the module does not
   require `java.desktop`.
 - Same features as 5.x, on the notion of **project** ([`AGENTS.md`](../AGENTS.md) §1): a project holds models and
-  diagrams; the model is split into `model.project` (common core and layout of the diagrams) and `model.uml14` (the
+  diagrams; the model is split into `model.project` (common core and layout of the diagrams) and `model.uml` (the
   class diagram of 5.x), so that the other diagrams and notations of the roadmap (§7) plug into the same framework.
 - A new **project format** (ZIP + `project.xml`, versioned); the `.sly` files of every released version are
   **imported** (read only) and converted into it, one by one or a whole folder at once. The original files are never
@@ -105,7 +105,7 @@ two toolkits never run together.
 
 ### Phase 1 — Repackaging and toolkit-free core
 
-- `git mv` of every package under `ch.heig.sipa.slyum` (`classDiagram` → `model.uml14`, `change` → `history`, …); `model.project` (project, diagrams, layout of the elements) introduced, so that the graphic components read and write their geometry in the model, the
+- `git mv` of every package under `ch.heig.sipa.slyum` (`classDiagram` → `model.uml`, `change` → `history`, …); `model.project` (project, diagrams, layout of the elements) introduced, so that the graphic components read and write their geometry in the model, the
   history of the files kept.
 - `geometry` (`Point`, `Rectangle`, `Dimension`, `Polygon`, `Line`, `Rgb`) and `render` (`Painter`, `FontSpec`,
   `TextMeasurer`, `Stroke`) with their tests.
@@ -115,7 +115,7 @@ two toolkits never run together.
 
 ### Phase 2 — Diagram on a JavaFX canvas
 
-- `graphic` → `render.uml14` (figures painted through `Painter`) and `app.diagram` (events of JavaFX).
+- `graphic` → `render.uml` (figures painted through `Painter`) and `app.diagram` (events of JavaFX).
 - `DiagramView` (canvas, scroll, zoom, grid, rubber band), `FxPainter`, `FxTextMeasurer`.
 - Context menus (`ContextMenu`) and inline edition (`TextField` overlay).
 - Factories of the tools (creation of the entities and the relations by click / drag).
@@ -193,13 +193,16 @@ on GitHub ([`AGENTS.md`](../AGENTS.md) §7): `slyum-6.0.0-alpha.N` while feature
 
 | Topic | Risk / decision | Status |
 |---|---|---|
-| Opening from the Finder | JavaFX has no open-file events on macOS; only `java.awt.Desktop` (forbidden) provides them | Decision of the maintainer pending ([`DESIGN.md`](../DESIGN.md) §14) |
+| Opening from the Finder | JavaFX has no open-file events on macOS; `java.awt.Desktop` receives them only when AWT starts before JavaFX, which breaks the menu bar of the system, `apple.laf.useScreenMenuBar` and NSMenuFX not restoring it (tested 2026-12-07, JDK 25.0.5.1, JavaFX 25.0.5.1 and 27.0.1.1) | Limitation accepted (decided 2026-12-07, [`DESIGN.md`](../DESIGN.md) §14): tested again with each update of the JDK or of JavaFX |
 | Text measure | `Graphics2D` and JavaFX measure text differently: the widths of the entities change slightly; the saved bounds of 5.x stay valid (the entities are resized to their content when needed) | Accepted |
 | Clean diagram | 5.x had Edit › Clean diagram and a setting to clean the diagrams when a project is opened, which removed the graphic components left without an element | Dropped (decided 2026-12-07): an element removed from the model is hidden from every diagram with its relations and the lines of its notes, the reader of the project format rejects a reference to a missing element, and the importer of `.sly` files ignores the components without an element |
 | Gradients | 5.x paints the entities and the background with optional gradients | Dropped (decided 2026-12-04): the classifiers are filled with their colour |
 | EPS export | Batik + FOP removed; a simple PostScript back-end (`EpsPainter`) replaces them | Kept |
 | Shortcuts | Some shortcuts of 5.x conflict with the conventions of the systems ([`DESIGN.md`](../DESIGN.md) §14) | Decided (2026-11-30): the shortcuts of each system |
 | Name of the project format | Extension of the new format and MIME type, used by the file associations of the installers | Decided (2026-11-30): `.slyum`, `application/x-slyum-project` |
+| Version of UML | Two versions of UML side by side (1.4 complete, then 2.5.1) or the latest one only | Decided (2026-12-07): the latest version of UML, 2.5.1; the older diagrams converted when they are opened, without loss, never blocked; the diagrams other than the class diagram not implemented in UML 1.4 |
+| Types of the UML diagrams | Identifier of the UML notation and of its types: with a version (`uml14`, `uml25`) or without | Decided (2026-12-07): without version, notation `uml`, class diagram `uml.class`; `uml14.class`, written by 6.0.0-alpha.1, is still read as `uml.class`, the format version unchanged (an exception granted for the alpha) |
+| Notations of UML 1.4 | Notations of UML 1.4 taught at the HEIG-VD that must stay drawable once UML 2.5.1 is implemented (active class, physical components) | Decision of the maintainer pending |
 | Sources of truth of the new notations | Merise (reference work), MADS (reference work), Entity-relationship (reference), PowerDesigner (formats and versions) | Decision of the maintainer pending ([`AGENTS.md`](../AGENTS.md) §2) |
 | Windows on ARM | JavaFX publishes no `win-aarch64` artifact on Maven Central (25.0.5.1 up to 28-ea checked): no installer `windows-aarch64` can be built; the job is commented out in `release.yml` | Decision of the maintainer pending (another JavaFX distribution, or the target dropped) |
 | GitLab CI | Runner tag (`docker`?) and the variables `GITHUB_SYNC_TOKEN`, `GITHUB_SYNC_NAME`, `GITHUB_SYNC_EMAIL` to create; tags `slyum-*` protected | To do by the maintainer |
@@ -213,7 +216,7 @@ on GitHub ([`AGENTS.md`](../AGENTS.md) §7): `slyum-6.0.0-alpha.N` while feature
 | Phase | Status |
 |---|---|
 | 0 — Foundations | Done: documents, wiki submodule, `pom.xml`, Checkstyle, legacy build files removed, legacy sources under `legacy/`; automatic update (phase 6, core) ported from Jass Tournament with its tests |
-| 1 — Repackaging and toolkit-free core | Done for `geometry`, `model.uml14` (100 % covered), `model.project`; integrity gaps of the model listed in §8 |
+| 1 — Repackaging and toolkit-free core | Done for `geometry`, `model.uml` (100 % covered), `model.project`; integrity gaps of the model listed in §8 |
 | 2 — Diagram on a JavaFX canvas | First version: `render` (Painter, figures of the classifiers, links, notes, n-ary associations, hit test), `app.diagram` (canvas, selection, move, resize, tools, two-click links, inline edition, context menu, zoom) |
 | 3 — Application shell | First version: `Launcher`, `SlyumApplication`, `MainWindow` (menus per system, tools, tree, tabs, properties, status bar, recent projects, drag and drop, settings, about), `Session` with undo/redo by snapshots, conversion with warning and copy, folder conversion, search (#113), duplicate, printing and page setup; the remaining features of 5.x ported on 2026-12-04 (alignment, order of drawing, reversal of a relation, overrides and implementations, note attached, flags and order of a member from the diagram, zoom to the selection, folder of the project, file changed elsewhere, user manual in `guides/` and notes of the version, the settings of the diagrams); "Clean diagram" (no layout of a missing element can remain, decided 2026-12-07), the grips mode, the zoom presets and the copy as an image dropped |
 | 4 — Persistence, exports, printing | Done: `.sly` importer (41 files of 2011–2023), project format (ZIP + XSD, lossless round trip of every file), conversion with copy, folder conversion, exports PNG/SVG/EPS/PDF (`render.export`, 100 % covered), printing on one page through `javafx.print` (`Printing`, printer of the system behind `Dialogs.Natives`) |
@@ -227,25 +230,25 @@ on GitHub ([`AGENTS.md`](../AGENTS.md) §7): `slyum-6.0.0-alpha.N` while feature
 
 ## 7. Roadmap after the migration
 
-Decided by the maintainer on 2026-11-29, MADS added on 2026-12-01 ([`AGENTS.md`](../AGENTS.md) §1). Each step starts
+Decided by the maintainer on 2026-11-29, MADS added on 2026-12-01, the step "UML 1.4 complete" dropped on
+2026-12-07 for the latest version of UML ([`AGENTS.md`](../AGENTS.md) §1). Each step starts
 with the table of the rules of its notation in [`AGENTS.md`](../AGENTS.md) §2, citing its source of truth; the details
 of each step are specified with the maintainer before it starts.
 
 | Step | Content | Prerequisites |
 |---|---|---|
 | R1 — Projects | Project explorer (models, diagrams), several diagrams per project, a model element shown in several diagrams, diagram of a given type created from the project; started: the diagrams form a flat typed list (decided 2026-12-01), each with its `DiagramType` (notation and kind) saved in the project format and shown as a tag in the tree, the UML 1.4 class diagram being the only type yet | Phases 1–4 (model `model.project`, project format) |
-| R2 — UML 1.4 complete | Use case, object, sequence, collaboration, statechart, activity, component and deployment diagrams, on the shared model of UML 1.4 | R1 |
-| R3 — UML 2.5.1 | Model `model.uml25`; structure diagrams (class, object, package, composite structure, component, deployment, profile) and behaviour diagrams (use case, activity, state machine, sequence, communication, timing, interaction overview); explicit conversion of a UML 1.4 model into UML 2.5.1 | R1, R2 (framework of the behaviour diagrams) |
-| R4 — Merise | Model `model.merise`: MCD (entities, associations, cardinalities, CIF), MLD and MPD derived from the MCD, treatment models (MCT, MOT); generation of SQL if requested | R1; source of truth fixed |
-| R5 — PowerDesigner import | Importers of the conceptual and physical models of PowerDesigner into a Merise project | R4; formats and versions fixed |
-| R6 — MADS | Model `model.mads`, in the notation of the reference work fixed by the maintainer; its types of diagram added to `DiagramType` | R1; source of truth fixed |
-| R7 — Entity-relationship | Model `model.er`: entities, relationships, attributes, keys, cardinalities, weak entities, in the notation of the reference fixed | R1; source of truth fixed |
+| R2 — UML 2.5.1 | The latest version of UML, followed by Slyum (decided 2026-12-07): the model `model.uml` brought to UML 2.5.1; the class diagram first, the UML 1.4 class diagrams (`.slyum` and `.sly`) converted when they are opened, without loss, the corrections listed to the user (place of the multiplicity of an attribute, keywords of dependency removed by 2.5.1); then the other structure diagrams (object, package, composite structure, component, deployment, profile) and the behaviour diagrams (use case, activity, state machine, sequence, communication, timing, interaction overview), none of them in UML 1.4 | R1; notations of UML 1.4 to keep, fixed by the maintainer |
+| R3 — Merise | Model `model.merise`: MCD (entities, associations, cardinalities, CIF), MLD and MPD derived from the MCD, treatment models (MCT, MOT); generation of SQL if requested | R1; source of truth fixed |
+| R4 — PowerDesigner import | Importers of the conceptual and physical models of PowerDesigner into a Merise project | R3; formats and versions fixed |
+| R5 — MADS | Model `model.mads`, in the notation of the reference work fixed by the maintainer; its types of diagram added to `DiagramType` | R1; source of truth fixed |
+| R6 — Entity-relationship | Model `model.er`: entities, relationships, attributes, keys, cardinalities, weak entities, in the notation of the reference fixed | R1; source of truth fixed |
 
 ---
 
 ## 8. Gaps found in the model (fixed)
 
-Found by the tests of `model.uml14`, fixed on 2026-12-04 with a test naming each rule:
+Found by the tests of `model.uml`, fixed on 2026-12-04 with a test naming each rule:
 
 - The setters of the relations (`Role.setEntity`, `Inheritance`, `InnerClass`, `Dependency`,
   `AssociationClass.setAssociation`, `Multi.addEntity`) check that the classifier or the association is in the model
@@ -265,7 +268,7 @@ cited in `changelog.md`: the release workflow closes the open issues cited in th
 
 | Issue | Subject | Status in 6.0 |
 |---|---|---|
-| #58 | Open a project by opening its file | File associations of the installers (`.sly`, then the project format) and file given on the command line; on macOS, the open events of the Finder wait for the decision of [`DESIGN.md`](../DESIGN.md) §14 |
+| #58 | Open a project by opening its file | Fixed on Windows and Linux: file associations of the installers (`.slyum`, `.sly`) and file given on the command line; on macOS, a double-click starts Slyum without opening the file, a limitation of JavaFX ([`DESIGN.md`](../DESIGN.md) §14) |
 | #84 | Notifications of the model sent too often | Fixed by the architecture: typed listeners, one refresh per change, one snapshot per action |
 | #96 | Elements sorted in the saved file | Fixed: the project format writes the elements by identifier, the same project always as the same bytes (`ProjectWriter`, fixed ZIP date) |
 | #108 | Notes on several lines | Fixed: a note is edited in a text area (Shortcut+Enter validates) and drawn line by line; formatted text (bold, lists) not planned |
@@ -300,5 +303,5 @@ Protocol (MCP).
   ([`AGENTS.md`](../AGENTS.md) §5).
 - **Security**: the tools read and write only the files whose paths the agent gives, inside the folders allowed by
   the command line (`--mcp --allow <folder>`); no execution of content, the same limits of size as the application.
-- **Order**: after the migration (phase 8), before the roadmap R1–R7, so that the new notations are added to the server
+- **Order**: after the migration (phase 8), before the roadmap R1–R6, so that the new notations are added to the server
   as they come.

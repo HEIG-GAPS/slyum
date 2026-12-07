@@ -40,7 +40,9 @@ Ogni modifica può essere annullata con Modifica › Annulla (⌘Z su macOS, Ctr
 - **File › Salva** (⌘S / Ctrl+S) salva il progetto. Un progetto di Slyum 6 è un unico file con l’estensione
   `.slyum`. **File › Salva con nome…** lo salva con un altro nome.
 - **File › Apri…** (⌘O / Ctrl+O) apre un progetto, `.slyum`, o un file `.sly` di Slyum 5 (vedi
-  [Progetti di Slyum 5](10-old-projects.md)).
+  [Progetti di Slyum 5](10-old-projects.md)). Anche un file trascinato su una finestra di Slyum si apre.
+- Su Windows e Linux, un doppio clic su un file `.slyum` o `.sly` lo apre in Slyum. Su macOS, un doppio clic avvia
+  Slyum ma non apre ancora il file: trascinatelo sulla finestra, o usate **File › Apri…**.
 - **File › Progetti recenti** elenca i progetti aperti di recente; **Svuota l’elenco** lo svuota.
 - **File › Nuovo progetto** (⌘N / Ctrl+N) inizia un progetto vuoto; **File › Nuova finestra** (⇧⌘N / Ctrl+Shift+N)
   apre un’altra finestra, per lavorare su due progetti alla volta.

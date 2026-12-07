@@ -3,12 +3,12 @@ package ch.heig.sipa.slyum.persistence;
 import ch.heig.sipa.slyum.model.project.Diagram;
 import ch.heig.sipa.slyum.model.project.DiagramType;
 import ch.heig.sipa.slyum.model.project.Project;
-import ch.heig.sipa.slyum.model.uml14.AggregationKind;
-import ch.heig.sipa.slyum.model.uml14.AssociationClass;
-import ch.heig.sipa.slyum.model.uml14.Binary;
-import ch.heig.sipa.slyum.model.uml14.ClassEntity;
-import ch.heig.sipa.slyum.model.uml14.ClassModel;
-import ch.heig.sipa.slyum.model.uml14.Inheritance;
+import ch.heig.sipa.slyum.model.uml.AggregationKind;
+import ch.heig.sipa.slyum.model.uml.AssociationClass;
+import ch.heig.sipa.slyum.model.uml.Binary;
+import ch.heig.sipa.slyum.model.uml.ClassEntity;
+import ch.heig.sipa.slyum.model.uml.ClassModel;
+import ch.heig.sipa.slyum.model.uml.Inheritance;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -195,7 +195,7 @@ final class ProjectFormatTest {
   @DisplayName("Write: the type of each diagram is written as its identifier and read back")
   void testDiagramType() throws IOException {
     final Project project = new Project("Library");
-    project.addDiagram(new Diagram("Domain", DiagramType.UML14_CLASS));
+    project.addDiagram(new Diagram("Domain", DiagramType.UML_CLASS));
     final byte[] archive = bytes(project);
     final String document;
     try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(archive))) {
@@ -203,8 +203,8 @@ final class ProjectFormatTest {
       document = new String(zip.readAllBytes(), StandardCharsets.UTF_8);
     }
     assertAll(
-        () -> assertTrue(document.contains("<diagram name=\"Domain\" type=\"uml14.class\"")),
-        () -> assertEquals(DiagramType.UML14_CLASS,
+        () -> assertTrue(document.contains("<diagram name=\"Domain\" type=\"uml.class\"")),
+        () -> assertEquals(DiagramType.UML_CLASS,
                            ProjectFormat.read(new ByteArrayInputStream(archive)).getDiagrams().getFirst().getType()));
   }
 

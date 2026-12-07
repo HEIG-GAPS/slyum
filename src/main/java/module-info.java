@@ -19,12 +19,12 @@ module ch.heig.sipa.slyum {
   exports ch.heig.sipa.slyum.geometry;
   exports ch.heig.sipa.slyum.history;
   exports ch.heig.sipa.slyum.model.project;
-  exports ch.heig.sipa.slyum.model.uml14;
+  exports ch.heig.sipa.slyum.model.uml;
   exports ch.heig.sipa.slyum.persistence;
   exports ch.heig.sipa.slyum.persistence.legacy;
   exports ch.heig.sipa.slyum.render;
   exports ch.heig.sipa.slyum.render.export;
-  exports ch.heig.sipa.slyum.render.uml14;
+  exports ch.heig.sipa.slyum.render.uml;
   exports ch.heig.sipa.slyum.update;
   exports ch.heig.sipa.slyum.app to javafx.graphics;
   opens ch.heig.sipa.slyum.app to javafx.fxml;

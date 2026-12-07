@@ -10,35 +10,35 @@ import ch.heig.sipa.slyum.model.project.MultiLayout;
 import ch.heig.sipa.slyum.model.project.NodeLayout;
 import ch.heig.sipa.slyum.model.project.Note;
 import ch.heig.sipa.slyum.model.project.Project;
-import ch.heig.sipa.slyum.model.uml14.AggregationKind;
-import ch.heig.sipa.slyum.model.uml14.AssociationClass;
-import ch.heig.sipa.slyum.model.uml14.Attribute;
-import ch.heig.sipa.slyum.model.uml14.Binary;
-import ch.heig.sipa.slyum.model.uml14.ClassDisplay;
-import ch.heig.sipa.slyum.model.uml14.ClassEntity;
-import ch.heig.sipa.slyum.model.uml14.ClassModel;
-import ch.heig.sipa.slyum.model.uml14.Dependency;
-import ch.heig.sipa.slyum.model.uml14.Entity;
-import ch.heig.sipa.slyum.model.uml14.EntityDisplay;
-import ch.heig.sipa.slyum.model.uml14.EnumEntity;
-import ch.heig.sipa.slyum.model.uml14.EnumValue;
-import ch.heig.sipa.slyum.model.uml14.Inheritance;
-import ch.heig.sipa.slyum.model.uml14.InnerClass;
-import ch.heig.sipa.slyum.model.uml14.InterfaceEntity;
-import ch.heig.sipa.slyum.model.uml14.Method;
-import ch.heig.sipa.slyum.model.uml14.ModelException;
-import ch.heig.sipa.slyum.model.uml14.Multi;
-import ch.heig.sipa.slyum.model.uml14.Multiplicity;
-import ch.heig.sipa.slyum.model.uml14.Names;
-import ch.heig.sipa.slyum.model.uml14.Navigation;
-import ch.heig.sipa.slyum.model.uml14.Parameter;
-import ch.heig.sipa.slyum.model.uml14.ParametersView;
-import ch.heig.sipa.slyum.model.uml14.Role;
-import ch.heig.sipa.slyum.model.uml14.SimpleEntity;
-import ch.heig.sipa.slyum.model.uml14.Type;
-import ch.heig.sipa.slyum.model.uml14.UmlElement;
-import ch.heig.sipa.slyum.model.uml14.ViewEntity;
-import ch.heig.sipa.slyum.model.uml14.Visibility;
+import ch.heig.sipa.slyum.model.uml.AggregationKind;
+import ch.heig.sipa.slyum.model.uml.AssociationClass;
+import ch.heig.sipa.slyum.model.uml.Attribute;
+import ch.heig.sipa.slyum.model.uml.Binary;
+import ch.heig.sipa.slyum.model.uml.ClassDisplay;
+import ch.heig.sipa.slyum.model.uml.ClassEntity;
+import ch.heig.sipa.slyum.model.uml.ClassModel;
+import ch.heig.sipa.slyum.model.uml.Dependency;
+import ch.heig.sipa.slyum.model.uml.Entity;
+import ch.heig.sipa.slyum.model.uml.EntityDisplay;
+import ch.heig.sipa.slyum.model.uml.EnumEntity;
+import ch.heig.sipa.slyum.model.uml.EnumValue;
+import ch.heig.sipa.slyum.model.uml.Inheritance;
+import ch.heig.sipa.slyum.model.uml.InnerClass;
+import ch.heig.sipa.slyum.model.uml.InterfaceEntity;
+import ch.heig.sipa.slyum.model.uml.Method;
+import ch.heig.sipa.slyum.model.uml.ModelException;
+import ch.heig.sipa.slyum.model.uml.Multi;
+import ch.heig.sipa.slyum.model.uml.Multiplicity;
+import ch.heig.sipa.slyum.model.uml.Names;
+import ch.heig.sipa.slyum.model.uml.Navigation;
+import ch.heig.sipa.slyum.model.uml.Parameter;
+import ch.heig.sipa.slyum.model.uml.ParametersView;
+import ch.heig.sipa.slyum.model.uml.Role;
+import ch.heig.sipa.slyum.model.uml.SimpleEntity;
+import ch.heig.sipa.slyum.model.uml.Type;
+import ch.heig.sipa.slyum.model.uml.UmlElement;
+import ch.heig.sipa.slyum.model.uml.ViewEntity;
+import ch.heig.sipa.slyum.model.uml.Visibility;
 import ch.heig.sipa.slyum.persistence.FileFormatException;
 import ch.heig.sipa.slyum.persistence.FormatError;
 import ch.heig.sipa.slyum.persistence.XmlNode;
@@ -68,7 +68,7 @@ import java.util.regex.Pattern;
  * <p><b>Algorithm</b>, in the order of Slyum 5.x: the classes, interfaces and enumerations with their members; the
  * binary and n-ary associations whose ends exist; the association classes, attached to their association; the
  * associations left (an end being an association class); the generalizations and inner classes; the dependencies;
- * then each view becomes a class diagram of UML 1.4 ({@link DiagramType#UML14_CLASS}). A name that is not valid is
+ * then each view becomes a UML class diagram ({@link DiagramType#UML_CLASS}). A name that is not valid is
  * corrected ({@link Names#sanitize(String)}), a type that is not valid replaced, an element that refers to a missing
  * element or breaks a rule of UML left out; each correction is reported by a {@link Notice}. A file without view gets
  * a class diagram showing every classifier on a grid.</p>
@@ -498,7 +498,7 @@ public final class SlyImporter {
    */
   private void importView(final XmlNode node) {
     final Diagram diagram = new Diagram(node.attribute("name").filter(text -> !text.isBlank())
-                                            .orElse(defaultDiagramName), DiagramType.UML14_CLASS);
+                                            .orElse(defaultDiagramName), DiagramType.UML_CLASS);
     diagram.setOpen(bool(node, "open", true));
     diagram.setGridSize(Math.max(0, integerAttribute(node, "grid", Diagram.DEFAULT_GRID)));
     for (final XmlNode child : node.children()) {
@@ -625,7 +625,7 @@ public final class SlyImporter {
    * Creates a diagram showing every classifier on a grid, for a file without view.
    */
   private void createLayout() {
-    final Diagram diagram = new Diagram(defaultDiagramName, DiagramType.UML14_CLASS);
+    final Diagram diagram = new Diagram(defaultDiagramName, DiagramType.UML_CLASS);
     int index = 0;
     for (final Entity entity : model.getEntities()) {
       final int column = index % GRID_COLUMNS;

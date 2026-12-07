@@ -3,11 +3,11 @@ package ch.heig.sipa.slyum.app;
 import ch.heig.sipa.slyum.model.project.Diagram;
 import ch.heig.sipa.slyum.model.project.DiagramType;
 import ch.heig.sipa.slyum.model.project.Project;
-import ch.heig.sipa.slyum.model.uml14.AggregationKind;
-import ch.heig.sipa.slyum.model.uml14.Binary;
-import ch.heig.sipa.slyum.model.uml14.ClassEntity;
-import ch.heig.sipa.slyum.model.uml14.ClassModel;
-import ch.heig.sipa.slyum.model.uml14.UmlElement;
+import ch.heig.sipa.slyum.model.uml.AggregationKind;
+import ch.heig.sipa.slyum.model.uml.Binary;
+import ch.heig.sipa.slyum.model.uml.ClassEntity;
+import ch.heig.sipa.slyum.model.uml.ClassModel;
+import ch.heig.sipa.slyum.model.uml.UmlElement;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
 import javafx.scene.control.TreeCell;
@@ -214,9 +214,9 @@ final class ProjectTreeTest {
     final TreeCell<?> main = cells.stream().filter(cell -> "Main".equals(cell.getText())).findFirst().orElseThrow();
     final Label tag = (Label) main.getGraphic();
     assertAll(
-        () -> assertEquals("[UML 1.4 · classes]", tag.getText()),
+        () -> assertEquals("[UML · classes]", tag.getText()),
         () -> assertTrue(tag.getStyleClass().contains("diagram-type")),
-        () -> assertEquals("Main, class diagram, UML 1.4", main.getAccessibleText()),
+        () -> assertEquals("Main, class diagram, UML", main.getAccessibleText()),
         () -> assertTrue(cells.stream().filter(cell -> cell != main)
                               .allMatch(cell -> cell.getGraphic() == null && cell.getAccessibleText() == null)));
   }
@@ -227,7 +227,7 @@ final class ProjectTreeTest {
   @Test
   @DisplayName("Tree: the tag of the type of a diagram is translated, the name of the notation is not")
   void testDiagramTypeLanguages() {
-    final Diagram diagram = new Diagram("Domaine", DiagramType.UML14_CLASS);
+    final Diagram diagram = new Diagram("Domaine", DiagramType.UML_CLASS);
     final ProjectTree french = new ProjectTree(new Messages(Languages.FRENCH), opened::add, renamed::add,
                                                revealed::add, added::add);
     final ProjectTree german = new ProjectTree(new Messages(Languages.GERMAN), opened::add, renamed::add,
@@ -235,12 +235,12 @@ final class ProjectTreeTest {
     final ProjectTree italian = new ProjectTree(new Messages(Languages.ITALIAN), opened::add, renamed::add,
                                                 revealed::add, added::add);
     assertAll(
-        () -> assertEquals("[UML 1.4 · classes]", french.tag(DiagramType.UML14_CLASS)),
-        () -> assertEquals("Domaine, diagramme de classes, UML 1.4", french.accessibleText(diagram)),
-        () -> assertEquals("[UML 1.4 · Klassen]", german.tag(DiagramType.UML14_CLASS)),
-        () -> assertEquals("Domaine, Klassendiagramm, UML 1.4", german.accessibleText(diagram)),
-        () -> assertEquals("[UML 1.4 · classi]", italian.tag(DiagramType.UML14_CLASS)),
-        () -> assertEquals("Domaine, diagramma delle classi, UML 1.4", italian.accessibleText(diagram)));
+        () -> assertEquals("[UML · classes]", french.tag(DiagramType.UML_CLASS)),
+        () -> assertEquals("Domaine, diagramme de classes, UML", french.accessibleText(diagram)),
+        () -> assertEquals("[UML · Klassen]", german.tag(DiagramType.UML_CLASS)),
+        () -> assertEquals("Domaine, Klassendiagramm, UML", german.accessibleText(diagram)),
+        () -> assertEquals("[UML · classi]", italian.tag(DiagramType.UML_CLASS)),
+        () -> assertEquals("Domaine, diagramma delle classi, UML", italian.accessibleText(diagram)));
   }
 
   /**

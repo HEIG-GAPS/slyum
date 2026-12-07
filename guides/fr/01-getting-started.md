@@ -40,7 +40,10 @@ Chaque modification peut être annulée par Édition › Annuler (⌘Z sur macOS
 - **Fichier › Enregistrer** (⌘S / Ctrl+S) enregistre le projet. Un projet de Slyum 6 est un seul fichier
   d’extension `.slyum`. **Fichier › Enregistrer sous…** l’enregistre sous un autre nom.
 - **Fichier › Ouvrir…** (⌘O / Ctrl+O) ouvre un projet `.slyum`, ou un fichier `.sly` de Slyum 5 (voir
-  [Projets de Slyum 5](10-old-projects.md)).
+  [Projets de Slyum 5](10-old-projects.md)). Un fichier glissé sur une fenêtre de Slyum s’ouvre aussi.
+- Sous Windows et Linux, un double-clic sur un fichier `.slyum` ou `.sly` l’ouvre dans Slyum. Sous macOS, un
+  double-clic lance Slyum mais n’ouvre pas encore le fichier : glissez-le sur la fenêtre, ou utilisez
+  **Fichier › Ouvrir…**.
 - **Fichier › Projets récents** liste les projets ouverts dernièrement ; **Vider la liste** la vide.
 - **Fichier › Nouveau projet** (⌘N / Ctrl+N) commence un projet vide ; **Fichier › Nouvelle fenêtre**
   (⇧⌘N / Ctrl+Maj+N) ouvre une autre fenêtre, pour travailler sur deux projets à la fois.

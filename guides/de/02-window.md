@@ -57,7 +57,7 @@ auf ihr zweites.
 
 Der Baum listet unter dem Projekt auf:
 
-- **Diagramme**: jedes mit einer Markierung seiner Notation und seines Typs, z. B. `[UML 1.4 · Klassen]`.
+- **Diagramme**: jedes mit einer Markierung seiner Notation und seines Typs, z. B. `[UML · Klassen]`.
   Doppelklicken Sie auf ein Diagramm, oder wählen Sie es aus und drücken Sie die Eingabetaste, um es zu öffnen; F2
   oder sein Kontextmenü benennt es um.
 - **Klassifizierer** und **Beziehungen**: jedes Element des Modells, ob es in einem Diagramm angezeigt wird oder

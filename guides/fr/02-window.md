@@ -57,7 +57,7 @@ second.
 
 L’arbre liste, sous le projet :
 
-- **Diagrammes** : chacun avec une étiquette donnant sa notation et son type, par exemple `[UML 1.4 · classes]`.
+- **Diagrammes** : chacun avec une étiquette donnant sa notation et son type, par exemple `[UML · classes]`.
   Double-cliquez un diagramme, ou sélectionnez-le et appuyez sur Entrée, pour l’ouvrir ; F2 ou son menu contextuel le
   renomme.
 - **Classificateurs** et **Relations** : chaque élément du modèle, qu’il soit affiché dans un diagramme ou non. En

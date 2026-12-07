@@ -1,7 +1,7 @@
 package ch.heig.sipa.slyum.persistence;
 
 import ch.heig.sipa.slyum.geometry.Rgb;
-import ch.heig.sipa.slyum.model.uml14.ClassDisplay;
+import ch.heig.sipa.slyum.model.uml.ClassDisplay;
 
 import java.util.Objects;
 

@@ -9,20 +9,20 @@ import ch.heig.sipa.slyum.model.project.Diagram;
 import ch.heig.sipa.slyum.model.project.EdgeLayout;
 import ch.heig.sipa.slyum.model.project.NodeLayout;
 import ch.heig.sipa.slyum.model.project.Project;
-import ch.heig.sipa.slyum.model.uml14.ClassDisplay;
-import ch.heig.sipa.slyum.model.uml14.ClassEntity;
-import ch.heig.sipa.slyum.model.uml14.ClassModel;
-import ch.heig.sipa.slyum.model.uml14.Entity;
-import ch.heig.sipa.slyum.model.uml14.EntityDisplay;
-import ch.heig.sipa.slyum.model.uml14.Inheritance;
-import ch.heig.sipa.slyum.model.uml14.InterfaceEntity;
-import ch.heig.sipa.slyum.model.uml14.Method;
-import ch.heig.sipa.slyum.model.uml14.ParametersView;
-import ch.heig.sipa.slyum.model.uml14.Relation;
-import ch.heig.sipa.slyum.model.uml14.Type;
-import ch.heig.sipa.slyum.model.uml14.UmlElement;
-import ch.heig.sipa.slyum.model.uml14.ViewEntity;
-import ch.heig.sipa.slyum.model.uml14.Visibility;
+import ch.heig.sipa.slyum.model.uml.ClassDisplay;
+import ch.heig.sipa.slyum.model.uml.ClassEntity;
+import ch.heig.sipa.slyum.model.uml.ClassModel;
+import ch.heig.sipa.slyum.model.uml.Entity;
+import ch.heig.sipa.slyum.model.uml.EntityDisplay;
+import ch.heig.sipa.slyum.model.uml.Inheritance;
+import ch.heig.sipa.slyum.model.uml.InterfaceEntity;
+import ch.heig.sipa.slyum.model.uml.Method;
+import ch.heig.sipa.slyum.model.uml.ParametersView;
+import ch.heig.sipa.slyum.model.uml.Relation;
+import ch.heig.sipa.slyum.model.uml.Type;
+import ch.heig.sipa.slyum.model.uml.UmlElement;
+import ch.heig.sipa.slyum.model.uml.ViewEntity;
+import ch.heig.sipa.slyum.model.uml.Visibility;
 import ch.heig.sipa.slyum.persistence.ProjectFormat;
 import ch.heig.sipa.slyum.persistence.Drawing;
 import ch.heig.sipa.slyum.persistence.Settings;
@@ -241,7 +241,7 @@ final class MainWindowTest {
   private static List<String> classifiers(final FxRobot robot) {
     final TreeView<Object> tree = robot.lookup("#tree").queryAs(TreeView.class);
     final TreeItem<Object> entities = tree.getRoot().getChildren().get(1);
-    return entities.getChildren().stream().map(item -> ((ch.heig.sipa.slyum.model.uml14.UmlElement) item.getValue())
+    return entities.getChildren().stream().map(item -> ((ch.heig.sipa.slyum.model.uml.UmlElement) item.getValue())
         .getName()).toList();
   }
 
@@ -469,7 +469,7 @@ final class MainWindowTest {
         () -> assertTrue(Files.readString(svg, StandardCharsets.UTF_8).contains("<svg")),
         () -> assertTrue(Files.readString(svg, StandardCharsets.UTF_8).contains("class diagram"), "title block"),
         () -> assertFalse(Files.readString(svg, StandardCharsets.UTF_8).contains(
-            ch.heig.sipa.slyum.render.uml14.DiagramStyle.DEFAULT.background().toHex()), "no background"),
+            ch.heig.sipa.slyum.render.uml.DiagramStyle.DEFAULT.background().toHex()), "no background"),
         () -> assertArrayEquals(EPS, magic(eps)),
         () -> assertArrayEquals(PDF, magic(pdf)),
         () -> assertEquals(List.of("d.eps", "d.jpg", "d.pdf", "d.png", "d.svg"),
@@ -519,7 +519,7 @@ final class MainWindowTest {
     assertAll(
         () -> assertEquals(List.of("Project", "View", "Type", "Version", "Authors"),
                            bare.stream().map(ch.heig.sipa.slyum.render.export.DiagramExport.Field::label).toList()),
-        () -> assertEquals(List.of("Library", "Domain", "UML 1.4 · class diagram", "1.2", "A. Fictitious"),
+        () -> assertEquals(List.of("Library", "Domain", "UML · class diagram", "1.2", "A. Fictitious"),
                            bare.stream().map(ch.heig.sipa.slyum.render.export.DiagramExport.Field::value).toList()),
         () -> assertEquals(new ch.heig.sipa.slyum.render.export.DiagramExport.Field("Description",
                                                                                      "A fictitious library"),
@@ -929,13 +929,13 @@ final class MainWindowTest {
     final ProjectTree tree = robot.lookup("#tree").queryAs(ProjectTree.class);
     final ch.heig.sipa.slyum.model.project.Project project =
         (ch.heig.sipa.slyum.model.project.Project) tree.getRoot().getValue();
-    final ch.heig.sipa.slyum.model.uml14.ClassModel model = project.getModel();
-    final ch.heig.sipa.slyum.model.uml14.Entity shown = model.getEntities().getFirst();
+    final ch.heig.sipa.slyum.model.uml.ClassModel model = project.getModel();
+    final ch.heig.sipa.slyum.model.uml.Entity shown = model.getEntities().getFirst();
     robot.interact(() -> {
-      final ch.heig.sipa.slyum.model.uml14.ClassEntity other =
-          model.add(new ch.heig.sipa.slyum.model.uml14.ClassEntity(model.nextId(), "Other"));
-      model.add(new ch.heig.sipa.slyum.model.uml14.Binary(model.nextId(),
-                                                          ch.heig.sipa.slyum.model.uml14.AggregationKind.NONE,
+      final ch.heig.sipa.slyum.model.uml.ClassEntity other =
+          model.add(new ch.heig.sipa.slyum.model.uml.ClassEntity(model.nextId(), "Other"));
+      model.add(new ch.heig.sipa.slyum.model.uml.Binary(model.nextId(),
+                                                          ch.heig.sipa.slyum.model.uml.AggregationKind.NONE,
                                                           shown, other));
       view.diagram().hide(shown.getId());
       tree.show(project);
@@ -957,7 +957,7 @@ final class MainWindowTest {
    * @param robot the TestFX robot.
    * @param element the element.
    */
-  private static void fireTreeMenu(final FxRobot robot, final ch.heig.sipa.slyum.model.uml14.UmlElement element) {
+  private static void fireTreeMenu(final FxRobot robot, final ch.heig.sipa.slyum.model.uml.UmlElement element) {
     final TreeCell<?> cell = robot.lookup(".tree-cell").queryAllAs(TreeCell.class).stream()
                                   .filter(candidate -> candidate.getItem() == element).findFirst().orElseThrow();
     robot.interact(() -> cell.getContextMenu().getItems().getFirst().fire());
@@ -1016,15 +1016,15 @@ final class MainWindowTest {
   void testSearch(final FxRobot robot) {
     window(robot, AppContext.OsKind.LINUX);
     final DiagramView view = createClass(robot);
-    final ch.heig.sipa.slyum.model.uml14.ClassModel model =
+    final ch.heig.sipa.slyum.model.uml.ClassModel model =
         ((ch.heig.sipa.slyum.model.project.Project) robot.lookup("#tree").queryAs(ProjectTree.class).getRoot()
                                                          .getValue()).getModel();
     final int first = model.getEntities().getFirst().getId();
     final int second = model.nextId();
     robot.interact(() -> {
-      model.add(new ch.heig.sipa.slyum.model.uml14.ClassEntity(second, "ClasseÉtudiant"));
+      model.add(new ch.heig.sipa.slyum.model.uml.ClassEntity(second, "ClasseÉtudiant"));
       view.diagram().putNode(second, new NodeLayout(new Rectangle(X, X + X + X, X, 0), Rgb.WHITE,
-                                                    ch.heig.sipa.slyum.model.uml14.EntityDisplay.DEFAULT));
+                                                    ch.heig.sipa.slyum.model.uml.EntityDisplay.DEFAULT));
       view.refresh();
     });
     final TextField field = robot.lookup("#search").queryAs(TextField.class);

@@ -10,34 +10,34 @@ import ch.heig.sipa.slyum.model.project.MultiLayout;
 import ch.heig.sipa.slyum.model.project.NodeLayout;
 import ch.heig.sipa.slyum.model.project.Note;
 import ch.heig.sipa.slyum.model.project.Project;
-import ch.heig.sipa.slyum.model.uml14.AggregationKind;
-import ch.heig.sipa.slyum.model.uml14.Association;
-import ch.heig.sipa.slyum.model.uml14.AssociationClass;
-import ch.heig.sipa.slyum.model.uml14.Attribute;
-import ch.heig.sipa.slyum.model.uml14.Binary;
-import ch.heig.sipa.slyum.model.uml14.ClassDisplay;
-import ch.heig.sipa.slyum.model.uml14.ClassEntity;
-import ch.heig.sipa.slyum.model.uml14.ClassModel;
-import ch.heig.sipa.slyum.model.uml14.Dependency;
-import ch.heig.sipa.slyum.model.uml14.Entity;
-import ch.heig.sipa.slyum.model.uml14.EntityDisplay;
-import ch.heig.sipa.slyum.model.uml14.EnumEntity;
-import ch.heig.sipa.slyum.model.uml14.EnumValue;
-import ch.heig.sipa.slyum.model.uml14.Inheritance;
-import ch.heig.sipa.slyum.model.uml14.InnerClass;
-import ch.heig.sipa.slyum.model.uml14.InterfaceEntity;
-import ch.heig.sipa.slyum.model.uml14.Method;
-import ch.heig.sipa.slyum.model.uml14.Multi;
-import ch.heig.sipa.slyum.model.uml14.Multiplicity;
-import ch.heig.sipa.slyum.model.uml14.Navigation;
-import ch.heig.sipa.slyum.model.uml14.Parameter;
-import ch.heig.sipa.slyum.model.uml14.ParametersView;
-import ch.heig.sipa.slyum.model.uml14.Role;
-import ch.heig.sipa.slyum.model.uml14.SimpleEntity;
-import ch.heig.sipa.slyum.model.uml14.Type;
-import ch.heig.sipa.slyum.model.uml14.UmlElement;
-import ch.heig.sipa.slyum.model.uml14.ViewEntity;
-import ch.heig.sipa.slyum.model.uml14.Visibility;
+import ch.heig.sipa.slyum.model.uml.AggregationKind;
+import ch.heig.sipa.slyum.model.uml.Association;
+import ch.heig.sipa.slyum.model.uml.AssociationClass;
+import ch.heig.sipa.slyum.model.uml.Attribute;
+import ch.heig.sipa.slyum.model.uml.Binary;
+import ch.heig.sipa.slyum.model.uml.ClassDisplay;
+import ch.heig.sipa.slyum.model.uml.ClassEntity;
+import ch.heig.sipa.slyum.model.uml.ClassModel;
+import ch.heig.sipa.slyum.model.uml.Dependency;
+import ch.heig.sipa.slyum.model.uml.Entity;
+import ch.heig.sipa.slyum.model.uml.EntityDisplay;
+import ch.heig.sipa.slyum.model.uml.EnumEntity;
+import ch.heig.sipa.slyum.model.uml.EnumValue;
+import ch.heig.sipa.slyum.model.uml.Inheritance;
+import ch.heig.sipa.slyum.model.uml.InnerClass;
+import ch.heig.sipa.slyum.model.uml.InterfaceEntity;
+import ch.heig.sipa.slyum.model.uml.Method;
+import ch.heig.sipa.slyum.model.uml.Multi;
+import ch.heig.sipa.slyum.model.uml.Multiplicity;
+import ch.heig.sipa.slyum.model.uml.Navigation;
+import ch.heig.sipa.slyum.model.uml.Parameter;
+import ch.heig.sipa.slyum.model.uml.ParametersView;
+import ch.heig.sipa.slyum.model.uml.Role;
+import ch.heig.sipa.slyum.model.uml.SimpleEntity;
+import ch.heig.sipa.slyum.model.uml.Type;
+import ch.heig.sipa.slyum.model.uml.UmlElement;
+import ch.heig.sipa.slyum.model.uml.ViewEntity;
+import ch.heig.sipa.slyum.model.uml.Visibility;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -56,6 +56,8 @@ import java.util.regex.Pattern;
 @SuppressWarnings("java:S1162")
 final class ProjectReader {
 
+  /** The identifier of the UML class diagram written by Slyum 6.0.0-alpha.1, read as {@code uml.class}. */
+  private static final String ALPHA_CLASS_TYPE = "uml14.class";
   /** The largest number of significant digits of a format version read as an {@code int}: a longer one is newer. */
   private static final int MAX_VERSION_DIGITS = 9;
   /** The sign and the leading zeros of a format version, which are not significant. */
@@ -310,7 +312,8 @@ final class ProjectReader {
 
   /**
    * Reads the type of a diagram: its attribute {@code type}, the identifier of a {@link DiagramType}; a diagram without
-   * this attribute is of the type {@link DiagramType#DEFAULT}.
+   * this attribute is of the type {@link DiagramType#DEFAULT}. The identifier {@code uml14.class}, written by Slyum
+   * 6.0.0-alpha.1 before UML became a single notation, is read as {@link DiagramType#UML_CLASS}.
    *
    * @param node the element {@code diagram}.
    *
@@ -320,7 +323,8 @@ final class ProjectReader {
    */
   private static DiagramType type(final XmlNode node) {
     return node.attribute("type")
-               .map(id -> DiagramType.fromId(id.strip())
+               .map(id -> DiagramType.fromId(ALPHA_CLASS_TYPE.equals(id.strip()) ? DiagramType.UML_CLASS.id()
+                                                                                  : id.strip())
                                      .orElseThrow(() -> new IllegalArgumentException("Unknown type of diagram.")))
                .orElse(DiagramType.DEFAULT);
   }

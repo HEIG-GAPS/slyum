@@ -19,16 +19,16 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 final class DiagramTypeTest {
 
   /**
-   * The class diagram of UML 1.4 is the only type, and the default one.
+   * The UML class diagram is the only type, and the default one.
    */
   @Test
-  @DisplayName("Diagram type: the class diagram of UML 1.4 is the only type available and the default")
+  @DisplayName("Diagram type: the UML class diagram is the only type available and the default")
   void testClassDiagram() {
     assertAll(
-        () -> assertEquals(List.of(DiagramType.UML14_CLASS), List.of(DiagramType.values())),
-        () -> assertSame(DiagramType.UML14_CLASS, DiagramType.DEFAULT),
-        () -> assertSame(Notation.UML_14, DiagramType.UML14_CLASS.notation()),
-        () -> assertEquals("uml14.class", DiagramType.UML14_CLASS.id()));
+        () -> assertEquals(List.of(DiagramType.UML_CLASS), List.of(DiagramType.values())),
+        () -> assertSame(DiagramType.UML_CLASS, DiagramType.DEFAULT),
+        () -> assertSame(Notation.UML, DiagramType.UML_CLASS.notation()),
+        () -> assertEquals("uml.class", DiagramType.UML_CLASS.id()));
   }
 
   /**
@@ -51,7 +51,7 @@ final class DiagramTypeTest {
    * @param id the identifier.
    */
   @ParameterizedTest
-  @ValueSource(strings = {"", "uml14", "uml14.sequence", "merise.mcd", "UML14.CLASS"})
+  @ValueSource(strings = {"", "uml", "uml.sequence", "uml14.class", "merise.mcd", "UML.CLASS"})
   @DisplayName("Diagram type: an unknown identifier gives no type")
   void testUnknown(final String id) {
     assertEquals(Optional.empty(), DiagramType.fromId(id));

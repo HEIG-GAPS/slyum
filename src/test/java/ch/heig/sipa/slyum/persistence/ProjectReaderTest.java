@@ -3,7 +3,7 @@ package ch.heig.sipa.slyum.persistence;
 import ch.heig.sipa.slyum.model.project.Diagram;
 import ch.heig.sipa.slyum.model.project.DiagramType;
 import ch.heig.sipa.slyum.model.project.Project;
-import ch.heig.sipa.slyum.model.uml14.ClassEntity;
+import ch.heig.sipa.slyum.model.uml.ClassEntity;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -121,17 +121,19 @@ final class ProjectReaderTest {
   }
 
   /**
-   * The type of a diagram is read; a diagram without type is a class diagram of UML 1.4.
+   * The type of a diagram is read; a diagram without type is a UML class diagram, and the identifier written by Slyum
+   * 6.0.0-alpha.1, {@code uml14.class}, is still read as a UML class diagram.
    *
    * @throws IOException if the document cannot be read.
    */
   @Test
-  @DisplayName("Reader: the type of a diagram is read, a diagram without type is a UML 1.4 class diagram")
+  @DisplayName("Reader: a type is read, uml14.class of the alpha and a missing type are UML class diagrams")
   void testDiagramType() throws IOException {
-    final Project project = read(Archives.project(CLASSES, "<diagram name=\"A\" type=\" uml14.class \" open=\"true\""
+    final Project project = read(Archives.project(CLASSES, "<diagram name=\"A\" type=\" uml.class \" open=\"true\""
                                                            + " grid=\"10\"/><diagram name=\"B\" open=\"true\""
-                                                           + " grid=\"10\"/>"));
-    assertEquals(List.of(DiagramType.UML14_CLASS, DiagramType.UML14_CLASS),
+                                                           + " grid=\"10\"/><diagram name=\"C\" type=\"uml14.class\""
+                                                           + " open=\"true\" grid=\"10\"/>"));
+    assertEquals(List.of(DiagramType.UML_CLASS, DiagramType.UML_CLASS, DiagramType.UML_CLASS),
                  project.getDiagrams().stream().map(Diagram::getType).toList());
   }
 
@@ -143,7 +145,7 @@ final class ProjectReaderTest {
   void testUnknownDiagramType() {
     final String diagram = "<diagram name=\"D\" type=\"%s\" open=\"true\" grid=\"10\"/>";
     assertAll(
-        () -> assertEquals(FormatError.NOT_A_PROJECT, error(CLASSES, diagram.formatted("uml14.sequence"))),
+        () -> assertEquals(FormatError.NOT_A_PROJECT, error(CLASSES, diagram.formatted("uml.sequence"))),
         () -> assertEquals(FormatError.NOT_A_PROJECT, error(CLASSES, diagram.formatted("merise.mcd"))),
         () -> assertEquals(FormatError.NOT_A_PROJECT, error(CLASSES, diagram.formatted("UML 1.4"))),
         () -> assertEquals(FormatError.NOT_A_PROJECT, error(CLASSES, diagram.formatted(""))));

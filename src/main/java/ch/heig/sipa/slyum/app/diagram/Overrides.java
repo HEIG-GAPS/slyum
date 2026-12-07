@@ -1,11 +1,11 @@
 package ch.heig.sipa.slyum.app.diagram;
 
-import ch.heig.sipa.slyum.model.uml14.ClassModel;
-import ch.heig.sipa.slyum.model.uml14.Inheritance;
-import ch.heig.sipa.slyum.model.uml14.InterfaceEntity;
-import ch.heig.sipa.slyum.model.uml14.Method;
-import ch.heig.sipa.slyum.model.uml14.Parameter;
-import ch.heig.sipa.slyum.model.uml14.SimpleEntity;
+import ch.heig.sipa.slyum.model.uml.ClassModel;
+import ch.heig.sipa.slyum.model.uml.Inheritance;
+import ch.heig.sipa.slyum.model.uml.InterfaceEntity;
+import ch.heig.sipa.slyum.model.uml.Method;
+import ch.heig.sipa.slyum.model.uml.Parameter;
+import ch.heig.sipa.slyum.model.uml.SimpleEntity;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
