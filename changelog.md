@@ -4,6 +4,13 @@ All notable changes of Slyum are recorded here. The section of a version is the 
 
 ## [Unreleased]
 
+## [6.0.0-alpha.2] - 2026-12-07
+
+Second pre-release of Slyum 6, for testing: it is not offered to the users of Slyum 5. A `.sly` file converted and
+saved by Slyum 6 can no longer be opened by Slyum 5; Slyum keeps a copy of the original file next to it, named
+"(Slyum 5)". The installers are not signed yet: on macOS, open the application the first time with a right click ›
+Open; on Windows, choose "More info › Run anyway" when SmartScreen warns.
+
 - **Abstract classes in italics**: the name of an abstract class and the abstract operations are drawn in italics
   again on the screen, the faces bold, italic and bold italic of the font of the diagrams being bundled too.
 - **Quicker tooltips**: the tooltips appear after half a second, as on Windows and Linux, instead of a second.
