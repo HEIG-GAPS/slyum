@@ -269,6 +269,7 @@ final class MainWindow {
       event.setDropCompleted(true);
     });
     stage.setScene(scene);
+    stage.getIcons().setAll(Icons.window());
     stage.setMinWidth(MIN_WIDTH);
     stage.setMinHeight(MIN_HEIGHT);
     placeWindow();

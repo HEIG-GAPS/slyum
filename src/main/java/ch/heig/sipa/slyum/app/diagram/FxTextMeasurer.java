@@ -10,21 +10,27 @@ import javafx.scene.text.Text;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
  * Measures the texts of the diagrams with JavaFX, for the screen and the exports (AGENTS.md §3).
  *
- * <p>The font of the diagrams (Ubuntu, {@code ch/heig/sipa/slyum/render/fonts/Ubuntu-R.ttf}) is loaded once
- * ({@link #loadBundledFont()}); a family that is not installed falls back to the font of the system. The fonts are
- * cached by {@link FontSpec}.</p>
+ * <p>The font of the diagrams (Ubuntu, {@code ch/heig/sipa/slyum/render/fonts/}) is loaded once, with its four
+ * faces ({@link #loadBundledFont()}): regular, bold, italic and bold italic. JavaFX does not slant nor embolden a
+ * font, so that a face that is not loaded is drawn regular: the name of an abstract class, in bold italics, needs
+ * the bold italic face (AGENTS.md §2.1). A family that is not installed falls back to the font of the system. The
+ * fonts are cached by {@link FontSpec}.</p>
  *
  * <p>Confined to the JavaFX Application Thread, as the {@link Text} node it measures with.</p>
  */
 public final class FxTextMeasurer implements TextMeasurer {
 
-  /** The resource of the font of the diagrams. */
-  private static final String FONT_RESOURCE = "/ch/heig/sipa/slyum/render/fonts/Ubuntu-R.ttf";
+  /** The resources of the faces of the font of the diagrams: regular, bold, italic and bold italic. */
+  private static final List<String> FONT_RESOURCES = List.of("/ch/heig/sipa/slyum/render/fonts/Ubuntu-R.ttf",
+                                                             "/ch/heig/sipa/slyum/render/fonts/Ubuntu-B.ttf",
+                                                             "/ch/heig/sipa/slyum/render/fonts/Ubuntu-RI.ttf",
+                                                             "/ch/heig/sipa/slyum/render/fonts/Ubuntu-BI.ttf");
   /** The size at which the bundled font is loaded (any size registers the family). */
   private static final double LOAD_SIZE = 12;
 
@@ -41,12 +47,24 @@ public final class FxTextMeasurer implements TextMeasurer {
   }
 
   /**
-   * Loads the font bundled with the application, so that its family can be used by name.
+   * Loads the faces of the font bundled with the application, so that its family can be used by name, in bold and in
+   * italics too.
    *
-   * @return {@code true} if the font is loaded.
+   * @return {@code true} if every face is loaded.
    */
   public static boolean loadBundledFont() {
-    try (InputStream in = FxTextMeasurer.class.getResourceAsStream(FONT_RESOURCE)) {
+    return FONT_RESOURCES.stream().map(FxTextMeasurer::loadFace).reduce(true, Boolean::logicalAnd);
+  }
+
+  /**
+   * Loads a face of a font from the resources of the module; every face is tried, even after a failure.
+   *
+   * @param resource the absolute name of the resource of the face.
+   *
+   * @return {@code true} if the face is loaded, {@code false} if it is missing or cannot be read.
+   */
+  static boolean loadFace(final String resource) {
+    try (InputStream in = FxTextMeasurer.class.getResourceAsStream(resource)) {
       return in != null && Font.loadFont(in, LOAD_SIZE) != null;
     } catch (IOException _) {
       return false;

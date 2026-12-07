@@ -10,6 +10,7 @@ import javafx.scene.paint.Color;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -17,7 +18,8 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The icons of the menus and of the tool bar, those of Slyum 5.x (DESIGN.md §8), found by the key of the text of
- * their command, the swatches of the recent colours, and the logo of the HEIG-VD of the window about the application.
+ * their command, the swatches of the recent colours, the icon of the windows in every size, and the logo of the
+ * HEIG-VD of the window about the application.
  *
  * <p>Every graphic is an {@link ImageView}, the only kind of graphic that the global menu bar of macOS shows. The
  * images are read once from the resources of the module and shared.</p>
@@ -32,6 +34,9 @@ public final class Icons {
 
   /** The size of an icon, in pixels. */
   public static final int SIZE = 16;
+
+  /** The sizes of the icon of the windows, in pixels: the system picks the size it needs (title bar, task bar). */
+  private static final List<Integer> WINDOW_SIZES = List.of(16, 32, 48, 64, 128, 256);
 
   /** The size of the coloured square of a swatch, in pixels. */
   private static final int SWATCH = 12;
@@ -143,6 +148,17 @@ public final class Icons {
    */
   public static ImageView logo() {
     return new ImageView(IMAGES.computeIfAbsent("logo", Icons::read));
+  }
+
+  /**
+   * Returns the icon of the windows of the application in every size, that of its installers, which the systems that
+   * do not take the icon of the application for its windows (Linux, the application run outside of its installer)
+   * show in the title bar and the task bar.
+   *
+   * @return the images, from the smallest to the largest, unmodifiable.
+   */
+  public static List<Image> window() {
+    return WINDOW_SIZES.stream().map(size -> IMAGES.computeIfAbsent("slyum-" + size, Icons::read)).toList();
   }
 
   /**

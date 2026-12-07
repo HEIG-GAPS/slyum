@@ -12,6 +12,11 @@
     -fx-text-background-color: -c-text;
 }
 
+/* The tooltips appear after half a second, as those of Windows and GTK, instead of the second of JavaFX. */
+.tooltip {
+    -fx-show-delay: 500ms;
+}
+
 .caption {
     -fx-font-size: 0.85em;
     -fx-text-fill: -c-text-2;

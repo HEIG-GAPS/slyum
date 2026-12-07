@@ -4,6 +4,12 @@ All notable changes of Slyum are recorded here. The section of a version is the 
 
 ## [Unreleased]
 
+- **Abstract classes in italics**: the name of an abstract class and the abstract operations are drawn in italics
+  again on the screen, the faces bold, italic and bold italic of the font of the diagrams being bundled too.
+- **Quicker tooltips**: the tooltips appear after half a second, as on Windows and Linux, instead of a second.
+- **Icons on Linux**: the windows show the icon of Slyum instead of that of Java, and the `.slyum` and `.sly` files
+  get the icon of Slyum.
+
 ## [6.0.0-alpha.1] - 2026-12-04
 
 First pre-release of Slyum 6, rewritten with JavaFX, for testing: it is not offered to the users of Slyum 5. A `.sly`

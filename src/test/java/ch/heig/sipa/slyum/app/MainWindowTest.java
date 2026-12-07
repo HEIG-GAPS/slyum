@@ -122,6 +122,8 @@ final class MainWindowTest {
 
   /** The width of the logo of Slyum in the window about it, as in Slyum 5.x. */
   private static final double LOGO_SIZE = 148;
+  /** The delay before a tooltip appears, in milliseconds. */
+  private static final double TOOLTIP_DELAY = 500;
   /** A delay, in milliseconds, after the last change of a file. */
   private static final long LATER = 10_000;
   /** A position of the window saved in the settings. */
@@ -1359,6 +1361,37 @@ final class MainWindowTest {
         () -> assertNotNull(note.getGraphic()),
         () -> assertEquals(ContentDisplay.GRAPHIC_ONLY, note.getContentDisplay()),
         () -> assertEquals("Delete", toolBarButton(robot, "menu.edit.delete").getAccessibleText()));
+  }
+
+  /**
+   * The tooltip of a button of the tool bar appears after half a second, as on Windows and GTK, not after the second of
+   * JavaFX.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("DESIGN.md §8: the tooltip of a button of the tool bar appears after half a second")
+  void testTooltipDelay(final FxRobot robot) {
+    window(robot, AppContext.OsKind.LINUX);
+    final Button delete = toolBarButton(robot, "menu.edit.delete");
+    robot.moveTo(delete);
+    WaitForAsyncUtils.waitForFxEvents();
+    assertEquals(javafx.util.Duration.millis(TOOLTIP_DELAY), delete.getTooltip().getShowDelay());
+  }
+
+  /**
+   * The window shows the icon of Slyum in every size, which the systems that do not take the icon of the application
+   * (Linux) show in its title bar and the task bar, and that its dialogs inherit.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("The window shows the icon of Slyum, also under Linux")
+  void testWindowIcon(final FxRobot robot) {
+    window(robot, AppContext.OsKind.LINUX);
+    assertAll(
+        () -> assertEquals(ch.heig.sipa.slyum.app.icons.Icons.window(), stage.getIcons()),
+        () -> assertFalse(stage.getIcons().isEmpty()));
   }
 
   /**

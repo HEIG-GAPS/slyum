@@ -31,6 +31,8 @@ final class IconsTest {
   private static final Rgb COLOR = Rgb.parse("#336699");
   /** A point inside the square of a swatch. */
   private static final int INSIDE = 8;
+  /** The sizes of the icon of the windows, in pixels. */
+  private static final List<Double> WINDOW_SIZES = List.of(16.0, 32.0, 48.0, 64.0, 128.0, 256.0);
   /** A point of the border of the square of a swatch. */
   private static final int BORDER = 2;
 
@@ -60,6 +62,20 @@ final class IconsTest {
         () -> assertSame(Icons.of("menu.edit.undo").orElseThrow().getImage(),
                          Icons.of("menu.edit.undo").orElseThrow().getImage()),
         () -> assertEquals(Optional.empty(), Icons.of("menu.file")));
+  }
+
+  /**
+   * The icon of the windows is read in every size, from 16 to 256 pixels, square, and shared between the calls.
+   */
+  @Test
+  @DisplayName("The icon of the windows exists in every size, from 16 to 256 pixels")
+  void testWindow() {
+    final List<Image> images = Icons.window();
+    assertAll(
+        () -> assertEquals(WINDOW_SIZES, images.stream().map(Image::getWidth).toList()),
+        () -> assertTrue(images.stream().allMatch(image -> image.getWidth() == image.getHeight())),
+        () -> assertEquals(List.of(false), images.stream().map(Image::isError).distinct().toList()),
+        () -> assertSame(images.getFirst(), Icons.window().getFirst()));
   }
 
   /**

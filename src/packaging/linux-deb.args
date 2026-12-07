@@ -3,8 +3,8 @@
 --dest target/installer/dist
 --license-file LICENSE
 --about-url https://github.com/HEIG-GAPS/slyum
---file-associations src/packaging/slyum.properties
---file-associations src/packaging/sly.properties
+--file-associations src/packaging/slyum-linux.properties
+--file-associations src/packaging/sly-linux.properties
 --icon src/packaging/icons/slyum.png
 --linux-package-name slyum
 --linux-menu-group "Development;Education;"
