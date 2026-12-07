@@ -2,6 +2,8 @@ package ch.heig.sipa.slyum.model.project;
 
 import ch.heig.sipa.slyum.geometry.Rectangle;
 import ch.heig.sipa.slyum.geometry.Rgb;
+import ch.heig.sipa.slyum.model.uml14.AggregationKind;
+import ch.heig.sipa.slyum.model.uml14.Binary;
 import ch.heig.sipa.slyum.model.uml14.ClassDisplay;
 import ch.heig.sipa.slyum.model.uml14.ClassEntity;
 import ch.heig.sipa.slyum.model.uml14.EntityDisplay;
@@ -169,6 +171,37 @@ final class ProjectTest {
         () -> assertTrue(changes.size() > afterChange),
         () -> assertFalse(diagram.shows(entity.getId())),
         () -> assertTrue(project.getModel().getElements().isEmpty()));
+  }
+
+  /**
+   * Removing a classifier removes its relations too, and every diagram forgets them all, with the lines of the notes
+   * attached to them: no layout of a missing element is left, so the "Clean diagram" command of Slyum 5 is not needed.
+   */
+  @Test
+  @DisplayName("Project: a classifier removed leaves no layout of it nor of its relations in any diagram")
+  void testRemovedLeavesNoLayout() {
+    final Project project = new Project("Library");
+    final Diagram first = project.addDiagram(new Diagram("Main"));
+    final Diagram second = project.addDiagram(new Diagram("Detail"));
+    final ClassEntity book = project.getModel().add(new ClassEntity(1, "Book"));
+    final ClassEntity author = project.getModel().add(new ClassEntity(2, "Author"));
+    final Binary writes = project.getModel().add(new Binary(3, AggregationKind.NONE, book, author));
+    for (final Diagram diagram : List.of(first, second)) {
+      for (final ClassEntity entity : List.of(book, author)) {
+        diagram.putNode(entity.getId(), new NodeLayout(new Rectangle(0, 0, SIZE, SIZE), Rgb.WHITE,
+                                                       EntityDisplay.DEFAULT));
+      }
+      diagram.putEdge(writes.getId(), EdgeLayout.of(Rgb.BLACK));
+      diagram.addNote(new Note("Note", new Rectangle(SIZE, SIZE, SIZE, SIZE), Rgb.WHITE,
+                               List.of(new Note.Link(writes.getId(), EdgeLayout.of(Rgb.BLACK)),
+                                       new Note.Link(author.getId(), EdgeLayout.of(Rgb.BLACK)))));
+    }
+    project.getModel().remove(book);
+    assertAll(List.of(first, second).stream().map(diagram -> () -> assertAll(
+        () -> assertEquals(List.of(author.getId()), List.copyOf(diagram.getNodes().keySet())),
+        () -> assertTrue(diagram.getEdges().isEmpty()),
+        () -> assertEquals(List.of(author.getId()),
+                           diagram.getNotes().getFirst().links().stream().map(Note.Link::elementId).toList()))));
   }
 
 }

@@ -11,6 +11,9 @@ All notable changes of Slyum are recorded here. The section of a version is the 
   get the icon of Slyum.
 - **About**: the window about Slyum is aired: the logo of Slyum beside the name and the version, the description, the
   copyright and the licences, each on its own line; below a separator, the logo of the HEIG-VD beside Close.
+- **Clean diagram**: the command Edit › Clean diagram of Slyum 5 and its setting are not taken over: an element
+  removed is removed from every diagram with its relations and the lines of its notes, so that no diagram keeps a
+  component without an element.
 
 ## [6.0.0-alpha.1] - 2026-12-04
 
