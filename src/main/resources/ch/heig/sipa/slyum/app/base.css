@@ -33,10 +33,21 @@
     -fx-text-fill: -c-text-2;
 }
 
-/* The window about the application: the logo of Slyum beside the text, the logo of the HEIG-VD below it. */
-.about,
-.about > .v-box {
-    -fx-spacing: 12;
+/* The window about the application: the logo of Slyum beside the lines of text, aired; a separator above the logo
+   of the HEIG-VD and Close. */
+.about {
+    -fx-spacing: 24;
+    -fx-padding: 8 8 16 8;
+}
+
+.about-text {
+    -fx-spacing: 8;
+    -fx-pref-width: 22em;
+}
+
+.about-name {
+    -fx-font-size: 1.4em;
+    -fx-font-weight: bold;
 }
 
 /* The settings (settings.fxml): a page per tab, its controls aligned in a form. */

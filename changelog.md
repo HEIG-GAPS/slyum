@@ -9,6 +9,8 @@ All notable changes of Slyum are recorded here. The section of a version is the 
 - **Quicker tooltips**: the tooltips appear after half a second, as on Windows and Linux, instead of a second.
 - **Icons on Linux**: the windows show the icon of Slyum instead of that of Java, and the `.slyum` and `.sly` files
   get the icon of Slyum.
+- **About**: the window about Slyum is aired: the logo of Slyum beside the name and the version, the description, the
+  copyright and the licences, each on its own line; below a separator, the logo of the HEIG-VD beside Close.
 
 ## [6.0.0-alpha.1] - 2026-12-04
 

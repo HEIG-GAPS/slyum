@@ -83,6 +83,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -769,29 +770,40 @@ final class MainWindowTest {
   }
 
   /**
-   * The window about Slyum shows the logos of Slyum and of the HEIG-VD and its version; the pages of the project open
-   * in the browser of the system.
+   * The window about Slyum is titled by its name, without header: the logo of Slyum beside the name and version, the
+   * description, the copyright and the licences, each on its own line; the logo of the HEIG-VD at the left of Close,
+   * below a separator. The pages of the project open in the browser of the system.
    *
    * @param robot the TestFX robot.
    */
   @Test
-  @DisplayName("Help: the window about Slyum, with the logos of Slyum and of the HEIG-VD, the pages of the project")
+  @DisplayName("Help: the window about Slyum, aired, with the logos of Slyum and HEIG-VD, the pages of the project")
   void testHelp(final FxRobot robot) {
     window(robot, AppContext.OsKind.LINUX);
     UiSupport.menu(robot, "menu.help.about");
     UiSupport.menu(robot, "menu.help.projectPage");
     UiSupport.menu(robot, "menu.help.issues");
     final Alert about = natives.questions().getFirst();
-    final List<javafx.scene.Node> content = ((HBox) about.getDialogPane().getContent()).getChildren();
+    final List<javafx.scene.Node> pane = ((VBox) about.getDialogPane().getContent()).getChildren();
+    final List<javafx.scene.Node> content = ((HBox) pane.getFirst()).getChildren();
     final javafx.scene.image.ImageView logo = (javafx.scene.image.ImageView) content.getFirst();
-    final List<javafx.scene.Node> column = ((VBox) content.getLast()).getChildren();
+    final List<String> lines = ((VBox) content.getLast()).getChildren().stream()
+                                                         .map(line -> ((Label) line).getText()).toList();
+    final List<javafx.scene.Node> footer = ((ButtonBar) about.getDialogPane().lookup(".button-bar")).getButtons();
+    final Button close = (Button) about.getDialogPane().lookupButton(about.getButtonTypes().getFirst());
     assertAll(
-        () -> assertEquals("About Slyum", about.getHeaderText()),
+        () -> assertEquals("About Slyum", about.getTitle()),
+        () -> assertNull(about.getHeaderText()),
         () -> assertEquals("Slyum", logo.getAccessibleText()),
         () -> assertEquals(LOGO_SIZE, logo.getImage().getWidth()),
-        () -> assertTrue(((Label) column.getFirst()).getText().startsWith("Slyum 1.0.0")),
-        () -> assertEquals("HEIG-VD", column.getLast().getAccessibleText()),
-        () -> assertNotNull(((javafx.scene.image.ImageView) column.getLast()).getImage()),
+        () -> assertEquals(List.of("Slyum 1.0.0", "Editor of UML class diagrams, designed for teaching.",
+                                   "© 2011–2026 HEIG-VD",
+                                   "MIT licence. Font of the diagrams: Ubuntu (Ubuntu Font Licence)."), lines),
+        () -> assertTrue(pane.getLast() instanceof javafx.scene.control.Separator),
+        () -> assertEquals("HEIG-VD", footer.getFirst().getAccessibleText()),
+        () -> assertEquals(ButtonBar.ButtonData.LEFT, ButtonBar.getButtonData(footer.getFirst())),
+        () -> assertEquals("Close", close.getText()),
+        () -> assertTrue(close.isDefaultButton()),
         () -> assertEquals(List.of("https://github.com/HEIG-GAPS/slyum",
                                    "https://github.com/HEIG-GAPS/slyum/issues"), natives.opened()));
   }

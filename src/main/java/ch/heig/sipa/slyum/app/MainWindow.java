@@ -128,6 +128,8 @@ final class MainWindow {
   private static final String REDO = "menu.edit.redo";
   /** The key of the name of a new diagram. */
   private static final String DEFAULT_DIAGRAM = "default.diagram";
+  /** The style class of a secondary text. */
+  private static final String CAPTION = "caption";
   /** The logger. */
   private static final Logger LOGGER = System.getLogger(MainWindow.class.getName());
 
@@ -894,8 +896,8 @@ final class MainWindow {
     HBox.setHgrow(spacer, Priority.ALWAYS);
     status.setId("status");
     zoomLabel.setId("zoom");
-    status.getStyleClass().add("caption");
-    zoomLabel.getStyleClass().add("caption");
+    status.getStyleClass().add(CAPTION);
+    zoomLabel.getStyleClass().add(CAPTION);
     final HBox bar = new HBox(status, spacer, zoomLabel);
     bar.getStyleClass().add("status-bar");
     return bar;
@@ -1851,20 +1853,38 @@ final class MainWindow {
   }
 
   /**
-   * Shows the window about Slyum, as Slyum 5.x: the logo of Slyum beside the version, the licence and the authors, the
-   * logo of the HEIG-VD below them.
+   * Shows the window about Slyum: the logo of Slyum at the left of the name and version, the description, the
+   * copyright and the licences, each on its own line; below a separator, the logo of the HEIG-VD at the left of Close.
    */
   private void showAbout() {
-    final Label text = new Label(messages.get("about.text", context.updater().current().toString()));
-    text.setWrapText(true);
-    final javafx.scene.image.ImageView school = Icons.school();
-    school.setAccessibleText(messages.get("about.school"));
+    final Label name = aboutLine("about.name", "about-name", context.updater().current().toString());
+    final VBox text = new VBox(name, aboutLine("about.description", "about-description"),
+                               aboutLine("about.copyright", CAPTION), aboutLine("about.licence", CAPTION));
+    text.getStyleClass().add("about-text");
     final javafx.scene.image.ImageView logo = Icons.logo();
     logo.setAccessibleText(messages.get("about.logo"));
-    final HBox content = new HBox(logo, new VBox(text, school));
+    final HBox content = new HBox(logo, text);
     content.getStyleClass().add("about");
     content.setId("about");
-    dialogs.panel("about.title", content);
+    final javafx.scene.image.ImageView school = Icons.school();
+    school.setAccessibleText(messages.get("about.school"));
+    dialogs.about(content, school);
+  }
+
+  /**
+   * Creates a line of the window about Slyum, wrapped when it is too long.
+   *
+   * @param key the key of its text.
+   * @param style the style class of the line.
+   * @param arguments the arguments of the text.
+   *
+   * @return the label.
+   */
+  private Label aboutLine(final String key, final String style, final Object... arguments) {
+    final Label line = new Label(messages.get(key, arguments));
+    line.setWrapText(true);
+    line.getStyleClass().add(style);
+    return line;
   }
 
   /**

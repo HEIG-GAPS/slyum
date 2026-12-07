@@ -10,6 +10,7 @@ import javafx.scene.control.ButtonType;
 import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.Separator;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.VBox;
 import javafx.stage.DirectoryChooser;
@@ -347,7 +348,27 @@ final class Dialogs {
     final Alert alert = alert(Alert.AlertType.NONE, null);
     alert.setHeaderText(messages.get(titleKey));
     alert.getDialogPane().setContent(content);
-    alert.getButtonTypes().setAll(new ButtonType(messages.get("button.close"), ButtonBar.ButtonData.CANCEL_CLOSE));
+    alert.getButtonTypes().setAll(closeButton());
+    natives.question().apply(alert);
+  }
+
+  /**
+   * Shows the window about the application and waits until the user closes it: the title of the window names it, with
+   * no header; under the content, a separator, then a footer at the left of the button bar and Close at its right
+   * (Enter and Escape close the window).
+   *
+   * @param content the content of the window, above the separator.
+   * @param footer the node at the left of the button bar, e.g. the logo of the school.
+   */
+  void about(final Node content, final Node footer) {
+    final Alert alert = alert(Alert.AlertType.NONE, null);
+    alert.setTitle(messages.get("about.title"));
+    alert.getDialogPane().setContent(new VBox(content, new Separator()));
+    final ButtonType close = closeButton();
+    alert.getButtonTypes().setAll(close);
+    ((Button) alert.getDialogPane().lookupButton(close)).setDefaultButton(true);
+    ButtonBar.setButtonData(footer, ButtonBar.ButtonData.LEFT);
+    ((ButtonBar) alert.getDialogPane().lookup(".button-bar")).getButtons().addFirst(footer);
     natives.question().apply(alert);
   }
 
@@ -367,7 +388,7 @@ final class Dialogs {
     alert.setHeaderText(messages.get(titleKey));
     alert.getDialogPane().setContent(content);
     final ButtonType action = new ButtonType(messages.get(actionKey), ButtonBar.ButtonData.LEFT);
-    final ButtonType close = new ButtonType(messages.get("button.close"), ButtonBar.ButtonData.CANCEL_CLOSE);
+    final ButtonType close = closeButton();
     alert.getButtonTypes().setAll(action, close);
     ((Button) alert.getDialogPane().lookupButton(close)).setDefaultButton(true);
     return natives.question().apply(alert).filter(action::equals).isPresent();
@@ -398,6 +419,15 @@ final class Dialogs {
     });
     return natives.question().apply(alert).filter(action::equals).map(chosen -> field.getText().strip())
                   .filter(text -> !text.isEmpty());
+  }
+
+  /**
+   * Creates the button that closes a panel: Close, which cancels (Escape).
+   *
+   * @return the type of the button.
+   */
+  private ButtonType closeButton() {
+    return new ButtonType(messages.get("button.close"), ButtonBar.ButtonData.CANCEL_CLOSE);
   }
 
   /**
