@@ -2,22 +2,31 @@ package ch.heig.sipa.slyum.app;
 
 import javafx.scene.Node;
 import javafx.scene.Parent;
+import javafx.scene.Scene;
 import javafx.scene.control.Label;
 import javafx.scene.control.Separator;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
+import javafx.scene.paint.Color;
+import javafx.scene.paint.Paint;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextFlow;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.testfx.api.FxRobot;
 import org.testfx.framework.junit5.ApplicationExtension;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -134,6 +143,39 @@ final class MarkdownTest {
                                                           && text.getStyleClass().contains("md-code"))),
         () -> assertEquals("Fixed", text(blocks.get(2))),
         () -> assertEquals("•A fix.", text(blocks.getLast())));
+  }
+
+  /**
+   * The texts take the colour of the text of the appearance, not the black of a {@link Text} (the notes of an update
+   * were invisible in the dark appearance); the strong emphasis is bold, the emphasis italic.
+   *
+   * @param dark {@code true} for the dark appearance.
+   * @param colour the colour of the text of the appearance ({@code -c-text}).
+   * @param robot the TestFX robot.
+   */
+  @ParameterizedTest
+  @CsvSource({"true, #e6e8eb", "false, #1d2128"})
+  @DisplayName("The texts of Markdown take the colour of the text of the appearance")
+  void testStyle(final boolean dark, final String colour, final FxRobot robot) {
+    final List<Paint> fills = new ArrayList<>();
+    final List<String> styles = new ArrayList<>();
+    robot.interact(() -> {
+      final VBox box = Markdown.render(NOTES);
+      final Scene scene = new Scene(box);
+      scene.getStylesheets().setAll(Theme.stylesheets(dark));
+      box.applyCss();
+      final List<Text> texts = box.lookupAll(".md-text").stream().map(Text.class::cast).toList();
+      texts.forEach(text -> fills.add(text.getFill()));
+      final Text strong = (Text) box.lookup(".md-strong");
+      final Text emphasis = (Text) box.lookup(".md-emphasis");
+      styles.add(strong.getFont().getStyle().toLowerCase(Locale.ROOT));
+      styles.add(emphasis.getFont().getStyle().toLowerCase(Locale.ROOT));
+    });
+    assertAll(
+        () -> assertFalse(fills.isEmpty()),
+        () -> assertTrue(fills.stream().allMatch(Color.web(colour)::equals), fills::toString),
+        () -> assertTrue(styles.getFirst().contains("bold"), styles::toString),
+        () -> assertTrue(styles.getLast().contains("italic"), styles::toString));
   }
 
   /**

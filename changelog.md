@@ -8,6 +8,9 @@ All notable changes of Slyum are recorded here. The section of a version is the 
   the model and refreshes each view once, instead of the five redrawings of an element in Slyum 5.x; a test checks it.
 - **Icon in the Linux menus**: the Debian and RPM packages show the icon of Slyum in the menus of the system instead of
   that of Java.
+- **Notes of an update in the dark appearance**: the notes of the release offered by an update are written in the
+  colour of the text of the appearance, instead of black, unreadable on the dark background; their headings and their
+  strong emphasis are bold, their emphasis italic and their code in a monospaced font.
 
 ## [6.0.0-alpha.2] - 2026-12-07
 

@@ -60,3 +60,43 @@
     -fx-hgap: 12;
     -fx-vgap: 8;
 }
+
+/* A text in Markdown (Markdown.java), e.g. the notes of a release offered by an update: its texts take the colour of
+   the text of the appearance, a Text being black by default; the headings and the strong emphasis in
+   bold, the emphasis in italics, the code in a monospaced font. */
+.markdown {
+    -fx-spacing: 6;
+}
+
+.markdown .md-blocks {
+    -fx-spacing: 4;
+}
+
+.markdown .md-text {
+    -fx-fill: -c-text;
+}
+
+.markdown .md-heading .md-text {
+    -fx-font-size: 1.1em;
+    -fx-font-weight: bold;
+}
+
+.markdown .md-strong {
+    -fx-font-weight: bold;
+}
+
+.markdown .md-emphasis {
+    -fx-font-style: italic;
+}
+
+.markdown .md-code {
+    -fx-font-family: "Monospaced";
+}
+
+.markdown .md-marker {
+    -fx-min-width: 1.5em;
+}
+
+.markdown .md-quote {
+    -fx-padding: 0 0 0 12;
+}
