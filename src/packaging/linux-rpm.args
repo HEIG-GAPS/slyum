@@ -6,6 +6,7 @@
 --file-associations src/packaging/slyum-linux.properties
 --file-associations src/packaging/sly-linux.properties
 --icon src/packaging/icons/slyum.png
+--resource-dir src/packaging/linux
 --linux-package-name slyum
 --linux-menu-group "Development;Education;"
 --linux-app-category Development/Tools
