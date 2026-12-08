@@ -269,7 +269,7 @@ cited in `changelog.md`: the release workflow closes the open issues cited in th
 | Issue | Subject | Status in 6.0 |
 |---|---|---|
 | #58 | Open a project by opening its file | Fixed on Windows and Linux: file associations of the installers (`.slyum`, `.sly`) and file given on the command line; on macOS, a double-click starts Slyum without opening the file, a limitation of JavaFX ([`DESIGN.md`](../DESIGN.md) §14) |
-| #84 | Notifications of the model sent too often | Fixed by the architecture: typed listeners, one refresh per change, one snapshot per action |
+| #84 | Notifications of the model sent too often | Fixed by the architecture: typed listeners, one refresh per change, one snapshot per action; checked by a test of the rename (`PropertiesPanelTest`) and cited in `changelog.md`, to be closed by the next release |
 | #96 | Elements sorted in the saved file | Fixed: the project format writes the elements by identifier, the same project always as the same bytes (`ProjectWriter`, fixed ZIP date) |
 | #108 | Notes on several lines | Fixed: a note is edited in a text area (Shortcut+Enter validates) and drawn line by line; formatted text (bold, lists) not planned |
 | #113 | Search of the elements | Done in phase 3: Ctrl+F searches the current diagram, F3 or Ctrl+G the next result ([`DESIGN.md`](../DESIGN.md) §10); the conflict with the shortcut of the PDF export of 5.x disappears |

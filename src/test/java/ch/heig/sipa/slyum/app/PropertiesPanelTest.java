@@ -13,6 +13,7 @@ import ch.heig.sipa.slyum.model.uml.EnumValue;
 import ch.heig.sipa.slyum.model.uml.Inheritance;
 import ch.heig.sipa.slyum.model.uml.InterfaceEntity;
 import ch.heig.sipa.slyum.model.uml.Method;
+import ch.heig.sipa.slyum.model.uml.ModelListener;
 import ch.heig.sipa.slyum.model.uml.Navigation;
 import ch.heig.sipa.slyum.model.uml.Parameter;
 import ch.heig.sipa.slyum.model.uml.ParametersView;
@@ -252,6 +253,35 @@ final class PropertiesPanelTest {
         () -> assertEquals(1, all(interfaceForm, ComboBox.class).size()),
         () -> assertEquals(List.of(), all(enumForm, ComboBox.class)),
         () -> assertEquals("E", ((Label) enumForm.getFirst()).getText()));
+  }
+
+  /**
+   * Issue #84 of GitHub: renaming a classifier through the form notifies its model once and records one action, the
+   * loss of the focus after Enter applying nothing again.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("#84: a rename notifies the model once and records one action")
+  void testRenameNotifiedOnce(final FxRobot robot) {
+    final Project project = new Project("P");
+    final ClassModel model = project.getModel();
+    final ClassEntity a = model.add(new ClassEntity(model.nextId(), "A"));
+    final List<UmlElement> changes = new ArrayList<>();
+    model.addListener(new ModelListener() {
+      @Override
+      public void elementChanged(final UmlElement element) {
+        changes.add(element);
+      }
+    });
+    final TextField name = all(show(robot, project, List.of(a)), TextField.class).getFirst();
+    robot.interact(name::requestFocus);
+    enter(robot, name, "B");
+    robot.interact(other::requestFocus);
+    assertAll(
+        () -> assertEquals("B", a.getName()),
+        () -> assertEquals(List.of(a), changes),
+        () -> assertEquals(1, recorded.size()));
   }
 
   /**

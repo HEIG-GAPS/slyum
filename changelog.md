@@ -4,6 +4,9 @@ All notable changes of Slyum are recorded here. The section of a version is the 
 
 ## [Unreleased]
 
+- **Notifications of the model** (#84): a change made by the user, a rename for instance, is notified once to
+  the model and refreshes each view once, instead of the five redrawings of an element in Slyum 5.x; a test checks it.
+
 ## [6.0.0-alpha.2] - 2026-12-07
 
 Second pre-release of Slyum 6, for testing: it is not offered to the users of Slyum 5. A `.sly` file converted and
