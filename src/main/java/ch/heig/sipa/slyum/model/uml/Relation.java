@@ -59,4 +59,12 @@ public abstract sealed class Relation extends UmlElement permits Association, In
     return getEntities().contains(entity);
   }
 
+  /**
+   * Replaces a classifier at the ends of this relation by another one with the same relations, without check, when a
+   * class becomes an association class ({@link ClassModel#attach}).
+   *
+   * @param entity the classifier replaced, an end of this relation.
+   * @param replacement the classifier that replaces it, in the model.
+   */
+  abstract void replaceEntity(Entity entity, SimpleEntity replacement);
 }

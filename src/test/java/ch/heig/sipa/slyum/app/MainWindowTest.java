@@ -82,6 +82,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -292,6 +293,52 @@ final class MainWindowTest {
         () -> assertEquals(List.of("Class"), classifiers(robot)),
         () -> assertEquals(1, view(robot).figures().entities().size()),
         () -> assertTrue(stage.getTitle().startsWith("*")));
+  }
+
+  /**
+   * Alpha 2 feedback: with several diagrams open, undo and redo keep the current diagram in front, with its zoom,
+   * instead of bringing the last one; the tab of a diagram closed or opened again follows the history, and undoing
+   * the creation of a diagram removes its tab.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Undo and redo keep the current diagram in front, with its zoom; closed diagrams follow the history")
+  void testUndoKeepsDiagram(final FxRobot robot) {
+    window(robot, AppContext.OsKind.LINUX);
+    UiSupport.menu(robot, "menu.diagram.new");
+    robot.interact(() -> tabs(robot).getSelectionModel().selectFirst());
+    final DiagramView first = createClass(robot);
+    robot.interact(() -> {
+      first.zoomProperty().set(2);
+      final Tab second = tabs(robot).getTabs().getLast();
+      tabs(robot).getTabs().remove(second);
+      javafx.event.Event.fireEvent(second, new javafx.event.Event(Tab.CLOSED_EVENT));
+    });
+    UiSupport.menu(robot, "menu.edit.undo");
+    final int reopened = tabs(robot).getTabs().size();
+    final DiagramView front = view(robot);
+    robot.interact(() -> tabs(robot).getSelectionModel().selectLast());
+    UiSupport.menu(robot, "menu.edit.redo");
+    final int closed = tabs(robot).getTabs().size();
+    UiSupport.menu(robot, "menu.edit.undo");
+    robot.interact(() -> tabs(robot).getSelectionModel().selectFirst());
+    UiSupport.menu(robot, "menu.edit.undo");
+    final int entities = view(robot).figures().entities().size();
+    final DiagramView undone = view(robot);
+    UiSupport.menu(robot, "menu.edit.undo");
+    final int single = tabs(robot).getTabs().size();
+    UiSupport.menu(robot, "menu.edit.redo");
+    assertAll(
+        () -> assertEquals(2, reopened),
+        () -> assertSame(first, front),
+        () -> assertEquals(2, first.zoomProperty().get()),
+        () -> assertEquals(1, closed),
+        () -> assertEquals(0, entities),
+        () -> assertSame(first, undone),
+        () -> assertEquals(1, single),
+        () -> assertEquals(2, tabs(robot).getTabs().size()),
+        () -> assertEquals(0, tabs(robot).getSelectionModel().getSelectedIndex()));
   }
 
   /**
@@ -1507,39 +1554,79 @@ final class MainWindowTest {
 
   /**
    * A file changed by another program is opened again on request, with a warning when the changes of the window
-   * would be lost; an unchanged or deleted file asks nothing.
+   * would be lost; an unchanged or deleted file asks nothing, nor a file only touched by another program, its content
+   * being the one opened or saved by the window (alpha 2 feedback: a question after Alt+Tab).
    *
    * @param robot the TestFX robot.
    *
    * @throws Exception if the project is not opened in time.
    */
   @Test
-  @DisplayName("A file changed by another program is opened again on request, as Slyum 5")
+  @DisplayName("A file changed by another program is opened again on request, as Slyum 5; a file only touched is not")
   void testExternalChange(final FxRobot robot) throws Exception {
     final ClassModel model = new ClassModel();
     final Project first = project(List.of(new ClassEntity(model.nextId(), "A")), List.of());
     final MainWindow window = opened(robot, first, "Changed.slyum");
     final Path file = folder.resolve("Changed.slyum");
-    robot.interact(window::checkExternalChange);
+    checkFile(robot, window);
+    touch(file);
+    checkFile(robot, window);
     final int unchanged = natives.questions().size();
     final ClassModel other = new ClassModel();
     ProjectFormat.save(project(List.of(new ClassEntity(other.nextId(), "A"), new ClassEntity(other.nextId(), "B")),
                                List.of()), file);
-    Files.setLastModifiedTime(file, FileTime.fromMillis(Files.getLastModifiedTime(file).toMillis() + LATER));
+    touch(file);
     natives.answer(true);
-    robot.interact(window::checkExternalChange);
+    checkFile(robot, window);
     UiSupport.await(() -> classifiers(robot).size() == 2);
+    touch(file);
+    checkFile(robot, window);
+    final int reopened = natives.questions().size();
     createClass(robot);
-    Files.setLastModifiedTime(file, FileTime.fromMillis(Files.getLastModifiedTime(file).toMillis() + LATER));
+    UiSupport.menu(robot, "menu.file.save");
+    UiSupport.await(() -> !stage.getTitle().startsWith("*"));
+    touch(file);
+    checkFile(robot, window);
+    final int saved = natives.questions().size();
+    createClass(robot);
+    ProjectFormat.save(first, file);
+    touch(file);
     natives.answer(false);
-    robot.interact(window::checkExternalChange);
+    checkFile(robot, window);
+    checkFile(robot, window);
     Files.delete(file);
-    robot.interact(window::checkExternalChange);
+    checkFile(robot, window);
     assertAll(
         () -> assertEquals(0, unchanged),
+        () -> assertEquals(1, reopened),
+        () -> assertEquals(1, saved),
         () -> assertEquals(List.of("Open “Changed.slyum” again?", "Open “Changed.slyum” again and lose your changes?"),
                            natives.questions().stream().map(Alert::getHeaderText).toList()),
-        () -> assertEquals(List.of("A", "B", "Class"), classifiers(robot)));
+        () -> assertEquals(List.of("A", "B", "Class", "Class"), classifiers(robot)));
+  }
+
+  /**
+   * Checks whether the file of the project of a window changed, and waits for the check.
+   *
+   * @param robot the TestFX robot.
+   * @param window the window.
+   *
+   * @throws Exception if the check does not end in time.
+   */
+  private static void checkFile(final FxRobot robot, final MainWindow window) throws Exception {
+    robot.interact(window::checkExternalChange);
+    UiSupport.await(() -> window.pendingFiles().get() == 0);
+  }
+
+  /**
+   * Changes the time of the last change of a file, as a program that touches it, without changing its content.
+   *
+   * @param file the file.
+   *
+   * @throws IOException if the time cannot be changed.
+   */
+  private static void touch(final Path file) throws IOException {
+    Files.setLastModifiedTime(file, FileTime.fromMillis(Files.getLastModifiedTime(file).toMillis() + LATER));
   }
 
   /**

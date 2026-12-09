@@ -8,7 +8,6 @@ import ch.heig.sipa.slyum.render.LineStyle;
 import ch.heig.sipa.slyum.render.Painter;
 import ch.heig.sipa.slyum.render.TextMeasurer;
 
-import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -17,8 +16,10 @@ import java.util.List;
  *
  * <p><b>Algorithm</b> ({@link #layout}), as Slyum 5.x: the text keeps the lines broken by the user, and each of them is
  * wrapped at the width of the note, word by word; a word wider than the note is cut where it reaches the border. The
- * note grows in height so that every line is shown: its height is the larger of the height chosen by the user and the
- * height of its text. Resizing the note in width wraps its text again.</p>
+ * text is written with a simple subset of Markdown ({@link NoteText}): bold, italics, code and bullet lists, each
+ * piece measured and drawn in its own font, on the screen as in the exports. The note grows in height so that every
+ * line is shown: its height is the larger of the height chosen by the user and the height of its text. Resizing the
+ * note in width wraps its text again.</p>
  *
  * <p>Immutable, safe for concurrent use.</p>
  *
@@ -26,7 +27,7 @@ import java.util.List;
  * @param bounds the bounds of the figure: those of the note, taller if its text needs it.
  * @param lines the lines of the text, wrapped at the width of the note.
  */
-public record NoteFigure(Note note, Rectangle bounds, List<String> lines) {
+public record NoteFigure(Note note, Rectangle bounds, List<NoteText.Line> lines) {
 
   /** The size of the folded corner. */
   public static final double FOLD = 10;
@@ -57,7 +58,7 @@ public record NoteFigure(Note note, Rectangle bounds, List<String> lines) {
    */
   public static NoteFigure layout(final Note note, final DiagramStyle style, final TextMeasurer measurer) {
     final Rectangle bounds = note.bounds();
-    final List<String> lines = wrap(note.text(), style.font(), textWidth(bounds), measurer);
+    final List<NoteText.Line> lines = NoteText.wrap(note.text(), style.font(), textWidth(bounds), measurer);
     final double textHeight = lines.size() * measurer.lineHeight(style.font());
     final double height = Math.max(bounds.height(), (SIDES * MARGIN) + textHeight);
     return new NoteFigure(note, new Rectangle(bounds.x(), bounds.y(), bounds.width(), height), lines);
@@ -75,62 +76,6 @@ public record NoteFigure(Note note, Rectangle bounds, List<String> lines) {
   }
 
   /**
-   * Wraps a text at a width: each line of the text is broken between its words where the next word would go past the
-   * width, and a word wider than the width is cut.
-   *
-   * @param text the text, its lines separated by {@code \n}.
-   * @param font the font.
-   * @param width the width available.
-   * @param measurer the measure of the texts.
-   *
-   * @return the lines, at least one.
-   */
-  static List<String> wrap(final String text, final FontSpec font, final double width, final TextMeasurer measurer) {
-    final List<String> lines = new ArrayList<>();
-    for (final String paragraph : text.split("\n", -1)) {
-      String line = "";
-      for (final String word : paragraph.split(" ", -1)) {
-        final String candidate = line.isEmpty() ? word : (line + " " + word);
-        if (measurer.width(candidate, font) <= width) {
-          line = candidate;
-          continue;
-        }
-        if (!line.isEmpty()) {
-          lines.add(line);
-        }
-        line = cut(word, font, width, measurer, lines);
-      }
-      lines.add(line);
-    }
-    return lines;
-  }
-
-  /**
-   * Cuts a word wider than a width into lines, each of at least one character.
-   *
-   * @param word the word.
-   * @param font the font.
-   * @param width the width available.
-   * @param measurer the measure of the texts.
-   * @param lines the lines, to which the full pieces of the word are added.
-   *
-   * @return the last piece of the word, which starts the next line.
-   */
-  private static String cut(final String word, final FontSpec font, final double width, final TextMeasurer measurer,
-                            final List<String> lines) {
-    String rest = word;
-    while (measurer.width(rest, font) > width && rest.offsetByCodePoints(0, 1) < rest.length()) {
-      int end = rest.offsetByCodePoints(0, 1);
-      while (end < rest.length() && measurer.width(rest.substring(0, rest.offsetByCodePoints(end, 1)), font) <= width) {
-        end = rest.offsetByCodePoints(end, 1);
-      }
-      lines.add(rest.substring(0, end));
-      rest = rest.substring(end);
-    }
-    return rest;
-  }
-
-  /**
    * Returns the outline of the note, folded corner included.
    *
    * @return the corners of the outline, clockwise from the top left.
@@ -143,7 +88,7 @@ public record NoteFigure(Note note, Rectangle bounds, List<String> lines) {
   }
 
   /**
-   * Draws the note and its lines.
+   * Draws the note and its lines, each piece of text in its font, the items of a list after their bullet.
    *
    * @param painter the surface.
    * @param style the style of the diagram.
@@ -161,8 +106,17 @@ public record NoteFigure(Note note, Rectangle bounds, List<String> lines) {
     final double lineHeight = measurer.lineHeight(style.font());
     painter.setFill(style.textOn(note.color()));
     double top = bounds.y() + MARGIN;
-    for (final String line : lines) {
-      painter.fillText(line, new Point(bounds.x() + MARGIN, top + measurer.ascent(style.font())), style.font());
+    for (final NoteText.Line line : lines) {
+      final double baseline = top + measurer.ascent(style.font());
+      if (line.bullet()) {
+        painter.fillText(NoteText.BULLET, new Point(bounds.x() + MARGIN, baseline), style.font());
+      }
+      double left = bounds.x() + MARGIN + line.indent();
+      for (final NoteText.Run run : line.runs()) {
+        final FontSpec font = run.font(style.font());
+        painter.fillText(run.text(), new Point(left, baseline), font);
+        left += measurer.width(run.text(), font);
+      }
       top += lineHeight;
     }
   }

@@ -227,4 +227,78 @@ final class ClassModelTest {
         () -> assertFalse(model.inherits(root, first, null)));
   }
 
+  /**
+   * Alpha 2 feedback: a class becomes the association class of a binary association; it keeps its identifier, its
+   * name, its abstraction and its members, and its relations are attached to it, at either end.
+   */
+  @Test
+  @DisplayName("Association class: a class attached to an association keeps its identifier, members and relations")
+  void testAttach() {
+    final Binary association = model.add(new Binary(model.nextId(), AggregationKind.NONE, first, second));
+    final ClassEntity fourth = model.add(new ClassEntity(model.nextId(), "D"));
+    final ClassEntity fifth = model.add(new ClassEntity(model.nextId(), "F"));
+    third.setAbstract(true);
+    third.addAttribute(new Attribute("size", new Type("int")));
+    final Binary owned = model.add(new Binary(model.nextId(), AggregationKind.NONE, third, first));
+    final Binary owner = model.add(new Binary(model.nextId(), AggregationKind.NONE, first, third));
+    final Inheritance child = model.add(new Inheritance(model.nextId(), third, fourth));
+    final Inheritance parent = model.add(new Inheritance(model.nextId(), fifth, third));
+    final InnerClass inner = model.add(new InnerClass(model.nextId(), third, fourth));
+    final InnerClass outer = model.add(new InnerClass(model.nextId(), fourth, third));
+    final Dependency from = model.add(new Dependency(model.nextId(), third, fourth));
+    final Dependency to = model.add(new Dependency(model.nextId(), fourth, third));
+    model.addListener(listener);
+    final AssociationClass attached = model.attach(third, association);
+    assertAll(
+        () -> assertEquals(third.getId(), attached.getId()),
+        () -> assertSame(attached, model.find(third.getId()).orElseThrow()),
+        () -> assertSame(association, attached.getAssociation()),
+        () -> assertEquals("C", attached.getName()),
+        () -> assertTrue(attached.isAbstract()),
+        () -> assertEquals("size", attached.getAttributes().getFirst().getName()),
+        () -> assertNull(third.getModel()),
+        () -> assertSame(model, attached.getModel()),
+        () -> assertSame(attached, owned.getFirst().getEntity()),
+        () -> assertSame(attached, owner.getSecond().getEntity()),
+        () -> assertSame(first, owner.getFirst().getEntity()),
+        () -> assertSame(attached, child.getChild()),
+        () -> assertSame(attached, parent.getParent()),
+        () -> assertSame(attached, inner.getChild()),
+        () -> assertSame(attached, outer.getParent()),
+        () -> assertSame(attached, from.getSource()),
+        () -> assertSame(attached, to.getTarget()),
+        () -> assertEquals(List.of(RecordingListener.CHANGED + attached.getId()), listener.take()));
+  }
+
+  /**
+   * Alpha 2 feedback: an association has one association class at most, an association class is not attached a
+   * second time, a class is never an end of its own association, and the elements are of the model; a refused
+   * attachment changes nothing.
+   */
+  @Test
+  @DisplayName("Association class: one per association, never an end of its association, of the model")
+  void testAttachRefused() {
+    final Binary association = model.add(new Binary(model.nextId(), AggregationKind.NONE, first, second));
+    final AssociationClass existing = model.add(new AssociationClass(model.nextId(), "E", association));
+    final Binary other = model.add(new Binary(model.nextId(), AggregationKind.NONE, existing, third));
+    final Binary free = model.add(new Binary(model.nextId(), AggregationKind.NONE, second, third));
+    final ClassEntity outside = new ClassEntity(model.nextId(), "Outside");
+    final Binary away = new Binary(model.nextId(), AggregationKind.NONE, first, second);
+    assertAll(
+        () -> assertEquals(ValidationError.ASSOCIATION_CLASS_TAKEN,
+                           assertThrows(ModelException.class, () -> model.attach(third, association)).getError()),
+        () -> assertEquals(ValidationError.ASSOCIATION_CLASS_TAKEN,
+                           assertThrows(ModelException.class, () -> model.attach(existing, free)).getError()),
+        () -> assertEquals(ValidationError.ASSOCIATION_CLASS_CYCLE,
+                           assertThrows(ModelException.class, () -> model.attach(third, free)).getError()),
+        () -> assertEquals(ValidationError.ASSOCIATION_CLASS_CYCLE,
+                           assertThrows(ModelException.class, () -> model.attach(first, other)).getError()),
+        () -> assertEquals(ValidationError.UNKNOWN_ELEMENT,
+                           assertThrows(ModelException.class, () -> model.attach(outside, free)).getError()),
+        () -> assertEquals(ValidationError.UNKNOWN_ELEMENT,
+                           assertThrows(ModelException.class, () -> model.attach(first, away)).getError()),
+        () -> assertSame(third, model.find(third.getId()).orElseThrow()),
+        () -> assertSame(first, model.find(first.getId()).orElseThrow()));
+  }
+
 }

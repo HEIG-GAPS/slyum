@@ -38,20 +38,23 @@ final class EdgeMoves {
    * @param dx the horizontal offset.
    * @param dy the vertical offset.
    *
-   * @return the layout moved as a whole when both ends moved, with its moved end otherwise, the same layout without
-   *     route or when no end moved.
+   * @return the layout moved as a whole when both ends moved, with its moved end and the labels placed at that end
+   *     otherwise (a link without route has no end to move, its labels follow all the same), the same layout when no
+   *     end moved.
    */
   static EdgeLayout followed(final EdgeLayout edge, final boolean first, final boolean last, final double dx,
                                      final double dy) {
-    if (edge.points().isEmpty() || (!first && !last)) {
+    if (!first && !last) {
       return edge;
     }
     if (first && last) {
       return translated(edge, dx, dy);
     }
     final List<Point> points = new ArrayList<>(edge.points());
-    final int end = first ? 0 : (points.size() - 1);
-    points.set(end, points.get(end).translate(dx, dy));
+    if (!points.isEmpty()) {
+      final int end = first ? 0 : (points.size() - 1);
+      points.set(end, points.get(end).translate(dx, dy));
+    }
     final int label = first ? 0 : 1;
     return edge.withPoints(points).withLabels(edge.label(), movedAt(edge.roles(), label, dx, dy),
                                               movedAt(edge.multiplicities(), label, dx, dy));

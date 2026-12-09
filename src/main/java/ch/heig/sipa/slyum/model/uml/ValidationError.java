@@ -31,6 +31,12 @@ public enum ValidationError {
   ASSOCIATION_CLASS_CYCLE,
 
   /**
+   * An association would have a second association class, or an association class would be attached to a second
+   * association (UML 1.4, AssociationClass: an association class is one association, with the features of a class).
+   */
+  ASSOCIATION_CLASS_TAKEN,
+
+  /**
    * A classifier would inherit from itself, directly or through other generalizations (UML 1.4, GeneralizableElement:
    * "circular inheritance is not allowed").
    */

@@ -77,9 +77,9 @@ import javafx.stage.Stage;
 import java.io.IOException;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
+import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -133,6 +133,16 @@ final class MainWindow {
   /** The logger. */
   private static final Logger LOGGER = System.getLogger(MainWindow.class.getName());
 
+  /**
+   * A project read from its file, with the content of the file, kept to tell a real change of the file by another
+   * program from a mere change of its time.
+   *
+   * @param project the project.
+   * @param content the bytes of the file, read-only.
+   */
+  private record Opened(Project project, ByteBuffer content) {
+  }
+
   /** The window. */
   private final Stage stage;
   /** The texts. */
@@ -185,8 +195,8 @@ final class MainWindow {
   private Theme theme;
   /** The project open. */
   private Session session;
-  /** The time of the last change of the file of the project known to the window, or {@code null}. */
-  private FileTime fileStamp;
+  /** The file of the project as the window last read or wrote it. */
+  private final KnownFile known = new KnownFile();
   /** The main windows of the application, this one included once started, in their order of start; shared. */
   private final List<MainWindow> windows;
 
@@ -385,6 +395,16 @@ final class MainWindow {
    */
   Messages messages() {
     return messages;
+  }
+
+  /**
+   * Returns the number of operations on the files of the window in progress or waiting (open, save, export, check of
+   * the file), so that one can wait for them.
+   *
+   * @return the number, changed on the JavaFX Application Thread.
+   */
+  javafx.beans.property.ReadOnlyIntegerProperty pendingFiles() {
+    return worker.pending();
   }
 
   /**
@@ -965,8 +985,8 @@ final class MainWindow {
    */
   private void setSession(final Session newSession) {
     session = newSession;
-    fileStamp = stamp(newSession.file());
-    session.onReplaced(project -> showProject());
+    known.reset(newSession.file());
+    session.onReplaced(this::projectRestored);
     session.onState(this::updateState);
     showProject();
     updateState();
@@ -983,6 +1003,48 @@ final class MainWindow {
       openDiagram(project.getDiagrams().getFirst());
     }
     tree.show(project);
+    selectionChanged();
+  }
+
+  /**
+   * Shows the project restored by undo or redo in place of the one shown, the current diagram staying in front: each
+   * tab shows the restored state of its diagram, with its zoom and its scroll, the tabs of the diagrams closed by the
+   * restored state are removed and those of the diagrams it opens are added behind. The diagrams have no identity
+   * across the snapshots of the history: a diagram is the one at the same index of the project, when the restored
+   * project has as many diagrams; otherwise (a diagram added or deleted is undone) the tabs are built again, the
+   * diagram of the same name as the current one brought to the front.
+   *
+   * @param restored the project restored.
+   */
+  private void projectRestored(final Project restored) {
+    final Tab current = tabs.getSelectionModel().getSelectedItem();
+    final String currentName = view().map(view -> view.diagram().getName()).orElse(null);
+    final List<Diagram> diagrams = restored.getDiagrams();
+    final boolean sameDiagrams = tabs.getTabs().stream().map(tab -> (DiagramView) tab.getContent())
+                                     .allMatch(view -> view.project().getDiagrams().size() == diagrams.size());
+    if (!sameDiagrams) {
+      showProject();
+      tabs.getTabs().stream().filter(tab -> ((DiagramView) tab.getContent()).diagram().getName().equals(currentName))
+          .findFirst().ifPresent(tab -> tabs.getSelectionModel().select(tab));
+      return;
+    }
+    final List<Diagram> shown = new ArrayList<>();
+    for (final Tab tab : List.copyOf(tabs.getTabs())) {
+      final DiagramView view = (DiagramView) tab.getContent();
+      final Diagram diagram = diagrams.get(view.project().getDiagrams().indexOf(view.diagram()));
+      if (diagram.isOpen()) {
+        view.show(restored, diagram);
+        tab.setText(diagram.getName());
+        shown.add(diagram);
+      } else {
+        tabs.getTabs().remove(tab);
+      }
+    }
+    diagrams.stream().filter(Diagram::isOpen).filter(diagram -> !shown.contains(diagram)).forEach(this::openDiagram);
+    if (tabs.getTabs().contains(current)) {
+      tabs.getSelectionModel().select(current);
+    }
+    tree.show(restored);
     selectionChanged();
   }
 
@@ -1009,11 +1071,11 @@ final class MainWindow {
     view.zoomProperty().addListener((observable, before, after) -> updateZoom());
     view.toolProperty().addListener((observable, before, after) -> toolChanged(before, after));
     final Tab tab = new Tab(diagram.getName(), view);
-    final MenuItem rename = item("menu.diagram.rename", null, () -> renameDiagram(diagram));
+    final MenuItem rename = item("menu.diagram.rename", null, () -> renameDiagram(view.diagram()));
     rename.setId("tab.rename");
     tab.setContextMenu(new ContextMenu(rename));
     tab.setOnClosed(event -> {
-      diagram.setOpen(false);
+      view.diagram().setOpen(false);
       recordAction("action.close.diagram");
     });
     diagram.setOpen(true);
@@ -1261,8 +1323,12 @@ final class MainWindow {
       convert(file);
       return;
     }
-    worker.submit(() -> ProjectFormat.open(file), project -> {
-      setSession(new Session(project, file, null));
+    worker.submit(() -> {
+      final Project project = ProjectFormat.open(file);
+      return new Opened(project, KnownFile.contentOf(file));
+    }, opened -> {
+      setSession(new Session(opened.project(), file, null));
+      known.known(file, opened.content());
       remember(file);
     });
   }
@@ -1391,7 +1457,7 @@ final class MainWindow {
     }, saved -> {
       saving.saved(saved);
       if (saving == session) {
-        fileStamp = stamp(saved);
+        known.known(saved, KnownFile.of(snapshot));
       }
       remember(saved);
       notice("save.done", saved.getFileName().toString());
@@ -1762,37 +1828,32 @@ final class MainWindow {
 
   /**
    * Offers to open again the file of the project when another program changed it since it was opened or saved, as
-   * Slyum 5.x; the question warns when the changes of the window would be lost. The time of the change is remembered,
-   * so that the question is asked once per change.
+   * Slyum 5.x; the question warns when the changes of the window would be lost. The file is read in the background,
+   * behind the saves in progress, and only when its time changed: a file whose content is the one opened or saved by
+   * the window asks nothing, so that a program that only touches it (a synchronisation of the cloud, an antivirus, a
+   * save still in progress when the window comes back in front) is not taken for a change. The time of the change is
+   * remembered, so that the question is asked once per change.
    */
   void checkExternalChange() {
-    final FileTime now = stamp(session.file());
-    if (now == null || now.equals(fileStamp)) {
-      return;
-    }
-    fileStamp = now;
-    final Path file = session.file();
-    final String name = file.getFileName().toString();
-    if (session.isModified() ? dialogs.confirmDestructive("reload.modified", name) : dialogs.confirm("reload", name)) {
-      openNow(file);
-    }
+    final Session checked = session;
+    known.check().ifPresent(check -> worker.submit(check, change -> externalChange(checked, change)));
   }
 
   /**
-   * Returns the time of the last change of a file.
+   * Offers to open again the file of the project if its content changed, once its state is read: nothing is asked if
+   * the window shows another project since, or if this change is known already ({@link KnownFile#changed}).
    *
-   * @param file the file, or {@code null}.
-   *
-   * @return the time, or {@code null} without file or when it cannot be read (deleted, moved).
+   * @param checked the session whose file was read.
+   * @param change the state of the file, or {@code null} if it did not change.
    */
-  private static FileTime stamp(final Path file) {
-    if (file == null) {
-      return null;
+  private void externalChange(final Session checked, final KnownFile.Change change) {
+    if (checked != session || !known.changed(change)) {
+      return;
     }
-    try {
-      return Files.getLastModifiedTime(file);
-    } catch (IOException _) {
-      return null;
+    final Path file = change.file();
+    final String name = file.getFileName().toString();
+    if (session.isModified() ? dialogs.confirmDestructive("reload.modified", name) : dialogs.confirm("reload", name)) {
+      openNow(file);
     }
   }
 

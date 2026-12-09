@@ -71,10 +71,12 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.UnaryOperator;
+import java.util.stream.Stream;
 
 /**
  * The view of a class diagram: a canvas in a scroll pane, drawing the figures of the diagram
@@ -190,14 +192,8 @@ public final class DiagramView extends ScrollPane {
   private TextInputControl editor;
   /** The open context menu, or {@code null}. */
   private ContextMenu menu;
-  /** The link or line whose route is shaped by the gesture {@link Gesture#BEND}, or {@code null}. */
-  private Selected bendLine;
-  /** The route being shaped by the gesture {@link Gesture#BEND}. */
-  private List<Point> bendRoute = List.of();
-  /** The index of the point of {@link #bendRoute} that the gesture moves. */
-  private int bendIndex;
-  /** {@code true} once the gesture {@link Gesture#BEND} moved its point. */
-  private boolean bendMoved;
+  /** The gestures on the links and lines: shaping a route, moving a label. */
+  private final LineDrags drags = new LineDrags(this);
   /** {@code true} if the dots of the grid are drawn. */
   private boolean gridVisible = true;
   /** The preferences of the settings applied by the view. */
@@ -725,7 +721,7 @@ public final class DiagramView extends ScrollPane {
    */
   private void pressedWithCursor(final boolean extend) {
     final Optional<ClassDiagramFigures.Hit> hit = figures.hit(start);
-    if (!extend && startBend(start, hit.orElse(null))) {
+    if (!extend && drags.startBend(start, hit.orElse(null), HANDLE / zoomFactor.get())) {
       gesture = Gesture.BEND;
       return;
     }
@@ -743,7 +739,7 @@ public final class DiagramView extends ScrollPane {
       return;
     }
     select(selectionOf(hit.get()), extend);
-    gesture = Gesture.MOVE;
+    gesture = !extend && drags.startLabel(start, hit.get()) ? Gesture.LABEL : Gesture.MOVE;
   }
 
   /**
@@ -793,7 +789,8 @@ public final class DiagramView extends ScrollPane {
         moveSelection(snapped.x() - previous.x(), snapped.y() - previous.y());
       }
       case RESIZE -> resizeSelection(snap(point));
-      case BEND -> moveBend(snap(point));
+      case BEND -> drags.moveBend(snap(point));
+      case LABEL -> drags.moveLabel(point);
       case RUBBER, LINK -> paint();
       default -> {
         // No gesture to continue.
@@ -818,7 +815,8 @@ public final class DiagramView extends ScrollPane {
     switch (ended) {
       case MOVE -> endMove();
       case RESIZE -> recorder.accept("action.resize");
-      case BEND -> endBend();
+      case BEND -> drags.endBend();
+      case LABEL -> drags.endLabel();
       case RUBBER -> selectIn(Rectangle.between(start, current));
       case LINK -> endLink();
       default -> {
@@ -947,7 +945,7 @@ public final class DiagramView extends ScrollPane {
    * @return the selection of its element, of its note, of the line of a note, or of the dashed line of an association
    *     class (the line itself, not the class).
    */
-  private Selected selectionOf(final ClassDiagramFigures.Hit hit) {
+  Selected selectionOf(final ClassDiagramFigures.Hit hit) {
     return switch (hit) {
       case ClassDiagramFigures.NoteHit(final int index) -> Selected.note(index);
       case ClassDiagramFigures.NoteLineHit(final int note, final int link) -> Selected.noteLine(note, link);
@@ -1173,85 +1171,6 @@ public final class DiagramView extends ScrollPane {
   // *******************************************************************************************************************
 
   /**
-   * Starts shaping the route of a selected link or line, as Slyum 5.x: on one of its points (a bend or an end), or on
-   * one of its segments, where a new bend is inserted. The route is written to the layout only once the point moves.
-   *
-   * @param point the point pressed, in the diagram.
-   * @param hit what is under the point, or {@code null} for nothing.
-   *
-   * @return {@code true} if the point is on a point or on a segment of a selected link or line.
-   */
-  private boolean startBend(final Point point, final ClassDiagramFigures.Hit hit) {
-    final double reach = HANDLE / zoomFactor.get();
-    final Optional<Selected> pressed = Optional.ofNullable(hit)
-        .filter(found -> !(found instanceof ClassDiagramFigures.LinkHit link && link.label().isPresent()))
-        .map(this::selectionOf);
-    for (final Selected selected : selection) {
-      final Optional<LinkFigure> link = lineOf(selected);
-      if (link.isEmpty()) {
-        continue;
-      }
-      final List<Point> route = link.get().points();
-      for (int index = 0; index < route.size(); index++) {
-        if (route.get(index).distance(point) <= reach) {
-          beginBend(selected, route, index);
-          return true;
-        }
-      }
-      if (pressed.filter(selected::equals).isPresent()) {
-        final int segment = EdgeMoves.segmentAt(route, point);
-        final List<Point> bent = new ArrayList<>(route);
-        bent.add(segment, point);
-        beginBend(selected, bent, segment);
-        return true;
-      }
-    }
-    return false;
-  }
-
-  /**
-   * Remembers the route shaped by a gesture.
-   *
-   * @param line the link or line.
-   * @param route its route, as drawn.
-   * @param index the index of the point moved.
-   */
-  private void beginBend(final Selected line, final List<Point> route, final int index) {
-    bendLine = line;
-    bendRoute = new ArrayList<>(route);
-    bendIndex = index;
-    bendMoved = false;
-  }
-
-
-
-  /**
-   * Moves the point of the route being shaped.
-   *
-   * @param point the new place of the point, on the grid.
-   */
-  private void moveBend(final Point point) {
-    bendRoute.set(bendIndex, point);
-    bendMoved = true;
-    putRoute(bendLine, routeOf(bendLine).orElseThrow().withPoints(bendRoute));
-    refresh();
-  }
-
-  /**
-   * Ends the shaping of a route: tidies it ({@link Routes#tidy}) and records the action, if the point moved.
-   */
-  private void endBend() {
-    if (bendMoved) {
-      final LinkFigure link = lineOf(bendLine).orElseThrow();
-      final Rectangle[] nodes = EdgeMoves.nodesOf(figures, diagram, project.getModel(), bendLine, link);
-      putRoute(bendLine, routeOf(bendLine).orElseThrow().withPoints(Routes.tidy(link.points(), nodes[0], nodes[1])));
-      recorder.accept("action.bend");
-      refresh();
-    }
-    bendLine = null;
-  }
-
-  /**
    * Adds a bend to the route of a link or line, on its segment closest to a point.
    *
    * @param line the link or line, drawn by the diagram.
@@ -1394,25 +1313,28 @@ public final class DiagramView extends ScrollPane {
   private void link(final Point point) {
     final Tool used = currentTool.get();
     currentTool.set(Tool.CURSOR);
-    figures.hit(point).ifPresent(hit -> linkTo(used, hit, point));
+    figures.hit(point).ifPresent(hit -> linkTo(used, hit));
   }
 
   /**
-   * Creates the link of a tool between the element where the drag started and an element; when the model rejects the
-   * link, the figures are laid out again and the refusal is explained ({@link #setOnRefused}).
+   * Creates the link of a tool between the element where the drag started and an element, or attaches a class to an
+   * association with the tool of the association classes ({@link #attach}); when the model rejects the link, the
+   * figures are laid out again and the refusal is explained ({@link #setOnRefused}).
    *
    * @param used the tool of the link.
    * @param hit the element under the point where the drag ended.
-   * @param point the point where the drag ended.
-   *
    */
-  private void linkTo(final Tool used, final ClassDiagramFigures.Hit hit, final Point point) {
+  private void linkTo(final Tool used, final ClassDiagramFigures.Hit hit) {
     try {
       if (used == Tool.NOTE_LINK) {
         linkNote(hit);
         return;
       }
       final ClassModel model = project.getModel();
+      if (used == Tool.ASSOCIATION_CLASS && attach(model.find(linkSource).orElse(null),
+                                                   model.find(hit.elementId()).orElse(null))) {
+        return;
+      }
       final Optional<Entity> source = model.find(linkSource).filter(Entity.class::isInstance)
                                            .map(Entity.class::cast);
       final Optional<Entity> target = model.find(hit.elementId()).filter(Entity.class::isInstance)
@@ -1427,11 +1349,8 @@ public final class DiagramView extends ScrollPane {
         final AssociationClass associationClass = new AssociationClass(model.nextId(), texts.apply("default.class"),
                                                                        (Binary) relation);
         model.add(associationClass);
-        final Point middle = source.get() == target.get() ? point : point.middle(start);
-        diagram.putNode(associationClass.getId(), new NodeLayout(
-            new Rectangle(middle.x() - NEW_WIDTH * HALF, middle.y() + MARGIN * HALF, NEW_WIDTH, 0),
-            preferences.classColor(), EntityDisplay.DEFAULT));
-        diagram.putEdge(associationClass.getId(), EdgeLayout.of(NEW_LINK_COLOR));
+        placeAssociationClass(associationClass.getId(), figures.entities().get(source.get().getId()).bounds(),
+                              figures.entities().get(target.get().getId()).bounds());
       }
       if (relation instanceof Inheritance inheritance && preferences.autoRoute()) {
         autopath(inheritance);
@@ -1442,6 +1361,66 @@ public final class DiagramView extends ScrollPane {
     } catch (final ModelException e) {
       refresh();
       refused.accept(e);
+    }
+  }
+
+  /**
+   * Makes a class the association class of a binary association, with the tool of the association classes, the drag
+   * going from the class to the association or the other way round (alpha 2 feedback): the class keeps its place,
+   * its members and its relations ({@link ClassModel#attach}), its dashed line is added to every diagram showing both,
+   * and it is selected.
+   *
+   * @param from the element where the drag started, or {@code null}.
+   * @param to the element where the drag ended, or {@code null}.
+   *
+   * @return {@code true} if one is a class and the other a binary association; {@code false} otherwise, nothing done.
+   *
+   * @throws ModelException if the model refuses the association class ({@link ClassModel#attach}).
+   */
+  private boolean attach(final UmlElement from, final UmlElement to) {
+    final List<UmlElement> ends = Stream.of(from, to).filter(Objects::nonNull).toList();
+    final Optional<ClassEntity> entity = ends.stream().filter(ClassEntity.class::isInstance)
+                                             .map(ClassEntity.class::cast).findFirst();
+    final Optional<Binary> association = ends.stream().filter(Binary.class::isInstance).map(Binary.class::cast)
+                                             .findFirst();
+    if (entity.isEmpty() || association.isEmpty()) {
+      return false;
+    }
+    final AssociationClass attached = project.getModel().attach(entity.get(), association.get());
+    project.getDiagrams().stream().filter(shown -> shown.shows(attached.getId())
+                                                   && shown.shows(association.get().getId()))
+           .forEach(shown -> shown.putEdge(attached.getId(), EdgeLayout.of(NEW_LINK_COLOR)));
+    recorder.accept("action.attach");
+    selection.setAll(Selected.element(attached.getId()));
+    refresh();
+    return true;
+  }
+
+  /**
+   * Places a new association class next to the middle of its association, away from its line, whatever the points
+   * where the link started and ended (a drag, or two clicks, issue #123): below the middle of an association rather
+   * horizontal, to its right, centred on it, for one rather vertical, below the classifier for a reflexive one; so
+   * that its dashed line is seen joining the association (alpha 2 feedback), not hidden behind an end.
+   *
+   * @param id the identifier of the association class.
+   * @param source the bounds of the source of its association.
+   * @param target the bounds of the target of its association.
+   */
+  private void placeAssociationClass(final int id, final Rectangle source, final Rectangle target) {
+    final Point from = source.center();
+    final Point to = target.center();
+    final boolean vertical = Math.abs(to.y() - from.y()) > Math.abs(to.x() - from.x());
+    final Point middle = source.equals(target) ? new Point(from.x(), source.maxY()) : from.middle(to);
+    final Point corner = vertical ? new Point(middle.x() + MARGIN * HALF, middle.y())
+                                  : new Point(middle.x() - NEW_WIDTH * HALF, middle.y() + MARGIN * HALF);
+    final NodeLayout node = new NodeLayout(new Rectangle(corner.x(), corner.y(), NEW_WIDTH, 0),
+                                           preferences.classColor(), EntityDisplay.DEFAULT);
+    diagram.putNode(id, node);
+    diagram.putEdge(id, EdgeLayout.of(NEW_LINK_COLOR));
+    if (vertical) {
+      refresh();
+      final double height = figures.entities().get(id).bounds().height();
+      diagram.putNode(id, node.withBounds(node.bounds().translate(0, -height * HALF)));
     }
   }
 
@@ -1919,7 +1898,7 @@ public final class DiagramView extends ScrollPane {
    *
    * @return the project.
    */
-  Project project() {
+  public Project project() {
     return project;
   }
 

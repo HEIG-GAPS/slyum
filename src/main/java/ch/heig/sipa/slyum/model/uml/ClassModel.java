@@ -204,6 +204,45 @@ public final class ClassModel {
   }
 
   /**
+   * Makes a class of the model the association class of a binary association (alpha 2 feedback): the class is
+   * replaced, under its identifier, by an association class with its name, its visibility, its abstraction and its
+   * members, and every relation of the class is attached to the association class instead; the diagrams, which know
+   * the class by its identifier, keep its place.
+   *
+   * @param entity the class, of this model, not an association class.
+   * @param association the binary association, of this model.
+   *
+   * @return the association class, in place of the class.
+   *
+   * @throws ModelException with {@link ValidationError#UNKNOWN_ELEMENT} if the class or the association is not in the
+   *     model, with {@link ValidationError#ASSOCIATION_CLASS_TAKEN} if the class is an association class already or
+   *     if the association has one, with {@link ValidationError#ASSOCIATION_CLASS_CYCLE} if the class would be an end
+   *     of its association, directly or through the association of another association class; the model is then
+   *     unchanged.
+   */
+  public AssociationClass attach(final ClassEntity entity, final Binary association) {
+    if (!contains(entity) || !contains(association)) {
+      throw new ModelException(ValidationError.UNKNOWN_ELEMENT);
+    }
+    if (entity instanceof AssociationClass || elementsOf(AssociationClass.class).stream()
+        .anyMatch(other -> other.getAssociation() == association)) {
+      throw new ModelException(ValidationError.ASSOCIATION_CLASS_TAKEN);
+    }
+    if (association.getEntities().stream().anyMatch(end -> AssociationClass.reaches(end, entity))) {
+      throw new ModelException(ValidationError.ASSOCIATION_CLASS_CYCLE);
+    }
+    final List<Relation> relations = relationsOf(entity);
+    final AssociationClass replacement = entity.copyInto(new AssociationClass(entity.getId(), entity.getName(),
+                                                                              association));
+    elements.put(entity.getId(), replacement);
+    entity.setModel(null);
+    replacement.setModel(this);
+    relations.forEach(relation -> relation.replaceEntity(entity, replacement));
+    listeners.forEach(listener -> listener.elementChanged(replacement));
+    return replacement;
+  }
+
+  /**
    * Tells whether an element is in this model.
    *
    * @param element the element.

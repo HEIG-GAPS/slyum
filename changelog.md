@@ -11,6 +11,23 @@ All notable changes of Slyum are recorded here. The section of a version is the 
 - **Notes of an update in the dark appearance**: the notes of the release offered by an update are written in the
   colour of the text of the appearance, instead of black, unreadable on the dark background; their headings and their
   strong emphasis are bold, their emphasis italic and their code in a monospaced font.
+- **Markdown in the notes**: the text of a note is written with a simple subset of Markdown, drawn on the screen and
+  in the exports: `**bold**`, `*italic*` or `_italic_`, `` `code` `` (without its back quotes) and bullet lists, a
+  line starting with `- ` or `* `; any other text is drawn as written, and the text stored is unchanged.
+- **Labels of the links moved**: the name, the roles and the multiplicities of a link are moved by a drag, and follow
+  their classifier when it moves; placed automatically, the labels of the end of a link coming from the left are no
+  longer drawn under its classifier.
+- **Association class placed at its association**: a new association class is placed next to the middle of its
+  association, also when the link is drawn by two clicks, instead of under the second class, which hid its dashed
+  line.
+- **Class attached to an association**: with the association class tool, a drag from an existing class to a binary
+  association, or the other way round, makes the class its association class, with its members and its relations; an
+  association has one association class at most.
+- **Undo with several diagrams**: undo and redo keep the current diagram in front, with its zoom and its scroll,
+  instead of showing the last diagram.
+- **File changed by another program**: the question to open the file again is asked only when its content changed,
+  no longer when a program only touched it or when a save was still in progress on coming back to the window
+  (Alt+Tab, Cmd+Tab).
 
 ## [6.0.0-alpha.2] - 2026-12-07
 

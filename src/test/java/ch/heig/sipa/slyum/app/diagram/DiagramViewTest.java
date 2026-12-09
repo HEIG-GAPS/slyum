@@ -27,6 +27,7 @@ import ch.heig.sipa.slyum.model.uml.Multi;
 import ch.heig.sipa.slyum.model.uml.Multiplicity;
 import ch.heig.sipa.slyum.model.uml.Type;
 import ch.heig.sipa.slyum.model.uml.UmlElement;
+import ch.heig.sipa.slyum.model.uml.ValidationError;
 import ch.heig.sipa.slyum.render.uml.ClassDiagramFigures;
 import ch.heig.sipa.slyum.render.uml.DiagramStyle;
 import ch.heig.sipa.slyum.render.uml.EntityFigure;
@@ -64,6 +65,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.ResourceBundle;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -576,6 +578,96 @@ final class DiagramViewTest {
   }
 
   /**
+   * Alpha 2 feedback: an association class is placed next to the middle of its association, whatever the points of
+   * the gesture, so that its dashed line is seen joining the association: below an association rather horizontal,
+   * to the right of one rather vertical (drawn by two clicks, issue #123), below the classifier of a reflexive one;
+   * it never covers an end of its association.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Association class: placed next to the middle of its association, never on its ends")
+  void testAssociationClassPlace(final FxRobot robot) {
+    final Project project = twoClasses();
+    final Diagram main = project.getDiagrams().getFirst();
+    final Entity a = project.getModel().getEntities().getFirst();
+    final Entity b = project.getModel().getEntities().getLast();
+    final Entity c = place(project, main, new ClassEntity(project.getModel().nextId(), "C"), LEFT, EMPTY);
+    final DiagramView view = show(robot, project);
+    robot.interact(() -> view.toolProperty().set(Tool.ASSOCIATION_CLASS));
+    drag(robot, view, center(view, a), center(view, b));
+    final Rectangle below = view.figures().entities().get(project.getModel().getEntities().getLast().getId())
+                                .bounds();
+    robot.interact(() -> view.toolProperty().set(Tool.ASSOCIATION_CLASS));
+    click(robot, view, center(view, a));
+    click(robot, view, center(view, c));
+    final Rectangle right = view.figures().entities().get(project.getModel().getEntities().getLast().getId())
+                                .bounds();
+    robot.interact(() -> view.toolProperty().set(Tool.ASSOCIATION_CLASS));
+    click(robot, view, center(view, b));
+    click(robot, view, center(view, b));
+    final Rectangle reflexive = view.figures().entities().get(project.getModel().getEntities().getLast().getId())
+                                    .bounds();
+    final Rectangle boundsA = view.figures().entities().get(a.getId()).bounds();
+    final Rectangle boundsB = view.figures().entities().get(b.getId()).bounds();
+    final Rectangle boundsC = view.figures().entities().get(c.getId()).bounds();
+    assertAll(
+        () -> assertEquals(boundsA.center().middle(boundsB.center()).x(), below.center().x(), 1),
+        () -> assertTrue(below.y() > boundsA.maxY() && below.y() > boundsB.maxY(), "below the association"),
+        () -> assertTrue(right.x() > boundsA.maxX(), "right of the association"),
+        () -> assertEquals(boundsA.center().middle(boundsC.center()).y(), right.center().y(), 1),
+        () -> assertEquals(boundsB.center().x(), reflexive.center().x(), 1),
+        () -> assertTrue(reflexive.y() > boundsB.maxY(), "below the classifier"),
+        () -> assertTrue(Stream.of(below, right, reflexive).noneMatch(
+            placed -> Stream.of(boundsA, boundsB, boundsC).anyMatch(placed::intersects))));
+  }
+
+  /**
+   * Alpha 2 feedback: with the tool of the association classes, a drag from a class to a binary association, or the
+   * other way round, makes the class its association class, its dashed line drawn; a second association class of the
+   * association is refused and explained; a drag towards another kind of link creates nothing.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Association class: a class is attached to an association by a drag; one per association")
+  void testAttachAssociationClass(final FxRobot robot) {
+    final Project project = twoClasses();
+    final Diagram main = project.getDiagrams().getFirst();
+    final ClassModel model = project.getModel();
+    final Entity a = model.getEntities().getFirst();
+    final Entity b = model.getEntities().getLast();
+    final Entity c = place(project, main, new ClassEntity(model.nextId(), "C"), LEFT, EMPTY);
+    final Entity d = place(project, main, new ClassEntity(model.nextId(), "D"), RIGHT, EMPTY);
+    final Binary association = model.add(new Binary(model.nextId(), AggregationKind.NONE, a, b));
+    main.putEdge(association.getId(), EdgeLayout.of(Rgb.BLACK));
+    final Dependency dependency = model.add(new Dependency(model.nextId(), c, d));
+    main.putEdge(dependency.getId(), EdgeLayout.of(Rgb.BLACK));
+    final DiagramView view = show(robot, project);
+    final List<ModelException> refusals = new ArrayList<>();
+    robot.interact(() -> view.setOnRefused(refusals::add));
+    final Point middle = LinkFigure.middle(drawn(view, association.getId()));
+    robot.interact(() -> view.toolProperty().set(Tool.ASSOCIATION_CLASS));
+    drag(robot, view, center(view, c), middle);
+    final UmlElement attached = model.find(c.getId()).orElseThrow();
+    final List<Selected> selected = List.copyOf(view.selection());
+    robot.interact(() -> view.toolProperty().set(Tool.ASSOCIATION_CLASS));
+    drag(robot, view, middle.middle(drawn(view, association.getId()).getFirst()), center(view, d));
+    robot.interact(() -> view.toolProperty().set(Tool.ASSOCIATION_CLASS));
+    drag(robot, view, center(view, a), LinkFigure.middle(drawn(view, dependency.getId())));
+    assertAll(
+        () -> assertInstanceOf(AssociationClass.class, attached),
+        () -> assertSame(association, ((AssociationClass) attached).getAssociation()),
+        () -> assertTrue(view.figures().links().containsKey(c.getId()), "dashed line drawn"),
+        () -> assertEquals(List.of(Selected.element(c.getId())), selected),
+        () -> assertEquals(List.of("action.attach"), recorded),
+        () -> assertEquals(List.of(ValidationError.ASSOCIATION_CLASS_TAKEN),
+                           refusals.stream().map(ModelException::getError).toList()),
+        () -> assertInstanceOf(ClassEntity.class, model.find(d.getId()).orElseThrow()),
+        () -> assertEquals(2, model.getRelations().size()));
+  }
+
+  /**
    * Issue #123: a link is drawn by two clicks, the line following the pointer in between; a link to nothing, from
    * nothing or breaking a rule of UML is not created.
    *
@@ -728,6 +820,70 @@ final class DiagramViewTest {
         () -> assertEquals(List.of(a.getId()), view.diagram().getNotes().getFirst().links().stream()
                                                     .map(Note.Link::elementId).toList()),
         () -> assertEquals(List.of("action.add.note_link"), recorded));
+  }
+
+  /**
+   * Alpha 2 feedback: the labels of a link, its name, its roles and its multiplicities, are moved by a drag and stay
+   * where they are left, recorded once; a label of an end not moved stays placed automatically, a label moved follows
+   * its classifier, and a press without move records nothing.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Link: its name, roles and multiplicities are moved by a drag and follow their classifier")
+  void testMoveLabels(final FxRobot robot) {
+    final Project project = twoClasses();
+    final ClassModel model = project.getModel();
+    final Entity a = model.getEntities().getFirst();
+    final Entity b = model.getEntities().getLast();
+    final Binary binary = new Binary(model.nextId(), AggregationKind.NONE, a, b);
+    binary.setName("owns");
+    binary.getRoles().getFirst().setMultiplicity(Multiplicity.parse("1"));
+    binary.getRoles().getLast().setName("item");
+    binary.getRoles().getLast().setMultiplicity(Multiplicity.parse("0..*"));
+    model.add(binary);
+    project.getDiagrams().getFirst().putEdge(binary.getId(), EdgeLayout.of(Rgb.BLACK));
+    final DiagramView view = show(robot, project);
+    final Rectangle first = label(view, binary, LinkFigure.LabelKind.MULTIPLICITY, 0).bounds();
+    click(robot, view, label(view, binary, LinkFigure.LabelKind.NAME, 0).bounds().center());
+    final List<String> clicked = List.copyOf(recorded);
+    for (final LinkFigure.LabelKind kind : List.of(LinkFigure.LabelKind.NAME, LinkFigure.LabelKind.ROLE,
+                                                   LinkFigure.LabelKind.MULTIPLICITY)) {
+      final Point from = label(view, binary, kind, kind == LinkFigure.LabelKind.NAME ? 0 : 1).bounds().center();
+      drag(robot, view, from, from.translate(0, DRAG));
+    }
+    final Rectangle name = label(view, binary, LinkFigure.LabelKind.NAME, 0).bounds();
+    final Rectangle moved = label(view, binary, LinkFigure.LabelKind.MULTIPLICITY, 1).bounds();
+    final EdgeLayout edge = view.diagram().edge(binary.getId()).orElseThrow();
+    robot.interact(() -> {
+      view.selection().setAll(Selected.element(b.getId()));
+      view.moveSelection(DRAG, 0);
+    });
+    final Rectangle followed = label(view, binary, LinkFigure.LabelKind.MULTIPLICITY, 1).bounds();
+    assertAll(
+        () -> assertEquals(List.of(), clicked),
+        () -> assertEquals(List.of("action.label", "action.label", "action.label"), recorded),
+        () -> assertEquals(first, label(view, binary, LinkFigure.LabelKind.MULTIPLICITY, 0).bounds()),
+        () -> assertEquals(name, edge.label()),
+        () -> assertEquals(List.of(Rectangle.EMPTY, moved), edge.multiplicities()),
+        () -> assertEquals(2, edge.roles().size()),
+        () -> assertEquals(moved.translate(DRAG, 0), followed));
+  }
+
+  /**
+   * Returns a label of a link drawn by a view.
+   *
+   * @param view the view.
+   * @param link the link.
+   * @param kind the kind of the label.
+   * @param end the index of its end, 0 for the name.
+   *
+   * @return the label.
+   */
+  private static LinkFigure.Label label(final DiagramView view, final UmlElement link, final LinkFigure.LabelKind kind,
+                                        final int end) {
+    return view.figures().links().get(link.getId()).labels().stream()
+               .filter(label -> label.kind() == kind && label.end() == end).findFirst().orElseThrow();
   }
 
   /**

@@ -23,6 +23,9 @@ enum Gesture {
   LINK,
 
   /** Moving a point of the route of a selected link: a bend, a new bend or an end. */
-  BEND
+  BEND,
+
+  /** Moving a label of a link: its name, a role or a multiplicity. */
+  LABEL
 
 }

@@ -143,4 +143,14 @@ public abstract sealed class Association extends Relation permits Binary, Multi 
     return roles.size();
   }
 
+  /**
+   * Replaces a classifier at the ends of this association, role by role, without check.
+   *
+   * @param entity the classifier replaced.
+   * @param replacement the classifier that replaces it.
+   */
+  @Override
+  final void replaceEntity(final Entity entity, final SimpleEntity replacement) {
+    getRoles().stream().filter(role -> role.getEntity() == entity).forEach(role -> role.replaceEntity(replacement));
+  }
 }

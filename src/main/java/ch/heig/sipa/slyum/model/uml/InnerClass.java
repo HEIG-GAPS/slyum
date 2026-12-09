@@ -120,4 +120,19 @@ public final class InnerClass extends Relation {
     changed();
   }
 
+  /**
+   * Replaces the child or the parent of this relation, without check.
+   *
+   * @param entity the classifier replaced.
+   * @param replacement the classifier that replaces it.
+   */
+  @Override
+  void replaceEntity(final Entity entity, final SimpleEntity replacement) {
+    if (child == entity) {
+      child = replacement;
+    }
+    if (parent == entity) {
+      parent = replacement;
+    }
+  }
 }

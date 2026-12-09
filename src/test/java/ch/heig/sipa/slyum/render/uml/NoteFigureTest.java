@@ -5,6 +5,7 @@ import ch.heig.sipa.slyum.geometry.Rectangle;
 import ch.heig.sipa.slyum.geometry.Rgb;
 import ch.heig.sipa.slyum.model.project.Note;
 import ch.heig.sipa.slyum.render.FixedMeasurer;
+import ch.heig.sipa.slyum.render.FontSpec;
 import ch.heig.sipa.slyum.render.RecordingPainter;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -57,7 +58,8 @@ final class NoteFigureTest {
    * @return the lines.
    */
   private static List<String> wrap(final String text, final double width) {
-    return NoteFigure.wrap(text, DiagramStyle.DEFAULT.font(), width, new FixedMeasurer());
+    return NoteText.wrap(text, DiagramStyle.DEFAULT.font(), width, new FixedMeasurer()).stream()
+                   .map(NoteText.Line::text).toList();
   }
 
   /**
@@ -91,7 +93,8 @@ final class NoteFigureTest {
     final NoteFigure tall = figure(text, new Rectangle(0, 0, WIDTH, 2 * needed), Rgb.WHITE);
     assertAll(
         () -> assertEquals(new Rectangle(0, 0, WIDTH, needed), grown.bounds()),
-        () -> assertEquals(List.of("1", "2", "3", "4", "5"), grown.lines()),
+        () -> assertEquals(List.of("1", "2", "3", "4", "5"),
+                           grown.lines().stream().map(NoteText.Line::text).toList()),
         () -> assertEquals(2 * needed, tall.bounds().height()),
         () -> assertEquals(BOUNDS, figure("", BOUNDS, Rgb.WHITE).bounds()));
   }
@@ -144,6 +147,30 @@ final class NoteFigureTest {
     final RecordingPainter painter = new RecordingPainter();
     figure("Dark", BOUNDS, DARK).paint(painter, DiagramStyle.DEFAULT);
     assertEquals(Rgb.WHITE, painter.calls(RecordingPainter.FILL_TEXT).getFirst().fill());
+  }
+
+  /**
+   * The pieces of a line are drawn one after the other, each in its font; an item of a list is drawn after its bullet.
+   */
+  @Test
+  @DisplayName("Note: **bold** and *italic* are drawn in their font, an item of a list after a bullet")
+  void testPaintMarkdown() {
+    final RecordingPainter painter = new RecordingPainter();
+    figure("a **b** *c*\n- d", BOUNDS, Rgb.WHITE).paint(painter, DiagramStyle.DEFAULT);
+    final List<RecordingPainter.Call> texts = painter.calls(RecordingPainter.FILL_TEXT);
+    final FontSpec font = DiagramStyle.DEFAULT.font();
+    final double first = NoteFigure.MARGIN + FixedMeasurer.ASCENT;
+    final double item = first + FixedMeasurer.LINE_HEIGHT;
+    final double step = FixedMeasurer.CHAR_WIDTH;
+    final double left = NoteFigure.MARGIN;
+    assertAll(
+        () -> assertEquals(List.of("a ", "b ", "c", NoteText.BULLET, "d"), painter.texts()),
+        () -> assertEquals(List.of(font, font.withBold(true), font.withItalic(true), font, font),
+                           texts.stream().map(call -> call.argument(2, FontSpec.class)).toList()),
+        () -> assertEquals(List.of(new Point(left, first), new Point(left + 2 * step, first),
+                                   new Point(left + 2 * (2 * step), first),
+                                   new Point(left, item), new Point(left + 2 * step, item)),
+                           texts.stream().map(call -> call.argument(1, Point.class)).toList()));
   }
 
 }

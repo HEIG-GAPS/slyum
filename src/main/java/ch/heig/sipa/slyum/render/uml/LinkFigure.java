@@ -261,7 +261,9 @@ public final class LinkFigure {
   }
 
   /**
-   * Adds the labels of the ends: roles or multiplicities.
+   * Adds the labels of the ends: roles or multiplicities. A label is placed beyond the end of the route, away from its
+   * node: when the line leaves the node towards the left, rather horizontally, the label ends there instead of starting
+   * there, so that it is not drawn under the node (alpha 2 feedback).
    *
    * @param labels receives the labels.
    * @param kind the kind of the labels.
@@ -287,7 +289,8 @@ public final class LinkFigure {
       final double ux = (next.x() - tip.x()) / length;
       final double uy = (next.y() - tip.y()) / length;
       final double height = measurer.lineHeight(font);
-      final Point anchor = new Point(tip.x() + ux * END_LABEL_OFFSET - uy * side * LABEL_GAP,
+      final double before = (ux < 0 && Math.abs(ux) > Math.abs(uy)) ? measurer.width(text, font) : 0;
+      final Point anchor = new Point(tip.x() + ux * END_LABEL_OFFSET - uy * side * LABEL_GAP - before,
                                      tip.y() + uy * END_LABEL_OFFSET + (side < 0 ? -height : LABEL_GAP));
       labels.add(new Label(text, place(index < placed.size() ? placed.get(index) : null, text, anchor, font,
                                        measurer), kind, index));
@@ -297,7 +300,8 @@ public final class LinkFigure {
   /**
    * Returns the rectangle of a label: the one left by the user, resized to the text, or one at a point.
    *
-   * @param placed the rectangle left by the user, or {@code null}.
+   * @param placed the rectangle left by the user, or {@code null}; an empty one (no width, as
+   *     {@link Rectangle#EMPTY}) is the place of an end the user did not move, as {@code null}.
    * @param text the text.
    * @param fallback the top left corner when the user left none.
    * @param font the font.
@@ -307,7 +311,7 @@ public final class LinkFigure {
    */
   private static Rectangle place(final Rectangle placed, final String text, final Point fallback,
                                  final FontSpec font, final TextMeasurer measurer) {
-    final Point location = placed == null ? fallback : placed.location();
+    final Point location = (placed == null || Doubles.isZero(placed.width())) ? fallback : placed.location();
     return new Rectangle(location.x(), location.y(), measurer.width(text, font), measurer.lineHeight(font));
   }
 

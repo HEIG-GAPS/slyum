@@ -79,6 +79,17 @@ final class LinkFigureTest {
   }
 
   /**
+   * Returns the width of the label of a text.
+   *
+   * @param text the text.
+   *
+   * @return its width.
+   */
+  private static double width(final String text) {
+    return MEASURER.width(text, STYLE.font());
+  }
+
+  /**
    * The route left by the user is kept; otherwise the link goes from border to border towards the centres.
    */
   @Test
@@ -161,10 +172,12 @@ final class LinkFigureTest {
   }
 
   /**
-   * The roles are above the line next to their end, the multiplicities below; the empty texts have no label.
+   * The roles are above the line next to their end, the multiplicities below; the empty texts have no label. A label
+   * of an end whose line leaves towards the left ends before the end, so that it is not drawn under its node (alpha 2
+   * feedback).
    */
   @Test
-  @DisplayName("Link: the roles are above the line at their end, the multiplicities below, empty texts omitted")
+  @DisplayName("Link: the roles are above the line at their end, the multiplicities below, never under their node")
   void testEndLabels() {
     final LinkFigure figure = layout(ROUTED, new LinkFigure.Texts("", List.of("-reader", "-book"), List.of("", "*")));
     final double height = FixedMeasurer.LINE_HEIGHT;
@@ -172,9 +185,9 @@ final class LinkFigureTest {
     assertAll(
         () -> assertEquals(List.of(
             new LinkFigure.Label("-reader", label(new Point(offset, -height), "-reader"), LinkFigure.LabelKind.ROLE, 0),
-            new LinkFigure.Label("-book", label(new Point(LENGTH - offset, -height), "-book"),
+            new LinkFigure.Label("-book", label(new Point(LENGTH - offset - width("-book"), -height), "-book"),
                                  LinkFigure.LabelKind.ROLE, 1),
-            new LinkFigure.Label("*", label(new Point(LENGTH - offset, LinkFigure.LABEL_GAP), "*"),
+            new LinkFigure.Label("*", label(new Point(LENGTH - offset - width("*"), LinkFigure.LABEL_GAP), "*"),
                                  LinkFigure.LabelKind.MULTIPLICITY, 1)), figure.labels()));
   }
 
@@ -191,7 +204,7 @@ final class LinkFigureTest {
     assertAll(
         () -> assertEquals(LinkFigure.END_LABEL_OFFSET, single.labels().getFirst().bounds().x()),
         () -> assertEquals(placed.location(), moved.labels().getFirst().bounds().location()),
-        () -> assertEquals(LENGTH - LinkFigure.END_LABEL_OFFSET, moved.labels().get(1).bounds().x()));
+        () -> assertEquals(LENGTH - LinkFigure.END_LABEL_OFFSET - width("-book"), moved.labels().get(1).bounds().x()));
   }
 
   /**

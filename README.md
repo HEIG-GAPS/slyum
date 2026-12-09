@@ -33,7 +33,8 @@ automatic update.
 - **Class diagrams of UML 1.4**: classes, interfaces, enumerations, association classes; attributes, operations and
   literals, with their visibility, type, class scope and abstraction; binary and n-ary associations with their roles,
   multiplicities and navigability, aggregations, compositions, generalizations, dependencies, inner classes; notes
-  attached to the elements, their text wrapped at their width.
+  attached to the elements, their text wrapped at their width and written with a simple subset of Markdown:
+  `**bold**`, `*italic*` or `_italic_`, `` `code` `` and bullet lists (lines starting with `- ` or `* `).
 - **Projects**: a project holds one model and several diagrams (views) of it; an element can be hidden from a diagram
   without being deleted from the model, and an element of the model is added to a diagram from the tree (context
   menu or drag), with its relations to the classifiers shown. The tree of the project lists the diagrams, each with
@@ -41,15 +42,17 @@ automatic update.
   renamed from the tree, its tab or the Diagram menu.
 - **Editing**: tools chosen from the tool bar, the Diagram menu or a single letter; the names and members are edited in
   place; a relation is drawn by a drag or by two clicks, an n-ary association by a click on each of its classes then
-  Enter; links, the dashed lines of the association classes and the lines of the notes are bent by a drag, and a
-  generalization is routed automatically with right angles; the elements snap to a grid of dots whose spacing is
+  Enter; an existing class becomes the association class of an association by a drag from one to the other with the
+  association class tool; links, the dashed lines of the association classes and the lines of the notes are bent by a
+  drag, the name, roles and multiplicities of a link are moved by a drag, and a generalization is routed
+  automatically with right angles; the elements snap to a grid of dots whose spacing is
   chosen per diagram; the properties panel, on the right of the diagram, edits
   the selection, and lists the attributes, operations, parameters or literals of a classifier in tables to edit, add,
   duplicate, reorder and remove them; the context menu of a member makes it static or abstract and moves it;
   classifiers are duplicated (Ctrl+D) with their members; the selection is aligned and brought to the front or sent
   to the back (Diagram › Arrange); a relation is reversed; the operations inherited by a class are chosen and added to
   it (Overrides and implementations); a note is attached to an element from its context menu; undo and redo of every
-  change.
+  change, the current diagram staying in front.
 - **Colours**: each element has its colour, reset to its default on request; a new class is cream, as in Slyum 5, or
   of the colour chosen in the settings; the last colours chosen (three by default) are offered again by the Edit
   menu, the context menu and the tool bar.
@@ -80,7 +83,7 @@ automatic update.
   of the grid, size of the text, jumps of the lines, number of recent colours, automatic route of the new
   generalizations, messages when a relation cannot be created, display of the members of a new project.
 - **Files**: the folder of the project is shown by the file manager of the system; when another program changes the
-  file of the open project, Slyum offers to open it again.
+  content of the file of the open project, Slyum offers to open it again.
 - **Help**: the user manual, in the folder [`guides`](guides/README.md), opens on GitHub in the language of the
   interface (Help › Slyum help); Help › What's new shows the notes of the version installed.
 - **Native integration**: menu bar, shortcuts, dialogs and folders of each system (macOS, Windows, Linux).

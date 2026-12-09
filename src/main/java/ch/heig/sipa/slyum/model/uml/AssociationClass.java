@@ -40,16 +40,16 @@ public final class AssociationClass extends ClassEntity {
   }
 
   /**
-   * Tells whether an association class is reached from a classifier: the classifier is the association class, or it
-   * is an association class one end of whose association reaches it, walked depth first, each association class
-   * visited once.
+   * Tells whether a classifier, an association class or a class about to become one, is reached from a classifier:
+   * the classifier is the one looked for, or it is an association class one end of whose association reaches it,
+   * walked depth first, each association class visited once.
    *
    * @param from the classifier the walk starts from.
-   * @param target the association class looked for.
+   * @param target the classifier looked for.
    *
-   * @return {@code true} if the association class is reached.
+   * @return {@code true} if the classifier is reached.
    */
-  static boolean reaches(final Entity from, final AssociationClass target) {
+  static boolean reaches(final Entity from, final Entity target) {
     final Set<AssociationClass> visited = new HashSet<>();
     final Deque<Entity> pending = new ArrayDeque<>(List.of(from));
     while (!pending.isEmpty()) {

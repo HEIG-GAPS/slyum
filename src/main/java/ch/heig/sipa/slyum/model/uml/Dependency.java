@@ -128,4 +128,19 @@ public final class Dependency extends Relation {
     changed();
   }
 
+  /**
+   * Replaces the source or the target of this relation, without check.
+   *
+   * @param entity the classifier replaced.
+   * @param replacement the classifier that replaces it.
+   */
+  @Override
+  void replaceEntity(final Entity entity, final SimpleEntity replacement) {
+    if (source == entity) {
+      source = replacement;
+    }
+    if (target == entity) {
+      target = replacement;
+    }
+  }
 }
