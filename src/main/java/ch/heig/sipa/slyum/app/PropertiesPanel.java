@@ -274,7 +274,8 @@ final class PropertiesPanel extends ScrollPane {
   }
 
   /**
-   * Adds a choice among the constants of an enumeration, applied at once.
+   * Adds a choice among the constants of an enumeration, applied at once; the property of the box notifies only a
+   * real change, and a choice cleared (no value) applies nothing.
    *
    * @param key the key of its label.
    * @param values the choices.
@@ -290,7 +291,7 @@ final class PropertiesPanel extends ScrollPane {
     box.setValue(value);
     box.setConverter(converter(messages, textPrefix));
     box.valueProperty().addListener((observable, before, after) -> {
-      if (after != null && !after.equals(before)) {
+      if (after != null) {
         apply.accept(after);
         recordAction.accept("action.edit.properties");
       }

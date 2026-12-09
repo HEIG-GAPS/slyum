@@ -236,6 +236,9 @@ the whole bundle, is below the property `jacoco.minimum.coverage` of `pom.xml`.
 - Never lower the threshold, never add `<excludes>`, never skip the check (`-Djacoco.skip=true`, `-DskipTests`,
   `-Dmaven.test.skip=true`) to make the build pass. **This applies to the JavaFX code as well**: the UI is tested too
   (see §6). Unreachable code must be removed, not excluded.
+- A record pattern (`case Hit(int index)`) compiles into a test that is always true, a branch that no input reaches:
+  prefer a type pattern (`case Hit hit`, then `hit.index()`), and suppress the rule of SonarQube that asks for the
+  record pattern on the method (`@SuppressWarnings("java:S6878")`, decided by the maintainer, 2026-12-09).
 
 **Agent action**:
 - Every new or changed method needs tests.
@@ -537,7 +540,7 @@ are:
 | Gap | Target |
 |-----|--------|
 | The sources of the Swing version remain in `legacy/` (not built), as a reference of the features of Slyum 5 | Removed once the migration is done |
-| Coverage below 100 % (ratchet at 95 %) | Coverage of §4.3 |
+| Coverage below 100 %: only `SystemPrinter` and `SystemPrinterJob`, the adapters of the printing of JavaFX, are not run by the tests (decided by the maintainer, 2026-12-09): `PrinterJob` exists only for a real printer, which would print, and its classes are final; their logic is in `Printing`, tested; the threshold is the coverage measured with them | A test printer, if JavaFX offers one |
 | Packaging not yet built nor smoke-tested on every target; no JavaFX for Windows on ARM | First run of `.github/workflows/release.yml` on the targets of §7; a decision for Windows on ARM |
 | Signing and notarization not set up | Decision of the maintainer |
 | The main window, the tree and the properties panel are built in Java, not in FXML (their menus depend on the system) | FXML views for the forms and the dialogs that are not trivial |

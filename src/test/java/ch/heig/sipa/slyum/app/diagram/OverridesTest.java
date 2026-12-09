@@ -107,6 +107,21 @@ final class OverridesTest {
   }
 
   /**
+   * In an abstract class, the copy of a concrete operation stays concrete.
+   */
+  @Test
+  @DisplayName("Overrides: a concrete operation stays concrete in an abstract child")
+  void testConcreteInAbstractChild() {
+    circle.setAbstract(true);
+    final List<Overrides.Candidate> candidates = Overrides.of(model, inheritance);
+    final Method move = candidates.get(1).method();
+    Overrides.apply(circle, candidates, List.of(move));
+    assertAll(
+        () -> assertEquals(List.of("move"), circle.getMethods().stream().map(Method::getName).toList()),
+        () -> assertFalse(circle.getMethods().getFirst().isAbstract()));
+  }
+
+  /**
    * In an abstract class or an interface, the copy of an abstract operation stays abstract.
    */
   @Test

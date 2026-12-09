@@ -12,19 +12,24 @@ import ch.heig.sipa.slyum.model.uml.Inheritance;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.xml.sax.SAXException;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystem;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -36,6 +41,7 @@ import javax.xml.stream.XMLStreamException;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -294,6 +300,41 @@ final class ProjectFormatTest {
     assertAll(
         () -> assertArrayEquals(before, Files.readAllBytes(file)),
         () -> assertEquals(List.of(file.getFileName().toString()), files(locked)));
+  }
+
+  /**
+   * When the file system cannot move the file atomically (here, from an archive to the default file system), the file
+   * is moved all the same, replacing the target.
+   *
+   * @param folder a temporary folder.
+   *
+   * @throws IOException if the files of the test cannot be written.
+   */
+  @Test
+  @DisplayName("Save: without an atomic move, the file is moved all the same over the target")
+  void testNonAtomicMove(@TempDir final Path folder) throws IOException {
+    final Path target = Files.writeString(folder.resolve("target.txt"), "old");
+    try (FileSystem archive = FileSystems.newFileSystem(folder.resolve("source.zip"), Map.of("create", "true"))) {
+      final Path source = Files.writeString(archive.getPath("source.txt"), "new");
+      ProjectFormat.move(source, target);
+      assertFalse(Files.exists(source));
+    }
+    assertEquals("new", Files.readString(target));
+  }
+
+  /**
+   * A schema that cannot be read gives an error of input-output.
+   *
+   * @param folder a temporary folder.
+   *
+   * @throws IOException if the file of the test cannot be written.
+   */
+  @Test
+  @DisplayName("Schema: a schema that is not valid gives an input-output error")
+  void testInvalidSchema(@TempDir final Path folder) throws IOException {
+    final URL schema = Files.writeString(folder.resolve("broken.xsd"), "not a schema").toUri().toURL();
+    assertInstanceOf(SAXException.class,
+                     assertThrows(IOException.class, () -> ProjectFormat.schema(schema)).getCause());
   }
 
   /**

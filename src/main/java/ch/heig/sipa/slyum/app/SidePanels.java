@@ -149,6 +149,7 @@ final class SidePanels {
 
   /**
    * Shows or hides the tree: hidden, its width is kept; shown, it is placed at the left of the window with its width.
+   * It is called with the visibility at the creation, when the tree is not placed yet, then at each change of it.
    *
    * @param shown {@code true} to show it.
    */
@@ -158,15 +159,14 @@ final class SidePanels {
       outer.getItems().remove(tree);
       return;
     }
-    if (!outer.getItems().contains(tree)) {
-      outer.getItems().addFirst(tree);
-      whenSized(outer, this::placeTree);
-    }
+    outer.getItems().addFirst(tree);
+    whenSized(outer, this::placeTree);
   }
 
   /**
    * Shows or hides the properties panel: hidden, its width is kept; shown, it is placed at the right of the diagrams
-   * with its width.
+   * with its width. It is called with the visibility at the creation, when the panel is not placed yet, then at each
+   * change of it.
    *
    * @param shown {@code true} to show it.
    */
@@ -176,10 +176,8 @@ final class SidePanels {
       inner.getItems().remove(properties);
       return;
     }
-    if (!inner.getItems().contains(properties)) {
-      inner.getItems().add(properties);
-      whenSized(inner, this::placeProperties);
-    }
+    inner.getItems().add(properties);
+    whenSized(inner, this::placeProperties);
   }
 
   /**
@@ -201,7 +199,7 @@ final class SidePanels {
     split.widthProperty().addListener(new ChangeListener<>() {
 
       /**
-       * Runs the action at the first width, then stops listening.
+       * Runs the action at the first width, the first change of a width of 0, then stops listening.
        *
        * @param observable the width.
        * @param before the width before.
@@ -210,10 +208,8 @@ final class SidePanels {
       @Override
       public void changed(final ObservableValue<? extends Number> observable, final Number before,
                           final Number after) {
-        if (after.doubleValue() > 0) {
-          observable.removeListener(this);
-          action.run();
-        }
+        observable.removeListener(this);
+        action.run();
       }
 
     });

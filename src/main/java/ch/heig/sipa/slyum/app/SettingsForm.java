@@ -19,8 +19,6 @@ import javafx.scene.control.SpinnerValueFactory;
 import javafx.scene.control.TabPane;
 import javafx.util.StringConverter;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.util.Map;
 import java.util.function.Function;
 
@@ -124,17 +122,13 @@ final class SettingsForm {
    *
    * @return the form.
    *
-   * @throws UncheckedIOException if the view cannot be read (a damaged installation).
+   * @throws java.io.UncheckedIOException if the view cannot be read (a damaged installation).
    */
   static SettingsForm load(final Messages messages, final Settings settings) {
     final SettingsForm form = new SettingsForm(messages);
     final FXMLLoader loader = new FXMLLoader(SettingsForm.class.getResource(VIEW), messages.bundle());
     loader.setController(form);
-    try {
-      loader.load();
-    } catch (final IOException e) {
-      throw new UncheckedIOException(e);
-    }
+    Unchecked.io(loader::load);
     form.show(settings);
     return form;
   }

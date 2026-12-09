@@ -132,6 +132,18 @@ final class RoleTest {
   }
 
   /**
+   * An end of an association not yet added to a model may take any classifier.
+   */
+  @Test
+  @DisplayName("Association: an end of an association without model may take any classifier")
+  void testEndWithoutModel() {
+    final Binary works = new Binary(model.nextId(), AggregationKind.NONE, person, company);
+    final ClassEntity outside = new ClassEntity(model.nextId(), "Outside");
+    works.getFirst().setEntity(outside);
+    assertSame(outside, works.getFirst().getEntity());
+  }
+
+  /**
    * An n-ary association joins distinct classifiers: an end cannot take the classifier of another end; it may keep
    * its own.
    */

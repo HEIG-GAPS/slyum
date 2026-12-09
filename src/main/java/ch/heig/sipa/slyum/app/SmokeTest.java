@@ -26,7 +26,8 @@ import java.util.concurrent.TimeoutException;
  * starts the JavaFX toolkit, loads the bundled font and draws the diagram on a canvas. Any failure ends the process
  * with an exception (non-zero status).
  *
- * <p>Stateless; {@link #run()} is called at most once per JVM, as it starts the JavaFX toolkit.</p>
+ * <p>Stateless; {@link #run()} or {@link #run(String)} is called at most once per JVM, as it starts the JavaFX
+ * toolkit.</p>
  */
 final class SmokeTest {
 
@@ -53,39 +54,61 @@ final class SmokeTest {
   }
 
   /**
-   * Runs the smoke test.
+   * Runs the smoke test on its small file of Slyum 5.x.
    *
    * @throws IOException if the project cannot be imported, saved or opened.
    * @throws InterruptedException if the wait for the toolkit is interrupted.
    * @throws ExecutionException if drawing fails.
    * @throws TimeoutException if the toolkit does not start in time.
+   * @throws IllegalStateException if the diagram drawn is empty.
    */
   static void run() throws IOException, InterruptedException, ExecutionException, TimeoutException {
-    final Project imported = SlyImporter.read(new ByteArrayInputStream(LEGACY.getBytes(StandardCharsets.UTF_8)),
+    run(LEGACY);
+  }
+
+  /**
+   * Runs the smoke test on a file of Slyum 5.x: imports it, saves and opens it again in the project format, starts the
+   * JavaFX toolkit (loading the bundled font on its thread), then draws its first diagram on the JavaFX Application
+   * Thread and stops the toolkit.
+   *
+   * @param legacy the content of the file of Slyum 5.x, one class diagram at least.
+   *
+   * @throws IOException if the project cannot be imported, saved or opened.
+   * @throws InterruptedException if the wait for the toolkit is interrupted.
+   * @throws ExecutionException if drawing fails.
+   * @throws TimeoutException if the toolkit does not start in time.
+   * @throws IllegalStateException if the diagram drawn is empty.
+   */
+  static void run(final String legacy) throws IOException, InterruptedException, ExecutionException,
+      TimeoutException {
+    final Project imported = SlyImporter.read(new ByteArrayInputStream(legacy.getBytes(StandardCharsets.UTF_8)),
                                               "Smoke", "View").project();
     final ByteArrayOutputStream out = new ByteArrayOutputStream();
     ProjectFormat.write(imported, out);
     final Project project = ProjectFormat.read(new ByteArrayInputStream(out.toByteArray()));
-    final CompletableFuture<Boolean> drawn = new CompletableFuture<>();
-    Platform.startup(() -> {
-      try {
-        FxTextMeasurer.loadBundledFont();
-        final FxTextMeasurer measurer = new FxTextMeasurer();
-        final Diagram diagram = project.getDiagrams().getFirst();
-        final ClassDiagramFigures figures = ClassDiagramFigures.layout(project, diagram, DiagramStyle.DEFAULT,
-                                                                       measurer);
-        final Canvas canvas = new Canvas(figures.bounds().maxX(), figures.bounds().maxY());
-        figures.paint(new FxPainter(canvas.getGraphicsContext2D(), measurer));
-        drawn.complete(!figures.entities().isEmpty());
-      } catch (final RuntimeException e) {
-        drawn.completeExceptionally(e);
-      }
-    });
-    final boolean ok = drawn.get(TIMEOUT, TimeUnit.SECONDS);
+    Platform.startup(FxTextMeasurer::loadBundledFont);
+    final boolean ok = CompletableFuture.supplyAsync(() -> draws(project), Platform::runLater)
+                                        .get(TIMEOUT, TimeUnit.SECONDS);
     Platform.exit();
     if (!ok) {
       throw new IllegalStateException("The diagram of the smoke test is empty.");
     }
+  }
+
+  /**
+   * Lays out the first diagram of a project and draws it on a canvas, through the painter of the screen.
+   *
+   * @param project the project, one diagram at least.
+   *
+   * @return {@code true} if the diagram has at least one classifier.
+   */
+  private static boolean draws(final Project project) {
+    final FxTextMeasurer measurer = new FxTextMeasurer();
+    final Diagram diagram = project.getDiagrams().getFirst();
+    final ClassDiagramFigures figures = ClassDiagramFigures.layout(project, diagram, DiagramStyle.DEFAULT, measurer);
+    final Canvas canvas = new Canvas(figures.bounds().maxX(), figures.bounds().maxY());
+    figures.paint(new FxPainter(canvas.getGraphicsContext2D(), measurer));
+    return !figures.entities().isEmpty();
   }
 
 }

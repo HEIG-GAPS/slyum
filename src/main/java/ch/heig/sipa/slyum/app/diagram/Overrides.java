@@ -2,7 +2,6 @@ package ch.heig.sipa.slyum.app.diagram;
 
 import ch.heig.sipa.slyum.model.uml.ClassModel;
 import ch.heig.sipa.slyum.model.uml.Inheritance;
-import ch.heig.sipa.slyum.model.uml.InterfaceEntity;
 import ch.heig.sipa.slyum.model.uml.Method;
 import ch.heig.sipa.slyum.model.uml.Parameter;
 import ch.heig.sipa.slyum.model.uml.SimpleEntity;
@@ -154,7 +153,7 @@ public final class Overrides {
 
   /**
    * Returns the copy of an operation for a classifier: abstract when the original is and the classifier can hold an
-   * abstract operation, concrete otherwise.
+   * abstract operation (an abstract class, or an interface, always abstract), concrete otherwise.
    *
    * @param child the classifier.
    * @param method the operation of an ancestor.
@@ -163,7 +162,7 @@ public final class Overrides {
    */
   private static Method copyFor(final SimpleEntity child, final Method method) {
     final Method copy = method.copy();
-    copy.setAbstract(method.isAbstract() && (child.isAbstract() || child instanceof InterfaceEntity));
+    copy.setAbstract(method.isAbstract() && child.isAbstract());
     return copy;
   }
 

@@ -35,6 +35,8 @@ public final class NoteText {
   public static final String BULLET = "•";
   /** The characters that a backslash writes as they are. */
   private static final String ESCAPED = "*_`\\";
+  /** The length of an escape: a backslash and the character it escapes. */
+  private static final int ESCAPE_LENGTH = 2;
   /** The delimiter of bold. */
   private static final String BOLD = "**";
   /** The markers of an item of a list, at the start of a line. */
@@ -198,30 +200,56 @@ public final class NoteText {
     final StringBuilder plain = new StringBuilder();
     int index = 0;
     while (index < text.length()) {
-      final char current = text.charAt(index);
-      if (current == '\\' && index + 1 < text.length() && ESCAPED.indexOf(text.charAt(index + 1)) >= 0) {
+      if (escapes(text, index)) {
         plain.append(text.charAt(index + 1));
-        index += 2;
+        index += ESCAPE_LENGTH;
         continue;
       }
       final Optional<Span> span = span(text, index);
       if (span.isEmpty()) {
-        plain.append(current);
+        plain.append(text.charAt(index));
         index++;
-        continue;
-      }
-      runs.add(new Run(plain.toString(), bold, italic));
-      plain.setLength(0);
-      final Span found = span.get();
-      final String content = text.substring(found.from(), found.to());
-      if (found.code()) {
-        runs.add(new Run(content, bold, italic));
       } else {
-        read(content, bold || found.bold(), italic || found.italic(), runs);
+        runs.add(new Run(plain.toString(), bold, italic));
+        plain.setLength(0);
+        index = styled(text, span.get(), bold, italic, runs);
       }
-      index = found.next();
     }
     runs.add(new Run(plain.toString(), bold, italic));
+  }
+
+  /**
+   * Tells whether a backslash at an index of a text escapes the character after it.
+   *
+   * @param text the text.
+   * @param index the index.
+   *
+   * @return {@code true} if the character at the index is a backslash followed by a character of {@link #ESCAPED}.
+   */
+  private static boolean escapes(final String text, final int index) {
+    return text.charAt(index) == '\\' && index + 1 < text.length() && ESCAPED.indexOf(text.charAt(index + 1)) >= 0;
+  }
+
+  /**
+   * Reads a span in its style: a span of code as it is, any other one read again in its style.
+   *
+   * @param text the text.
+   * @param found the span.
+   * @param bold {@code true} if the text around the span is in bold.
+   * @param italic {@code true} if the text around the span is in italics.
+   * @param runs receives the pieces read.
+   *
+   * @return the index of the text after the span.
+   */
+  private static int styled(final String text, final Span found, final boolean bold, final boolean italic,
+                            final List<Run> runs) {
+    final String content = text.substring(found.from(), found.to());
+    if (found.code()) {
+      runs.add(new Run(content, bold, italic));
+    } else {
+      read(content, bold || found.bold(), italic || found.italic(), runs);
+    }
+    return found.next();
   }
 
   /**
@@ -313,12 +341,23 @@ public final class NoteText {
       return -1;
     }
     for (int end = from + 1; end < text.length(); end++) {
-      if (text.charAt(end) == '*' && closes(text, end) && text.charAt(end - 1) != '*'
-          && (end + 1 == text.length() || text.charAt(end + 1) != '*')) {
+      if (text.charAt(end) == '*' && closes(text, end) && single(text, end)) {
         return end;
       }
     }
     return -1;
+  }
+
+  /**
+   * Tells whether an asterisk of a text stands alone, neither after nor before another asterisk.
+   *
+   * @param text the text.
+   * @param end the index of the asterisk, after the first character.
+   *
+   * @return {@code true} if the characters around it are not asterisks.
+   */
+  private static boolean single(final String text, final int end) {
+    return text.charAt(end - 1) != '*' && (end + 1 == text.length() || text.charAt(end + 1) != '*');
   }
 
   /**

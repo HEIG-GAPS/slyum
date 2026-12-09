@@ -2,10 +2,8 @@ package ch.heig.sipa.slyum.app;
 
 import javafx.application.Application;
 
-import java.io.IOException;
 import java.util.List;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.TimeoutException;
+import java.util.concurrent.Callable;
 
 /**
  * Entry point of the application.
@@ -38,24 +36,30 @@ public final class Launcher {
    */
   public static void main(final String[] args) {
     if (List.of(args).contains(SmokeTest.ARGUMENT)) {
-      smokeTest();
+      smokeTest(() -> {
+        SmokeTest.run();
+        return null;
+      });
       return;
     }
     Application.launch(SlyumApplication.class, args);
   }
 
   /**
-   * Runs the smoke test; a checked failure is wrapped in an unchecked one, the interruption being restored first.
+   * Runs a smoke test; a failure is wrapped in an unchecked exception, the interruption being restored first.
+   *
+   * @param check the smoke test: {@link SmokeTest#run()} in production, a failing one in the tests; its result is
+   *     ignored.
    *
    * @throws IllegalStateException if the smoke test fails.
    */
-  private static void smokeTest() {
+  static void smokeTest(final Callable<?> check) {
     try {
-      SmokeTest.run();
+      check.call();
     } catch (final InterruptedException e) {
       Thread.currentThread().interrupt();
       throw new IllegalStateException(FAILED, e);
-    } catch (final IOException | ExecutionException | TimeoutException e) {
+    } catch (final Exception e) {
       throw new IllegalStateException(FAILED, e);
     }
   }

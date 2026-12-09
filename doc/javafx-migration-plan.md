@@ -223,7 +223,7 @@ on GitHub ([`AGENTS.md`](../AGENTS.md) §7): `slyum-6.0.0-alpha.N` while feature
 | 5 — Internationalization | Bundles en-GB, fr-CH, de-CH, it-CH (330 keys) |
 | 6 — Automatic update | Core done (package `update`, tests); `UpdateController` with the application |
 | 7 — Packaging and CI | Written: profiles `installer*`, `src/packaging/`, GitHub workflows, `.gitlab-ci.yml` with `github_sync`; macOS app image built locally; first real run on GitHub pending (needs the application) |
-| 8 — Tests, documentation, release | Whole bundle covered (Jacoco 2026-11-30: 99 % of the instructions, 95 % of the branches, TestFX scenarios of the main window, the diagram, the panels, the dialogs and the update included); coverage ratchet at 0.95; README, wiki, removal of `legacy/` to do |
+| 8 — Tests, documentation, release | Whole bundle covered (Jacoco 2026-12-09: 100 % of the branches, 99.7 % of the instructions, only the adapters of the printing uncovered, TestFX scenarios of the main window, the diagram, the panels, the dialogs and the update included); coverage ratchet at 0.99; README, wiki, removal of `legacy/` to do |
 | 9 — MCP server (§10) | To do; dependency to decide |
 
 ---

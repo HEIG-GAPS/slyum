@@ -135,7 +135,7 @@ final class LineDrags {
                                                   link);
       view.putRoute(line, view.routeOf(line).orElseThrow().withPoints(Routes.tidy(link.points(), nodes[0],
                                                                                     nodes[1])));
-      view.record("action.bend");
+      view.recordAction("action.bend");
     }
     line = null;
   }
@@ -152,13 +152,13 @@ final class LineDrags {
    *
    * @return {@code true} if the point is on a label of a link.
    */
+  @SuppressWarnings("java:S6878")
   boolean startLabel(final Point point, final ClassDiagramFigures.Hit hit) {
-    if (!(hit instanceof ClassDiagramFigures.LinkHit(final int id, final Optional<LinkFigure.Label> pressed))
-        || pressed.isEmpty()) {
+    if (!(hit instanceof ClassDiagramFigures.LinkHit link) || link.label().isEmpty()) {
       return false;
     }
-    line = Selected.element(id);
-    label = pressed.get();
+    line = Selected.element(link.id());
+    label = link.label().get();
     origin = point;
     moved = false;
     return true;
@@ -181,7 +181,7 @@ final class LineDrags {
    */
   void endLabel() {
     if (moved) {
-      view.record("action.label");
+      view.recordAction("action.label");
     }
     line = null;
     label = null;

@@ -96,8 +96,10 @@ final class AssociationClassTest {
     final AssociationClass job = model.add(new AssociationClass(model.nextId(), "Job", works));
     final Binary pair = model.add(new Binary(model.nextId(), AggregationKind.NONE, job, job));
     final AssociationClass twice = model.add(new AssociationClass(model.nextId(), "Twice", pair));
+    final AssociationClass elsewhere = new AssociationClass(model.nextId(), "Elsewhere", works);
     assertAll(
         () -> assertTrue(AssociationClass.reaches(twice, twice)),
+        () -> assertFalse(AssociationClass.reaches(twice, elsewhere)),
         () -> assertFalse(AssociationClass.reaches(job, twice)),
         () -> assertFalse(AssociationClass.reaches(person, job)));
   }

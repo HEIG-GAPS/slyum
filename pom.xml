@@ -41,7 +41,7 @@
         <jacoco.version>0.8.16</jacoco.version>
         <!-- Ratchet of the coverage (AGENTS.md, 4.3): the coverage measured, rounded down to the percent, only ever
              raised, until 0.80, then towards 1.00. -->
-        <jacoco.minimum.coverage>0.95</jacoco.minimum.coverage>
+        <jacoco.minimum.coverage>0.99</jacoco.minimum.coverage>
         <!-- The Checkstyle of the plugin of the SonarQube server cannot parse module-info.java (the analysis stops on
              it), which Checkstyle of the build checks; it holds no code. -->
         <sonar.exclusions>src/main/java/module-info.java</sonar.exclusions>

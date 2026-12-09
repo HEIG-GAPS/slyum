@@ -11,6 +11,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.testfx.framework.junit5.ApplicationExtension;
 import org.testfx.framework.junit5.Start;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.util.List;
 import java.util.Optional;
 
@@ -18,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -90,6 +95,21 @@ final class IconsTest {
         () -> assertEquals(fill, image.getPixelReader().getColor(INSIDE, INSIDE)),
         () -> assertEquals(fill.darker().toString(), image.getPixelReader().getColor(BORDER, INSIDE).toString()),
         () -> assertEquals(Color.TRANSPARENT, image.getPixelReader().getColor(0, 0)));
+  }
+
+  /**
+   * An icon whose stream fails is reported as an unchecked failure of reading.
+   */
+  @Test
+  @DisplayName("An icon that cannot be read is reported")
+  void testUnreadable() {
+    final InputStream content = new ByteArrayInputStream(new byte[0]) {
+      @Override
+      public void close() throws IOException {
+        throw new IOException("closed");
+      }
+    };
+    assertThrows(UncheckedIOException.class, () -> Icons.image(content));
   }
 
 }

@@ -401,6 +401,18 @@ final class GitHubUpdaterTest {
   }
 
   /**
+   * A file is accepted only when a digest is published and equal to the one computed.
+   */
+  @Test
+  @DisplayName("Update: a file is accepted only when its digest is published and equal")
+  void testSameDigest() {
+    assertAll(
+        () -> assertTrue(GitHubUpdater.sameDigest("ab12", "ab12")),
+        () -> assertFalse(GitHubUpdater.sameDigest("ab12", "cd34")),
+        () -> assertFalse(GitHubUpdater.sameDigest("ab12", null)));
+  }
+
+  /**
    * The requests have a time-out.
    *
    * @throws Exception if the check fails.

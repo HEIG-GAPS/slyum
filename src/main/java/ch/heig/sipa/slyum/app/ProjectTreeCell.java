@@ -3,7 +3,6 @@ package ch.heig.sipa.slyum.app;
 import ch.heig.sipa.slyum.app.diagram.DiagramView;
 import ch.heig.sipa.slyum.model.project.Diagram;
 import ch.heig.sipa.slyum.model.project.Project;
-import ch.heig.sipa.slyum.model.uml.Entity;
 import ch.heig.sipa.slyum.model.uml.UmlElement;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.ContextMenu;
@@ -79,7 +78,7 @@ final class ProjectTreeCell extends TreeCell<Object> {
     setOnDragDetected(event -> {
       if (getItem() instanceof UmlElement element) {
         final Dragboard dragboard = startDragAndDrop(TransferMode.COPY);
-        dragboard.setContent(Map.of(DiagramView.ELEMENT, element.getId()));
+        dragboard.setContent(Map.of(DiagramView.ELEMENT, String.valueOf(element.getId())));
         event.consume();
       }
     });
@@ -112,7 +111,8 @@ final class ProjectTreeCell extends TreeCell<Object> {
   }
 
   /**
-   * Returns the text shown for a value of the tree.
+   * Returns the text shown for a value of the tree: an element without name is a relation, the name of a classifier
+   * being always valid, hence never empty.
    *
    * @param item the value.
    *
@@ -122,21 +122,10 @@ final class ProjectTreeCell extends TreeCell<Object> {
     return switch (item) {
       case Project project -> project.getName().isEmpty() ? messages.get("project.unnamed") : project.getName();
       case Diagram diagram -> diagram.getName();
-      case UmlElement element -> element.getName().isEmpty() ? messages.get("tree.unnamed." + kind(element))
+      case UmlElement element -> element.getName().isEmpty() ? messages.get("tree.unnamed.relation")
                                                               : element.getName();
       default -> item.toString();
     };
-  }
-
-  /**
-   * Returns the kind of an element, for its texts.
-   *
-   * @param element the element.
-   *
-   * @return {@code entity} or {@code relation}.
-   */
-  private static String kind(final UmlElement element) {
-    return element instanceof Entity ? "entity" : "relation";
   }
 
 }

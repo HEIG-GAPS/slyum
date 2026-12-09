@@ -28,6 +28,8 @@ All notable changes of Slyum are recorded here. The section of a version is the 
 - **File changed by another program**: the question to open the file again is asked only when its content changed,
   no longer when a program only touched it or when a save was still in progress on coming back to the window
   (Alt+Tab, Cmd+Tab).
+- **Drag from the tree**: an element dragged from the tree of the project onto a diagram is added to it, as before; its
+  identifier was lost on the way by JavaFX 25.
 
 ## [6.0.0-alpha.2] - 2026-12-07
 

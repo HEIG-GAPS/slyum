@@ -6,7 +6,6 @@ import javafx.animation.Interpolator;
 import javafx.animation.KeyFrame;
 import javafx.animation.KeyValue;
 import javafx.animation.Timeline;
-import javafx.application.Platform;
 import javafx.scene.control.ScrollPane;
 import javafx.util.Duration;
 
@@ -56,13 +55,14 @@ final class Scrolling {
    * @param width the width of its content, in pixels.
    * @param height the height of its content, in pixels.
    * @param center the point to centre, in pixels of the content.
-   * @param smooth {@code true} for a smooth scroll, unless the system reduces the motion; {@code false} at once.
+   * @param smooth {@code true} for a smooth scroll, unless the pane is not shown or the preferences of its scene (those
+   *               of the system, unless overridden) reduce the motion; {@code false} at once.
    */
   static void center(final ScrollPane pane, final double width, final double height, final Point center,
                      final boolean smooth) {
     final double h = value(center.x(), width, pane.getViewportBounds().getWidth());
     final double v = value(center.y(), height, pane.getViewportBounds().getHeight());
-    if (!smooth || Platform.getPreferences().isReducedMotion()) {
+    if (!smooth || pane.getScene() == null || pane.getScene().getPreferences().isReducedMotion()) {
       pane.setHvalue(h);
       pane.setVvalue(v);
       return;

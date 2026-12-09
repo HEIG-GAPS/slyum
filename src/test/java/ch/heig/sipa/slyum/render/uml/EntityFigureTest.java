@@ -13,7 +13,9 @@ import ch.heig.sipa.slyum.model.uml.EnumEntity;
 import ch.heig.sipa.slyum.model.uml.EnumValue;
 import ch.heig.sipa.slyum.model.uml.InterfaceEntity;
 import ch.heig.sipa.slyum.model.uml.Method;
+import ch.heig.sipa.slyum.model.uml.ParametersView;
 import ch.heig.sipa.slyum.model.uml.Type;
+import ch.heig.sipa.slyum.model.uml.ViewEntity;
 import ch.heig.sipa.slyum.model.uml.Visibility;
 import ch.heig.sipa.slyum.render.FixedMeasurer;
 import ch.heig.sipa.slyum.render.RecordingPainter;
@@ -113,6 +115,18 @@ final class EntityFigureTest {
         () -> assertEquals(LEFT + EntityFigure.MEMBER_INDENT, figure.lines().get(1).baseline().x()),
         () -> assertEquals(0, figure.lines().get(1).index()),
         () -> assertEquals(1, figure.lines().get(METHOD_LINE).index()));
+  }
+
+  /**
+   * When the display of the project hides the types, an attribute is shown without its type.
+   */
+  @Test
+  @DisplayName("Classifier: the types of the attributes are hidden when the display hides the types")
+  void testHiddenTypes() {
+    final ClassEntity book = book();
+    final ClassDisplay display = new ClassDisplay(ViewEntity.ALL, ParametersView.TYPE_AND_NAME, true, false);
+    final EntityFigure figure = EntityFigure.layout(book, NODE, display, STYLE, MEASURER);
+    assertEquals(book.getAttributes().getFirst().toTextWithoutType(), figure.lines().get(1).text());
   }
 
   /**

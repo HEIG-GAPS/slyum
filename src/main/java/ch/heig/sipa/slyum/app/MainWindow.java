@@ -75,8 +75,6 @@ import javafx.stage.Screen;
 import javafx.stage.Stage;
 
 import java.io.IOException;
-import java.lang.System.Logger;
-import java.lang.System.Logger.Level;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -101,7 +99,7 @@ import java.util.stream.Stream;
  *
  * <p>Confined to the JavaFX Application Thread.</p>
  */
-@SuppressWarnings("java:S1820")
+@SuppressWarnings({"java:S1820", "java:S6539"})
 final class MainWindow {
 
   /** The smallest width of the window (DESIGN.md §2.1). */
@@ -130,8 +128,6 @@ final class MainWindow {
   private static final String DEFAULT_DIAGRAM = "default.diagram";
   /** The style class of a secondary text. */
   private static final String CAPTION = "caption";
-  /** The logger. */
-  private static final Logger LOGGER = System.getLogger(MainWindow.class.getName());
 
   /**
    * A project read from its file, with the content of the file, kept to tell a real change of the file by another
@@ -153,6 +149,8 @@ final class MainWindow {
   private final HostServices host;
   /** The dialogs. */
   private final Dialogs dialogs;
+  /** The errors of the actions of the user, explained by the dialogs. */
+  private final ActionErrors errors;
   /** The background queue of the operations on the files. */
   private final Worker worker;
   /** The store of the settings. */
@@ -229,7 +227,8 @@ final class MainWindow {
     this.context = context;
     this.host = host;
     this.dialogs = new Dialogs(() -> stage, messages, context.natives());
-    this.worker = new Worker(this::error);
+    this.errors = new ActionErrors(dialogs);
+    this.worker = new Worker(errors::explain);
     this.settingsStore = new SettingsStore(context.folders().settings());
     this.settings = settingsStore.load();
     this.tree = new ProjectTree(messages, this::openDiagram, this::renameDiagram, this::reveal, this::addToDiagram);
@@ -290,11 +289,7 @@ final class MainWindow {
       closeWindow();
     });
     tabs.getSelectionModel().selectedItemProperty().addListener((observable, before, after) -> selectionChanged());
-    stage.focusedProperty().addListener((observable, before, focused) -> {
-      if (Boolean.TRUE.equals(focused)) {
-        checkExternalChange();
-      }
-    });
+    stage.focusedProperty().addListener((observable, before, focused) -> focusChanged(focused));
     setSession(new Session(emptyProject(), null, null));
     stage.show();
     if (file != null) {
@@ -322,7 +317,7 @@ final class MainWindow {
       });
     }
     if (context.system() == AppContext.OsKind.MAC) {
-      scene.getAccelerators().put(KeyCombination.valueOf("Delete"), () -> run(this::deleteSelection));
+      scene.getAccelerators().put(KeyCombination.valueOf("Delete"), () -> errors.run(this::deleteSelection));
     } else {
       scene.getAccelerators().put(KeyCombination.valueOf("Shortcut+G"), () -> search(1));
       scene.getAccelerators().put(KeyCombination.valueOf("Shortcut+Shift+G"), () -> search(-1));
@@ -723,7 +718,7 @@ final class MainWindow {
     if (accelerator != null) {
       item.setAccelerator(KeyCombination.valueOf(accelerator));
     }
-    item.setOnAction(event -> run(action));
+    item.setOnAction(event -> errors.run(action));
     return item;
   }
 
@@ -743,19 +738,6 @@ final class MainWindow {
     item.setSelected(selected);
     item.selectedProperty().addListener((observable, before, after) -> action.accept(after));
     return item;
-  }
-
-  /**
-   * Runs an action of the user, explaining an error to the user instead of failing.
-   *
-   * @param action the action.
-   */
-  private void run(final Runnable action) {
-    try {
-      action.run();
-    } catch (final ModelException | java.io.UncheckedIOException e) {
-      error(e);
-    }
   }
 
   /**
@@ -888,7 +870,7 @@ final class MainWindow {
     final Button button = new Button(messages.plain(key));
     button.setId("toolbar." + key);
     decorate(button, key, messages.plain(key));
-    button.setOnAction(event -> run(action));
+    button.setOnAction(event -> errors.run(action));
     return button;
   }
 
@@ -1017,7 +999,6 @@ final class MainWindow {
    * @param restored the project restored.
    */
   private void projectRestored(final Project restored) {
-    final Tab current = tabs.getSelectionModel().getSelectedItem();
     final String currentName = view().map(view -> view.diagram().getName()).orElse(null);
     final List<Diagram> diagrams = restored.getDiagrams();
     final boolean sameDiagrams = tabs.getTabs().stream().map(tab -> (DiagramView) tab.getContent())
@@ -1028,6 +1009,7 @@ final class MainWindow {
           .findFirst().ifPresent(tab -> tabs.getSelectionModel().select(tab));
       return;
     }
+    final Tab current = tabs.getSelectionModel().getSelectedItem();
     final List<Diagram> shown = new ArrayList<>();
     for (final Tab tab : List.copyOf(tabs.getTabs())) {
       final DiagramView view = (DiagramView) tab.getContent();
@@ -1114,7 +1096,7 @@ final class MainWindow {
    */
   private void refused(final ModelException refusal) {
     if (settings.drawing().creationErrors()) {
-      error(refusal);
+      errors.explain(refusal);
     } else {
       notice("status.refused", messages.error(refusal));
     }
@@ -1501,7 +1483,7 @@ final class MainWindow {
    * @param proceed the action, not run if the user cancels or the save fails.
    */
   private void whenClosable(final Runnable proceed) {
-    if (session == null || !session.isModified()) {
+    if (!session.isModified()) {
       proceed.run();
       return;
     }
@@ -1581,7 +1563,8 @@ final class MainWindow {
 
   /**
    * Exports the current diagram as SVG, EPS or PDF: drawn on the JavaFX thread (the texts are measured by JavaFX),
-   * written in the background, atomically.
+   * written in the background, atomically. A document that cannot be drawn fails the action with an
+   * {@link java.io.UncheckedIOException}, explained to the user ({@link ActionErrors#run}).
    *
    * @param format the format.
    */
@@ -1596,14 +1579,11 @@ final class MainWindow {
     if (file.isEmpty()) {
       return;
     }
-    final java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-    try {
+    final byte[] bytes = Unchecked.io(() -> {
+      final java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
       DiagramExport.write(format, view.figures(), style(), measurer, exportOptions(view), out);
-    } catch (final IOException e) {
-      error(e);
-      return;
-    }
-    final byte[] bytes = out.toByteArray();
+      return out.toByteArray();
+    });
     worker.submit(() -> {
       writeAtomically(file.get(), bytes);
       return file.get();
@@ -1827,6 +1807,18 @@ final class MainWindow {
   }
 
   /**
+   * Answers a change of the focus of the window: the window that comes back in front checks the file of its project
+   * ({@link #checkExternalChange}); the window that loses the focus does nothing.
+   *
+   * @param focused {@code true} if the window has the focus now.
+   */
+  void focusChanged(final boolean focused) {
+    if (focused) {
+      checkExternalChange();
+    }
+  }
+
+  /**
    * Offers to open again the file of the project when another program changed it since it was opened or saved, as
    * Slyum 5.x; the question warns when the changes of the window would be lost. The file is read in the background,
    * behind the saves in progress, and only when its time changed: a file whose content is the one opened or saved by
@@ -1965,16 +1957,6 @@ final class MainWindow {
       }
     });
     pause.play();
-  }
-
-  /**
-   * Explains an error to the user.
-   *
-   * @param error the error.
-   */
-  private void error(final Throwable error) {
-    LOGGER.log(Level.WARNING, "An operation failed: {0}", error.getClass().getSimpleName());
-    dialogs.error(error instanceof java.io.UncheckedIOException unchecked ? unchecked.getCause() : error);
   }
 
 }

@@ -73,6 +73,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.UnaryOperator;
@@ -145,8 +146,13 @@ public final class DiagramView extends ScrollPane {
   private static final String ACTION_ADD = "action.add.";
   /** The key of the name of the action renaming an element. */
   private static final String ACTION_RENAME = "action.rename";
-  /** The format of the identifier of an element of the model dragged from the tree of the project. */
+  /**
+   * The format of the identifier of an element of the model dragged from the tree of the project, written in decimal:
+   * JavaFX turns back into an object only a text dropped, any other content arriving as bytes.
+   */
   public static final DataFormat ELEMENT = new DataFormat("application/x-slyum-element");
+  /** The identifier of an element dropped, in decimal, short enough to be an {@code int}. */
+  private static final Pattern IDENTIFIER = Pattern.compile("\\d{1,9}");
 
   /** The canvas. */
   private final Canvas canvas = new Canvas();
@@ -465,7 +471,7 @@ public final class DiagramView extends ScrollPane {
    * @param newPreferences the preferences.
    */
   public void setPreferences(final ViewPreferences newPreferences) {
-    preferences = java.util.Objects.requireNonNull(newPreferences, "preferences");
+    preferences = Objects.requireNonNull(newPreferences, "preferences");
     paint();
   }
 
@@ -485,7 +491,7 @@ public final class DiagramView extends ScrollPane {
    * @param handler receives the refusal.
    */
   public void setOnRefused(final java.util.function.Consumer<ModelException> handler) {
-    refused = java.util.Objects.requireNonNull(handler, "handler");
+    refused = Objects.requireNonNull(handler, "handler");
   }
 
   /**
@@ -695,6 +701,7 @@ public final class DiagramView extends ScrollPane {
    * otherwise the drawing of a link starts from the classifier, the link or the note pressed (a note being encoded
    * as {@code NOTE_SOURCE - index} in {@link #linkSource}), and no gesture starts elsewhere.
    */
+  @SuppressWarnings("java:S6878")
   private void pressedWithLink() {
     if (linkPending) {
       linkPending = false;
@@ -707,8 +714,8 @@ public final class DiagramView extends ScrollPane {
     linkSource = hit.map(ClassDiagramFigures.Hit::elementId).orElse(-1);
     final boolean onNote = hit.filter(ClassDiagramFigures.NoteHit.class::isInstance).isPresent();
     gesture = (linkSource >= 0 || onNote) ? Gesture.LINK : Gesture.NONE;
-    if (hit.orElse(null) instanceof ClassDiagramFigures.NoteHit(final int index)) {
-      linkSource = NOTE_SOURCE - index;
+    if (hit.orElse(null) instanceof ClassDiagramFigures.NoteHit note) {
+      linkSource = NOTE_SOURCE - note.index();
     }
   }
 
@@ -945,12 +952,13 @@ public final class DiagramView extends ScrollPane {
    * @return the selection of its element, of its note, of the line of a note, or of the dashed line of an association
    *     class (the line itself, not the class).
    */
+  @SuppressWarnings("java:S6878")
   Selected selectionOf(final ClassDiagramFigures.Hit hit) {
     return switch (hit) {
-      case ClassDiagramFigures.NoteHit(final int index) -> Selected.note(index);
-      case ClassDiagramFigures.NoteLineHit(final int note, final int link) -> Selected.noteLine(note, link);
-      case ClassDiagramFigures.LinkHit(final int id, var _) when project.getModel().find(id).orElse(null)
-                                                                       instanceof AssociationClass -> Selected.line(id);
+      case ClassDiagramFigures.NoteHit note -> Selected.note(note.index());
+      case ClassDiagramFigures.NoteLineHit line -> Selected.noteLine(line.note(), line.link());
+      case ClassDiagramFigures.LinkHit link when project.getModel().find(link.id()).orElse(null)
+                                                     instanceof AssociationClass -> Selected.line(link.id());
       default -> Selected.element(hit.elementId());
     };
   }
@@ -1066,14 +1074,15 @@ public final class DiagramView extends ScrollPane {
   /**
    * Adds the element dropped from the tree of the project at a point.
    *
-   * @param content the content dropped: the identifier of an element of the model.
+   * @param content the content dropped: the identifier of an element of the model, in decimal.
    * @param point the point of the drop, in the diagram.
    *
-   * @return {@code true} if the element is added.
+   * @return {@code true} if the element is added; {@code false} for another content or an unknown element.
    */
   boolean drop(final Object content, final Point point) {
-    return content instanceof Integer id && project.getModel().find(id).map(
-        element -> addExisting(element, point) == AddToDiagram.Result.ADDED).orElse(false);
+    return content instanceof String text && IDENTIFIER.matcher(text).matches()
+        && project.getModel().find(Integer.parseInt(text)).map(
+            element -> addExisting(element, point) == AddToDiagram.Result.ADDED).orElse(false);
   }
 
   // *******************************************************************************************************************
@@ -1498,17 +1507,19 @@ public final class DiagramView extends ScrollPane {
    *
    * @param point the point.
    */
+  @SuppressWarnings("java:S6878")
   void edit(final Point point) {
     final Optional<ClassDiagramFigures.Hit> hit = figures.hit(point);
     if (hit.isEmpty()) {
       return;
     }
     switch (hit.get()) {
-      case ClassDiagramFigures.EntityHit(final int id, final Optional<EntityFigure.Line> line) ->
-          line.filter(found -> found.index() != EntityFigure.STEREOTYPE).ifPresent(found -> editEntityLine(id, found));
+      case ClassDiagramFigures.EntityHit entity ->
+          entity.line().filter(found -> found.index() != EntityFigure.STEREOTYPE)
+                .ifPresent(found -> editEntityLine(entity.id(), found));
       case ClassDiagramFigures.LinkHit link -> editLink(link);
-      case ClassDiagramFigures.NoteHit(final int index) -> editNote(index);
-      case ClassDiagramFigures.MultiHit _, ClassDiagramFigures.NoteLineHit _ -> {
+      case ClassDiagramFigures.NoteHit note -> editNote(note.index());
+      default -> {
         // The diamond and the line of a note have no text.
       }
     }
@@ -1541,23 +1552,23 @@ public final class DiagramView extends ScrollPane {
 
   /**
    * Opens the edition of a label of a link: the name of an association or of a dependency, a role, a multiplicity.
+   * Only the binary associations and the dependencies have labels (see {@link ClassDiagramFigures}), and a link of
+   * the figures is always an element of the model.
    *
    * @param link the link and its label.
    */
   private void editLink(final ClassDiagramFigures.LinkHit link) {
-    final Optional<UmlElement> element = project.getModel().find(link.id());
-    if (element.isEmpty() || link.label().isEmpty()) {
+    if (link.label().isEmpty()) {
       return;
     }
     final LinkFigure.Label label = link.label().get();
-    switch (element.get()) {
-      case Binary binary -> editBinaryLabel(binary, label);
-      case Dependency dependency -> open(new TextField(dependency.getLabel()), label.bounds(), dependency::setLabel,
-                                         ACTION_RENAME);
-      default -> {
-        // The other links have no label.
-      }
+    final UmlElement element = project.getModel().find(link.id()).orElseThrow();
+    if (element instanceof Binary binary) {
+      editBinaryLabel(binary, label);
+      return;
     }
+    final Dependency dependency = (Dependency) element;
+    open(new TextField(dependency.getLabel()), label.bounds(), dependency::setLabel, ACTION_RENAME);
   }
 
   /**
@@ -1736,7 +1747,7 @@ public final class DiagramView extends ScrollPane {
    */
   private double keyStep(final boolean large) {
     if (large) {
-      return Diagram.DEFAULT_GRID * Diagram.DEFAULT_GRID;
+      return (double) Diagram.DEFAULT_GRID * Diagram.DEFAULT_GRID;
     }
     return Math.max(1, diagram.getGridSize());
   }
@@ -1927,7 +1938,7 @@ public final class DiagramView extends ScrollPane {
    *
    * @param actionKey the key of the name of the action.
    */
-  void record(final String actionKey) {
+  void recordAction(final String actionKey) {
     recorder.accept(actionKey);
     refresh();
   }

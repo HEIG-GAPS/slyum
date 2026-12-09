@@ -181,7 +181,20 @@ public final class Icons {
    * @throws UncheckedIOException if the icon cannot be read.
    */
   private static Image read(final String file) {
-    try (InputStream in = Objects.requireNonNull(Icons.class.getResourceAsStream(file + ".png"), file)) {
+    return image(Objects.requireNonNull(Icons.class.getResourceAsStream(file + ".png"), file));
+  }
+
+  /**
+   * Reads an image from a stream, then closes the stream.
+   *
+   * @param stream the content of the image.
+   *
+   * @return the image.
+   *
+   * @throws UncheckedIOException if the stream cannot be read or closed.
+   */
+  static Image image(final InputStream stream) {
+    try (InputStream in = stream) {
       return new Image(in);
     } catch (final IOException e) {
       throw new UncheckedIOException(e);

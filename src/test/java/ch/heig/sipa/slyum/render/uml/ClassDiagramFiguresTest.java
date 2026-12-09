@@ -337,6 +337,20 @@ final class ClassDiagramFiguresTest {
   }
 
   /**
+   * A hit on a classifier, a link or a diamond names its element of the model; a hit on a note or its line names none.
+   */
+  @Test
+  @DisplayName("Figures: a hit names its element of the model, a note or its line none")
+  void testHitElement() {
+    assertAll(
+        () -> assertEquals(READER, new ClassDiagramFigures.EntityHit(READER, Optional.empty()).elementId()),
+        () -> assertEquals(OWNS, new ClassDiagramFigures.LinkHit(OWNS, Optional.empty()).elementId()),
+        () -> assertEquals(SALE, new ClassDiagramFigures.MultiHit(SALE).elementId()),
+        () -> assertEquals(-1, new ClassDiagramFigures.NoteHit(0).elementId()),
+        () -> assertEquals(-1, new ClassDiagramFigures.NoteLineHit(0, 0).elementId()));
+  }
+
+  /**
    * Composition: a filled diamond at the aggregate (first end); aggregation: a hollow one; navigability: an arrow at
    * the navigable end.
    */

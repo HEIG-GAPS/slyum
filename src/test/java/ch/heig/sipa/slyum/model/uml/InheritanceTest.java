@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -137,6 +138,20 @@ final class InheritanceTest {
         () -> assertEquals(ValidationError.UNKNOWN_ELEMENT, exception.getError()),
         () -> assertThrows(ModelException.class, () -> inheritance.setChild(outside)),
         () -> assertSame(animal, inheritance.getParent()));
+  }
+
+  /**
+   * A generalization not yet added to a model may refer to any classifier.
+   */
+  @Test
+  @DisplayName("Generalization: a generalization without model may refer to any classifier")
+  void testWithoutModel() {
+    final Inheritance inheritance = new Inheritance(model.nextId(), dog, animal);
+    final ClassEntity outside = new ClassEntity(model.nextId(), "Outside");
+    inheritance.setParent(outside);
+    assertAll(
+        () -> assertSame(outside, inheritance.getParent()),
+        () -> assertNull(inheritance.getModel()));
   }
 
   /**

@@ -118,6 +118,7 @@ final class LinkFigureTest {
         () -> assertEquals(new Point(0, SIZE / 2), LinkFigure.anchor(SOURCE, beside, new Point(-LENGTH, SIZE / 2))),
         () -> assertEquals(gap, LinkFigure.anchor(SOURCE, gap, inside)),
         () -> assertEquals(Point.ORIGIN, LinkFigure.anchor(Rectangle.EMPTY, gap, up)),
+        () -> assertEquals(gap, LinkFigure.anchor(new Rectangle(0, 0, 0, SIZE), gap, new Point(0, SIZE / 2))),
         () -> assertEquals(List.of(new Point(SIZE, 0), END), LinkFigure.route(ROUTED, SOURCE, TARGET)));
   }
 

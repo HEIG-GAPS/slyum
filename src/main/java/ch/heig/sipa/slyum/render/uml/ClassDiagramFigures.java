@@ -81,14 +81,7 @@ public final class ClassDiagramFigures {
      *
      * @return the identifier of the classifier or of the relation, or -1 for a note or the line of a note.
      */
-    default int elementId() {
-      return switch (this) {
-        case EntityHit(final int id, var _) -> id;
-        case LinkHit(final int id, var _) -> id;
-        case MultiHit(final int id) -> id;
-        case NoteHit _, NoteLineHit _ -> -1;
-      };
-    }
+    int elementId();
 
   }
 
@@ -99,6 +92,17 @@ public final class ClassDiagramFigures {
    * @param line the line of text, or nothing.
    */
   public record EntityHit(int id, Optional<EntityFigure.Line> line) implements Hit {
+
+    /**
+     * Returns the identifier of the element of the model hit.
+     *
+     * @return the identifier of the classifier.
+     */
+    @Override
+    public int elementId() {
+      return id;
+    }
+
   }
 
   /**
@@ -109,6 +113,17 @@ public final class ClassDiagramFigures {
    * @param label the label, or nothing.
    */
   public record LinkHit(int id, Optional<LinkFigure.Label> label) implements Hit {
+
+    /**
+     * Returns the identifier of the element of the model hit.
+     *
+     * @return the identifier of the relation or of the association class.
+     */
+    @Override
+    public int elementId() {
+      return id;
+    }
+
   }
 
   /**
@@ -117,6 +132,17 @@ public final class ClassDiagramFigures {
    * @param id the identifier of the association.
    */
   public record MultiHit(int id) implements Hit {
+
+    /**
+     * Returns the identifier of the element of the model hit.
+     *
+     * @return the identifier of the association.
+     */
+    @Override
+    public int elementId() {
+      return id;
+    }
+
   }
 
   /**
@@ -125,6 +151,17 @@ public final class ClassDiagramFigures {
    * @param index the position of the note in the diagram.
    */
   public record NoteHit(int index) implements Hit {
+
+    /**
+     * Returns the identifier of the element of the model hit.
+     *
+     * @return -1: a note is not an element of the model.
+     */
+    @Override
+    public int elementId() {
+      return -1;
+    }
+
   }
 
   /**
@@ -134,6 +171,17 @@ public final class ClassDiagramFigures {
    * @param link the position of the line among the lines of the note.
    */
   public record NoteLineHit(int note, int link) implements Hit {
+
+    /**
+     * Returns the identifier of the element of the model hit.
+     *
+     * @return -1: the line of a note is not an element of the model.
+     */
+    @Override
+    public int elementId() {
+      return -1;
+    }
+
   }
 
   /**

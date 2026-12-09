@@ -87,15 +87,6 @@ final class MultiEnds {
     return chosen;
   }
 
-  /**
-   * Returns the classes chosen.
-   *
-   * @return their identifiers, in the order of the clicks, unmodifiable.
-   */
-  List<Integer> ends() {
-    return List.copyOf(ends);
-  }
-
   // *******************************************************************************************************************
   // Creation
   // *******************************************************************************************************************

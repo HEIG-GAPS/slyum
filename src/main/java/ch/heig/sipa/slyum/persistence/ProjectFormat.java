@@ -4,7 +4,6 @@ import ch.heig.sipa.slyum.model.project.Project;
 import org.xml.sax.SAXException;
 
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -105,7 +104,7 @@ public final class ProjectFormat {
    *
    * @throws IOException if the file cannot be moved.
    */
-  private static void move(final Path source, final Path target) throws IOException {
+  static void move(final Path source, final Path target) throws IOException {
     try {
       Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
     } catch (AtomicMoveNotSupportedException _) {
@@ -200,7 +199,8 @@ public final class ProjectFormat {
   }
 
   /**
-   * Reads the current entry of an archive, at most {@value #MAX_ENTRY} bytes.
+   * Reads the current entry of an archive, at most {@value #MAX_ENTRY} bytes: one byte more is read, at most, to
+   * tell whether the entry is larger than the limit.
    *
    * @param zip the archive, positioned at the entry.
    *
@@ -210,9 +210,11 @@ public final class ProjectFormat {
    * @throws IOException if the entry cannot be read.
    */
   private static byte[] readBounded(final InputStream zip) throws IOException {
-    final ByteArrayOutputStream content = new ByteArrayOutputStream();
-    zip.transferTo(new BoundedOutputStream(content));
-    return content.toByteArray();
+    final byte[] content = zip.readNBytes(Math.toIntExact(MAX_ENTRY) + 1);
+    if (content.length > MAX_ENTRY) {
+      throw new FileFormatException(FormatError.TOO_LARGE);
+    }
+    return content;
   }
 
   /**
@@ -264,66 +266,27 @@ public final class ProjectFormat {
    * @throws IOException if the schema cannot be read.
    */
   private static Schema schema() throws IOException {
+    return schema(Objects.requireNonNull(ProjectFormat.class.getResource(SCHEMA), SCHEMA));
+  }
+
+  /**
+   * Reads a schema, with the external resources disabled.
+   *
+   * @param resource the schema.
+   *
+   * @return the schema.
+   *
+   * @throws IOException if the schema cannot be read or is not a valid schema.
+   */
+  static Schema schema(final URL resource) throws IOException {
     final SchemaFactory factory = SchemaFactory.newInstance(XMLConstants.W3C_XML_SCHEMA_NS_URI);
     try {
       factory.setProperty(XMLConstants.ACCESS_EXTERNAL_DTD, "");
       factory.setProperty(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
-      final URL resource = Objects.requireNonNull(ProjectFormat.class.getResource(SCHEMA), SCHEMA);
       return factory.newSchema(resource);
     } catch (final SAXException e) {
       throw new IOException("The schema of the format cannot be read.", e);
     }
-  }
-
-  /**
-   * A stream that keeps the bytes written, and fails as soon as more than {@value #MAX_ENTRY} bytes are written.
-   */
-  private static final class BoundedOutputStream extends OutputStream {
-
-    /** The stream receiving the bytes kept. */
-    private final OutputStream out;
-    /** The number of bytes written. */
-    private long written;
-
-    /**
-     * Wraps a stream.
-     *
-     * @param out the stream receiving the bytes kept.
-     */
-    BoundedOutputStream(final OutputStream out) {
-      this.out = out;
-    }
-
-    /**
-     * Writes a byte, unless the limit is exceeded.
-     *
-     * @param value the byte.
-     *
-     * @throws IOException if the stream fails.
-     */
-    @Override
-    public void write(final int value) throws IOException {
-      write(new byte[] {(byte) value}, 0, 1);
-    }
-
-    /**
-     * Writes bytes, unless the limit is exceeded.
-     *
-     * @param buffer the bytes.
-     * @param offset the first byte written.
-     * @param length the number of bytes written.
-     *
-     * @throws IOException if the stream fails, or the limit is exceeded.
-     */
-    @Override
-    public void write(final byte[] buffer, final int offset, final int length) throws IOException {
-      written += length;
-      if (written > MAX_ENTRY) {
-        throw new FileFormatException(FormatError.TOO_LARGE);
-      }
-      out.write(buffer, offset, length);
-    }
-
   }
 
 }

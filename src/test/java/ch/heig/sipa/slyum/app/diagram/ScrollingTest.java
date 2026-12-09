@@ -111,4 +111,28 @@ final class ScrollingTest {
               () -> assertEquals(MIDDLE, pane.getHvalue(), EPSILON));
   }
 
+  /**
+   * A smooth scroll is replaced by an immediate one when the preferences of the scene reduce the motion, or when the
+   * pane is not shown.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("DESIGN.md §9: a smooth scroll is immediate when the motion is reduced or the pane is not shown")
+  void testReducedMotion(final FxRobot robot) {
+    final ScrollPane pane = show(robot);
+    final ScrollPane hidden = new ScrollPane(new Region());
+    final Point middle = new Point(CONTENT / 2, CONTENT / 2);
+    final double[] values = new double[2];
+    robot.interact(() -> {
+      pane.getScene().getPreferences().setReducedMotion(true);
+      Scrolling.center(pane, CONTENT, CONTENT, middle, true);
+      values[0] = pane.getVvalue();
+      Scrolling.center(hidden, CONTENT, CONTENT, middle, true);
+      values[1] = hidden.getVvalue();
+    });
+    assertAll(() -> assertEquals(MIDDLE, values[0], EPSILON),
+              () -> assertEquals(MIDDLE, values[1], EPSILON));
+  }
+
 }

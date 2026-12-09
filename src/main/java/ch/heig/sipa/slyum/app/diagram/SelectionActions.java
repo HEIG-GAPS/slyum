@@ -44,8 +44,8 @@ import java.util.function.Function;
  * drawing ({@link ZOrder}); the reversal of a relation; a note attached to an element; the flags and the order of a
  * member; the zoom on the selection; the overrides and implementations of a generalization ({@link Overrides}).
  *
- * <p>Each action changes the project of the view, then records itself ({@link DiagramView#record}), so that it is one
- * step of the history; a change refused by the model is explained ({@link DiagramView#refuse}) and records
+ * <p>Each action changes the project of the view, then records itself ({@link DiagramView#recordAction}), so that it
+ * is one step of the history; a change refused by the model is explained ({@link DiagramView#refuse}) and records
  * nothing.</p>
  *
  * <p>Confined to the JavaFX Application Thread.</p>
@@ -103,7 +103,7 @@ public final class SelectionActions {
                   EntityFigure.preferredWidth(entity, node, project.getDisplay(), view.style(), view.measurer()),
                   node.bounds().height()))))));
     }
-    view.record("action.adjust.width");
+    view.recordAction("action.adjust.width");
   }
 
   /**
@@ -163,7 +163,7 @@ public final class SelectionActions {
         default -> recolorElement(diagram, selected.id(), nodeColor, linkColor);
       }
     }
-    view.record("action.color");
+    view.recordAction("action.color");
   }
 
   /**
@@ -192,7 +192,7 @@ public final class SelectionActions {
     view.selection().clear();
     removeNotes(selected);
     elements.forEach(item -> view.diagram().hide(item.id()));
-    view.record("action.hide");
+    view.recordAction("action.hide");
   }
 
   /**
@@ -202,7 +202,7 @@ public final class SelectionActions {
     final List<Integer> copies = Duplicate.duplicate(view.project(), view.diagram(),
                                                      view.elements().stream().map(Selected::id).toList());
     if (!copies.isEmpty()) {
-      view.record("action.duplicate");
+      view.recordAction("action.duplicate");
       view.selection().setAll(copies.stream().map(Selected::element).toList());
     }
   }
@@ -226,7 +226,7 @@ public final class SelectionActions {
     removeNotes(selected);
     elements.stream().map(item -> view.project().getModel().find(item.id())).flatMap(Optional::stream)
             .forEach(view.project().getModel()::remove);
-    view.record("action.delete");
+    view.recordAction("action.delete");
   }
 
   /**
@@ -269,7 +269,7 @@ public final class SelectionActions {
       final Rectangle source = bounds.get(index);
       view.moveOne(moved.get(index), target.x() - source.x(), target.y() - source.y());
     });
-    view.record("action.align");
+    view.recordAction("action.align");
   }
 
   /**
@@ -282,7 +282,7 @@ public final class SelectionActions {
     final Set<Integer> ids = new LinkedHashSet<>();
     view.elements().forEach(selected -> ids.add(selected.id()));
     if (view.diagram().order(ids, order)) {
-      view.record("action.order");
+      view.recordAction("action.order");
     }
   }
 
@@ -318,7 +318,7 @@ public final class SelectionActions {
     final Diagram diagram = view.diagram();
     diagram.edge(id).ifPresent(edge -> diagram.putEdge(id, edge.withPoints(edge.points().reversed())
                                                                  .withLabels(null, List.of(), List.of())));
-    view.record("action.reverse");
+    view.recordAction("action.reverse");
   }
 
   /**
@@ -335,7 +335,7 @@ public final class SelectionActions {
     final Rectangle bounds = Rectangle.of(view.snap(new Point(near.maxX() + NOTE_GAP, near.y())), NEW_NOTE);
     final int index = view.diagram().addNote(new Note(
         "", bounds, DiagramView.NEW_NOTE_COLOR, List.of(new Note.Link(id, EdgeLayout.of(DiagramView.NEW_LINK_COLOR)))));
-    view.record("action.add.note");
+    view.recordAction("action.add.note");
     view.selection().setAll(Selected.note(index));
     view.edit(bounds.center());
   }
@@ -380,7 +380,7 @@ public final class SelectionActions {
       view.refuse(e);
       return;
     }
-    view.record(actionKey);
+    view.recordAction(actionKey);
   }
 
   /**
@@ -396,7 +396,7 @@ public final class SelectionActions {
       case Method method -> ((SimpleEntity) entity).moveMethod(method, offset);
       case EnumValue value -> ((EnumEntity) entity).moveValue(value, offset);
     }
-    view.record("action.move.member");
+    view.recordAction("action.move.member");
   }
 
   /**
@@ -410,7 +410,7 @@ public final class SelectionActions {
     final List<Overrides.Candidate> candidates = Overrides.of(view.project().getModel(), inheritance);
     overridesChooser.apply(candidates).ifPresent(chosen -> {
       if (Overrides.apply(inheritance.getChild(), candidates, chosen)) {
-        view.record("action.overrides");
+        view.recordAction("action.overrides");
       }
     });
   }

@@ -6,8 +6,6 @@ import ch.heig.sipa.slyum.persistence.ProjectFormat;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
@@ -145,11 +143,7 @@ final class Session {
    * @param snapshot the snapshot.
    */
   private void restore(final byte[] snapshot) {
-    try {
-      project = ProjectFormat.read(new ByteArrayInputStream(snapshot));
-    } catch (final IOException e) {
-      throw new UncheckedIOException(e);
-    }
+    project = Unchecked.io(() -> ProjectFormat.read(new ByteArrayInputStream(snapshot)));
     replaced.forEach(listener -> listener.accept(project));
     fireState();
   }
@@ -182,13 +176,11 @@ final class Session {
    * @return the project format in memory.
    */
   static byte[] snapshot(final Project project) {
-    final ByteArrayOutputStream out = new ByteArrayOutputStream();
-    try {
+    return Unchecked.io(() -> {
+      final ByteArrayOutputStream out = new ByteArrayOutputStream();
       ProjectFormat.write(project, out);
-    } catch (final IOException e) {
-      throw new UncheckedIOException(e);
-    }
-    return out.toByteArray();
+      return out.toByteArray();
+    });
   }
 
   /**

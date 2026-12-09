@@ -119,6 +119,21 @@ final class AddToDiagramTest {
   }
 
   /**
+   * A relation of the classifier that the diagram already shows, an n-ary association whose diamond stayed in the
+   * diagram, is not shown again: it keeps its layout.
+   */
+  @Test
+  @DisplayName("Add to diagram: a relation of the classifier already shown keeps its layout")
+  void testRelationAlreadyShown() {
+    final MultiLayout shown = new MultiLayout(ELSEWHERE, OTHER_COLOR, Map.of());
+    diagram.putMulti(sale.getId(), shown);
+    final AddToDiagram.Result result = AddToDiagram.add(project, diagram, order, WHERE, COLOR);
+    assertAll(
+        () -> assertEquals(AddToDiagram.Result.ADDED, result),
+        () -> assertEquals(shown, diagram.multi(sale.getId()).orElseThrow()));
+  }
+
+  /**
    * A classifier keeps the size, the colour and the display it has in another diagram, and its links their colour.
    */
   @Test

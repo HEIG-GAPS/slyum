@@ -11,6 +11,7 @@ import javafx.stage.Window;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -23,7 +24,10 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -74,6 +78,42 @@ final class LauncherTest {
         () -> assertTrue(shown, "No window has been shown"),
         () -> assertFalse(application.isAlive(), "The launcher did not return after the exit of the application"),
         () -> assertNull(failure.get()));
+  }
+
+  /**
+   * A smoke test that fails with a checked exception makes the launcher fail with an unchecked one, which ends the
+   * process with an error status; its cause is kept.
+   */
+  @Test
+  @DisplayName("Smoke test: a checked failure ends the launcher with an unchecked exception holding its cause")
+  void testSmokeTestFailure() {
+    final IOException unreadable = new IOException("unreadable");
+    final TimeoutException late = new TimeoutException("late");
+    final IllegalStateException io = assertThrows(IllegalStateException.class, () -> Launcher.smokeTest(() -> {
+      throw unreadable;
+    }));
+    final IllegalStateException timeout = assertThrows(IllegalStateException.class, () -> Launcher.smokeTest(() -> {
+      throw late;
+    }));
+    assertAll(
+        () -> assertSame(unreadable, io.getCause()),
+        () -> assertSame(late, timeout.getCause()),
+        () -> assertFalse(Thread.currentThread().isInterrupted()));
+  }
+
+  /**
+   * An interrupted smoke test makes the launcher fail, and the interruption of the thread is restored.
+   */
+  @Test
+  @DisplayName("Smoke test: an interruption ends the launcher with a failure and restores the interrupted status")
+  void testSmokeTestInterrupted() {
+    final IllegalStateException failure = assertThrows(IllegalStateException.class, () -> Launcher.smokeTest(() -> {
+      throw new InterruptedException("stopped");
+    }));
+    final boolean interrupted = Thread.interrupted();
+    assertAll(
+        () -> assertInstanceOf(InterruptedException.class, failure.getCause()),
+        () -> assertTrue(interrupted));
   }
 
   /**

@@ -734,9 +734,10 @@ final class DiagramViewTest {
     final List<Boolean> dropped = new ArrayList<>();
     robot.interact(() -> {
       visible.set(view.addExisting(a));
-      dropped.add(view.drop(b.getId(), new Point(EMPTY, EMPTY)));
+      dropped.add(view.drop(String.valueOf(b.getId()), new Point(EMPTY, EMPTY)));
       dropped.add(view.drop("B", new Point(EMPTY, EMPTY)));
-      dropped.add(view.drop(UNKNOWN_ID, new Point(EMPTY, EMPTY)));
+      dropped.add(view.drop(String.valueOf(UNKNOWN_ID), new Point(EMPTY, EMPTY)));
+      dropped.add(view.drop(b.getId(), new Point(EMPTY, EMPTY)));
       again.set(view.addExisting(a));
     });
     final double grid = diagram.getGridSize();
@@ -744,7 +745,7 @@ final class DiagramViewTest {
         () -> assertEquals(AddToDiagram.Result.ADDED, visible.get()),
         () -> assertEquals(new Point(DiagramView.ADD_OFFSET, DiagramView.ADD_OFFSET).snap(grid),
                            diagram.node(a.getId()).orElseThrow().bounds().location()),
-        () -> assertEquals(List.of(true, false, false), dropped),
+        () -> assertEquals(List.of(true, false, false, false), dropped),
         () -> assertEquals(new Point(EMPTY, EMPTY).snap(grid),
                            diagram.node(b.getId()).orElseThrow().bounds().location()),
         () -> assertEquals(AddToDiagram.Result.SHOWN, again.get()),

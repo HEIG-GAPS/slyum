@@ -5,6 +5,7 @@ import ch.heig.sipa.slyum.geometry.Rectangle;
 import ch.heig.sipa.slyum.geometry.Rgb;
 import ch.heig.sipa.slyum.model.project.Diagram;
 import ch.heig.sipa.slyum.model.project.EdgeLayout;
+import ch.heig.sipa.slyum.model.project.MultiLayout;
 import ch.heig.sipa.slyum.model.project.NodeLayout;
 import ch.heig.sipa.slyum.model.project.Note;
 import ch.heig.sipa.slyum.model.project.Project;
@@ -51,6 +52,7 @@ import org.testfx.framework.junit5.Start;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.ResourceBundle;
@@ -59,6 +61,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -310,6 +313,57 @@ final class SelectionActionsTest {
   }
 
   /**
+   * The links in the selection, chosen as elements or as lines, are not aligned: only the classifiers move.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Align: the links of the selection are left in place, only the classifiers are aligned")
+  void testAlignWithLinks(final FxRobot robot) {
+    final Project project = twoClasses();
+    final Entity a = project.getModel().getEntities().getFirst();
+    final Entity b = project.getModel().getEntities().getLast();
+    final Binary binary = link(project, new Binary(project.getModel().nextId(), AggregationKind.NONE, a, b));
+    final DiagramView view = show(robot, project);
+    robot.interact(() -> {
+      view.selection().setAll(Selected.element(binary.getId()), Selected.line(binary.getId()),
+                              Selected.element(a.getId()), Selected.element(b.getId()));
+      view.actions().align(Align.LEFT);
+    });
+    assertAll(
+        () -> assertEquals(LEFT, view.diagram().node(b.getId()).orElseThrow().bounds().x()),
+        () -> assertEquals(List.of("action.align"), recorded));
+  }
+
+  /**
+   * The colour chooser starts from the colour of the first selected figure, a note or a link selected as an element,
+   * and colours it.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Colour: a note or a link selected is coloured from its own colour")
+  void testColorOfNoteAndLink(final FxRobot robot) {
+    final Project project = twoClasses();
+    final Entity a = project.getModel().getEntities().getFirst();
+    final Entity b = project.getModel().getEntities().getLast();
+    final Dependency uses = link(project, new Dependency(project.getModel().nextId(), a, b));
+    final Diagram diagram = project.getDiagrams().getFirst();
+    diagram.putEdge(uses.getId(), EdgeLayout.of(Rgb.WHITE));
+    diagram.addNote(new Note("N", new Rectangle(RIGHT, TOP, WIDTH, WIDTH), Rgb.WHITE, List.of()));
+    final DiagramView view = show(robot, project);
+    robot.interact(() -> {
+      view.selection().setAll(Selected.note(0));
+      view.actions().chooseColor();
+      view.selection().setAll(Selected.element(uses.getId()));
+      view.actions().chooseColor();
+    });
+    assertAll(
+        () -> assertEquals(Rgb.BLACK, view.diagram().getNotes().getFirst().color()),
+        () -> assertEquals(Rgb.BLACK, view.diagram().edge(uses.getId()).orElseThrow().color()));
+  }
+
+  /**
    * The selected classifiers are brought to the front, from the menu of the arrangement; an order that changes
    * nothing records nothing.
    *
@@ -482,6 +536,68 @@ final class SelectionActionsTest {
         () -> assertEquals(1, e.getValues().indexOf(red)),
         () -> assertTrue(recorded.containsAll(List.of("action.edit.attribute", "action.move.member",
                                                       "action.edit.properties", "action.edit.method"))));
+  }
+
+  /**
+   * The context menu of a member clears the flags set, and moves an attribute and an operation up; the context menu
+   * of a class clears its abstract flag.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Members: the flags set are cleared and the members moved up, from the context menu")
+  void testMembersBack(final FxRobot robot) {
+    final Project project = twoClasses();
+    final ClassEntity a = (ClassEntity) project.getModel().getEntities().getFirst();
+    a.setAbstract(true);
+    final Attribute size = new Attribute("size", new Type("int"));
+    size.setStatic(true);
+    a.addAttribute(size);
+    final Attribute name = new Attribute("name", new Type("String"));
+    a.addAttribute(name);
+    final Method grow = new Method("grow", Type.VOID, Visibility.PUBLIC);
+    grow.setStatic(true);
+    a.addMethod(grow);
+    final Method shrink = new Method("shrink", Type.VOID, Visibility.PUBLIC);
+    shrink.setAbstract(true);
+    a.addMethod(shrink);
+    final DiagramView view = show(robot, project);
+    context(robot, view, line(view, a, 0), null, "menu.member.static");
+    context(robot, view, line(view, a, 2), null, "menu.member.static");
+    context(robot, view, line(view, a, MEMBER_ITEMS), null, "menu.member.abstract");
+    context(robot, view, line(view, a, MEMBER_ITEMS), null, "menu.member.up");
+    context(robot, view, line(view, a, 1), null, "menu.member.up");
+    context(robot, view, line(view, a, EntityFigure.NAME), null, "menu.abstract");
+    assertAll(
+        () -> assertFalse(size.isStatic()),
+        () -> assertFalse(grow.isStatic()),
+        () -> assertFalse(shrink.isAbstract()),
+        () -> assertFalse(a.isAbstract()),
+        () -> assertEquals(List.of(name, size), a.getAttributes()),
+        () -> assertEquals(List.of(shrink, grow), a.getMethods()));
+  }
+
+  /**
+   * The context menu of an n-ary association does not offer its reversal.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Reverse: the context menu of an n-ary association does not offer the reversal")
+  void testMultiMenu(final FxRobot robot) {
+    final Project project = twoClasses();
+    final ClassModel model = project.getModel();
+    final Entity a = model.getEntities().getFirst();
+    final Entity b = model.getEntities().getLast();
+    final ClassEntity c = place(project, new ClassEntity(model.nextId(), "C"), LEFT, LOWER);
+    final Multi multi = model.add(new Multi(model.nextId(), List.of(a, b, c)));
+    project.getDiagrams().getFirst().putMulti(multi.getId(), new MultiLayout(Rectangle.EMPTY, Rgb.BLACK, Map.of()));
+    final DiagramView view = show(robot, project);
+    final List<String> texts = context(robot, view, view.figures().diamonds().get(multi.getId()).center(), null,
+                                       null);
+    assertAll(
+        () -> assertFalse(texts.isEmpty()),
+        () -> assertFalse(texts.contains(plain("menu.reverse"))));
   }
 
   /**

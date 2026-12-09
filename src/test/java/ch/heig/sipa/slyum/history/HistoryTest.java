@@ -102,6 +102,24 @@ final class HistoryTest {
   }
 
   /**
+   * When the capacity drops the oldest snapshot, the snapshot saved, still in the history, keeps its place.
+   */
+  @Test
+  @DisplayName("History: the snapshot saved stays saved when the capacity drops an older one")
+  void testSavedShifted() {
+    final History<String> history = new History<>(INITIAL, SMALL);
+    history.push(ADD, "a");
+    history.push(ADD, "b");
+    history.markSaved();
+    history.push(MOVE, "c");
+    assertTrue(history.isModified());
+    history.undo();
+    assertAll(
+        () -> assertEquals("b", history.current()),
+        () -> assertFalse(history.isModified()));
+  }
+
+  /**
    * The document is modified unless the current snapshot is the one saved, and a saved snapshot dropped by a new
    * action or by the capacity can no longer be reached.
    */

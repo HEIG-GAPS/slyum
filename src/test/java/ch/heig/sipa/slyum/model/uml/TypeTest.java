@@ -57,6 +57,7 @@ final class TypeTest {
         () -> assertTrue(Type.isValid("Map<K,V>[2]")),
         () -> assertTrue(Type.isValid("a b")),
         () -> assertFalse(Type.isValid("int[x]")),
+        () -> assertFalse(Type.isValid("int[-1]")),
         () -> assertFalse(Type.isValid("int[2")),
         () -> assertFalse(Type.isValid("int]")),
         () -> assertFalse(Type.isValid("int[]x")),

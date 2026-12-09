@@ -256,6 +256,28 @@ final class PropertiesPanelTest {
   }
 
   /**
+   * A choice cleared applies nothing and records nothing: the classifier keeps its visibility.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("A choice cleared in the form changes nothing and records nothing")
+  void testChoiceCleared(final FxRobot robot) {
+    final Project project = new Project("P");
+    final ClassModel model = project.getModel();
+    final ClassEntity a = new ClassEntity(model.nextId(), "A");
+    model.add(a);
+    final Visibility before = a.getVisibility();
+    final List<Node> form = show(robot, project, List.of(a));
+    @SuppressWarnings("unchecked")
+    final ComboBox<Visibility> visibility = all(form, ComboBox.class).getFirst();
+    robot.interact(() -> visibility.setValue(null));
+    assertAll(
+        () -> assertEquals(before, a.getVisibility()),
+        () -> assertEquals(List.of(), recorded));
+  }
+
+  /**
    * Issue #84 of GitHub: renaming a classifier through the form notifies its model once and records one action, the
    * loss of the focus after Enter applying nothing again.
    *
@@ -758,6 +780,49 @@ final class PropertiesPanelTest {
         () -> assertEquals(List.of("action.add.value", "action.edit.value", "action.add.value",
                                    "action.edit.value", "action.move", "action.move", "action.delete"),
                            recorded));
+  }
+
+  /**
+   * Shift+Tab on the first literal validates it and edits no other cell: there is no cell before it.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Enumeration: Shift+Tab on the first literal validates it and edits no other cell")
+  void testShiftTabOnFirst(final FxRobot robot) {
+    final Project project = new Project("P");
+    final ClassModel model = project.getModel();
+    final EnumEntity e = new EnumEntity(model.nextId(), "E");
+    e.addValue(new EnumValue("RED"));
+    model.add(e);
+    show(robot, project, List.of(e));
+    final TableView<EnumValue> table = table("values");
+    press(robot, edit(robot, table, 0, 0), "BLUE", KeyCode.TAB, true);
+    layout(robot, table);
+    assertAll(
+        () -> assertEquals("BLUE", e.getValues().getFirst().getValue()),
+        () -> assertTrue(cells(table).noneMatch(TableCell::isEditing)));
+  }
+
+  /**
+   * The return type of a constructor is not edited, even when the table asks its cell to edit it.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Operations: the return type of a constructor is not edited")
+  void testConstructorTypeNotEdited(final FxRobot robot) {
+    final Project project = new Project("P");
+    final ClassModel model = project.getModel();
+    final ClassEntity a = new ClassEntity(model.nextId(), "A");
+    a.addMethod(Method.constructor("A", Visibility.PUBLIC));
+    model.add(a);
+    show(robot, project, List.of(a));
+    final TableView<Method> methods = table("methods");
+    layout(robot, methods);
+    robot.interact(() -> startEdit(methods, 0, 1));
+    layout(robot, methods);
+    assertTrue(cells(methods).noneMatch(TableCell::isEditing));
   }
 
   /**

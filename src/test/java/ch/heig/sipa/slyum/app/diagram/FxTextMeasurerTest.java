@@ -11,6 +11,12 @@ import org.testfx.api.FxRobot;
 import org.testfx.framework.junit5.ApplicationExtension;
 import org.testfx.framework.junit5.Start;
 
+import java.io.ByteArrayInputStream;
+import java.io.FilterInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -102,6 +108,32 @@ final class FxTextMeasurerTest {
   @DisplayName("A missing face of the font is reported")
   void testMissingFace() {
     assertFalse(FxTextMeasurer.loadFace("/ch/heig/sipa/slyum/render/fonts/Missing.ttf"));
+  }
+
+  /**
+   * A content that is not a font is not loaded.
+   */
+  @Test
+  @DisplayName("A face whose content is not a font is reported")
+  void testNotAFont() {
+    assertFalse(FxTextMeasurer.loadFace(new ByteArrayInputStream("not a font".getBytes(StandardCharsets.UTF_8))));
+  }
+
+  /**
+   * A face whose stream fails is reported, even when the font itself was read.
+   */
+  @Test
+  @DisplayName("A face that cannot be read is reported")
+  void testUnreadableFace() {
+    final InputStream face = Objects.requireNonNull(
+        FxTextMeasurer.class.getResourceAsStream("/ch/heig/sipa/slyum/render/fonts/Ubuntu-R.ttf"));
+    assertFalse(FxTextMeasurer.loadFace(new FilterInputStream(face) {
+      @Override
+      public void close() throws IOException {
+        super.close();
+        throw new IOException("closed");
+      }
+    }));
   }
 
 }

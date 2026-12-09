@@ -64,7 +64,18 @@ public final class FxTextMeasurer implements TextMeasurer {
    * @return {@code true} if the face is loaded, {@code false} if it is missing or cannot be read.
    */
   static boolean loadFace(final String resource) {
-    try (InputStream in = FxTextMeasurer.class.getResourceAsStream(resource)) {
+    return loadFace(FxTextMeasurer.class.getResourceAsStream(resource));
+  }
+
+  /**
+   * Loads a face of a font from a stream, then closes the stream.
+   *
+   * @param stream the content of the face, or {@code null} if the face is missing.
+   *
+   * @return {@code true} if the face is loaded, {@code false} if it is missing, is not a font or cannot be read.
+   */
+  static boolean loadFace(final InputStream stream) {
+    try (InputStream in = stream) {
       return in != null && Font.loadFont(in, LOAD_SIZE) != null;
     } catch (IOException _) {
       return false;

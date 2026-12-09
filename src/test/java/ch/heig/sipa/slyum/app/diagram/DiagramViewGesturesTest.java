@@ -1,0 +1,936 @@
+package ch.heig.sipa.slyum.app.diagram;
+
+import ch.heig.sipa.slyum.geometry.Point;
+import ch.heig.sipa.slyum.geometry.Rectangle;
+import ch.heig.sipa.slyum.geometry.Rgb;
+import ch.heig.sipa.slyum.model.project.Diagram;
+import ch.heig.sipa.slyum.model.project.EdgeLayout;
+import ch.heig.sipa.slyum.model.project.MultiLayout;
+import ch.heig.sipa.slyum.model.project.NodeLayout;
+import ch.heig.sipa.slyum.model.project.Note;
+import ch.heig.sipa.slyum.model.project.Project;
+import ch.heig.sipa.slyum.model.uml.AggregationKind;
+import ch.heig.sipa.slyum.model.uml.AssociationClass;
+import ch.heig.sipa.slyum.model.uml.Attribute;
+import ch.heig.sipa.slyum.model.uml.Binary;
+import ch.heig.sipa.slyum.model.uml.ClassEntity;
+import ch.heig.sipa.slyum.model.uml.ClassModel;
+import ch.heig.sipa.slyum.model.uml.Entity;
+import ch.heig.sipa.slyum.model.uml.EntityDisplay;
+import ch.heig.sipa.slyum.model.uml.InterfaceEntity;
+import ch.heig.sipa.slyum.model.uml.Multi;
+import ch.heig.sipa.slyum.model.uml.Type;
+import ch.heig.sipa.slyum.model.uml.UmlElement;
+import ch.heig.sipa.slyum.render.uml.DiagramStyle;
+import ch.heig.sipa.slyum.render.uml.EntityFigure;
+import ch.heig.sipa.slyum.render.uml.LinkFigure;
+import javafx.event.EventType;
+import javafx.geometry.Bounds;
+import javafx.geometry.Point2D;
+import javafx.scene.Cursor;
+import javafx.scene.Node;
+import javafx.scene.Scene;
+import javafx.scene.control.Label;
+import javafx.scene.control.TextArea;
+import javafx.scene.control.TextField;
+import javafx.scene.control.TextInputControl;
+import javafx.scene.input.DataFormat;
+import javafx.scene.input.DragEvent;
+import javafx.scene.input.Dragboard;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.input.ScrollEvent;
+import javafx.scene.input.TransferMode;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Pane;
+import javafx.stage.Stage;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.testfx.api.FxRobot;
+import org.testfx.framework.junit5.ApplicationExtension;
+import org.testfx.framework.junit5.Start;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.ResourceBundle;
+import java.util.concurrent.atomic.AtomicReference;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Tests of {@link DiagramView} that complete {@link DiagramViewTest}: the drag and drop from outside the diagram, the
+ * mouse with other buttons or modifiers, the wheel, the links refused before reaching the model, the moves and the
+ * routes, and the keyboard in the fields of edition. The mouse and the keys are events fired on the canvas, at points
+ * of the diagram (zoom 100 %), except the drag and drop, made by the robot.
+ */
+@ExtendWith(ApplicationExtension.class)
+final class DiagramViewGesturesTest {
+
+  /** The texts of the user interface, in English. */
+  private static final ResourceBundle TEXTS = ResourceBundle.getBundle("ch.heig.sipa.slyum.app.messages",
+                                                                       Locale.ROOT);
+  /** The width of the classes of the tests. */
+  private static final double WIDTH = 150;
+  /** The abscissa of the first class. */
+  private static final double LEFT = 20;
+  /** The abscissa of the second class. */
+  private static final double RIGHT = 400;
+  /** The ordinate of the classes. */
+  private static final double TOP = 40;
+  /** A point of the diagram far from every element. */
+  private static final double EMPTY = 600;
+  /** A distance of a drag. */
+  private static final double DRAG = 50;
+  /** A distance of a move that is not on the grid. */
+  private static final double OFF_GRID = 7;
+  /** The size of the window. */
+  private static final double WINDOW = 800;
+  /** An identifier of no element of the model. */
+  private static final int UNKNOWN_ID = 999;
+  /** The number of points of a route with one bend. */
+  private static final int ONE_BEND = 3;
+
+  /** The keys of the actions recorded. */
+  private final List<String> recorded = new ArrayList<>();
+  /** The stage. */
+  private Stage stage;
+  /** The view shown last. */
+  private DiagramView shown;
+
+  /**
+   * Keeps the stage.
+   *
+   * @param primaryStage the stage provided by TestFX.
+   */
+  @Start
+  void start(final Stage primaryStage) {
+    stage = primaryStage;
+  }
+
+  // *******************************************************************************************************************
+  // Helpers
+  // *******************************************************************************************************************
+
+  /**
+   * Adds a classifier to a project and to a diagram.
+   *
+   * @param project the project.
+   * @param diagram the diagram.
+   * @param entity the classifier.
+   * @param x the abscissa.
+   * @param y the ordinate.
+   * @param <E> the type of the classifier.
+   *
+   * @return the classifier.
+   */
+  private static <E extends Entity> E place(final Project project, final Diagram diagram, final E entity,
+                                            final double x, final double y) {
+    project.getModel().add(entity);
+    diagram.putNode(entity.getId(), new NodeLayout(new Rectangle(x, y, WIDTH, 0), Rgb.WHITE, EntityDisplay.DEFAULT));
+    return entity;
+  }
+
+  /**
+   * Returns a project with a diagram of two classes {@code A} and {@code B}.
+   *
+   * @return the project.
+   */
+  private static Project twoClasses() {
+    final Project project = new Project("Test");
+    final Diagram diagram = project.addDiagram(new Diagram("Main"));
+    final ClassModel model = project.getModel();
+    place(project, diagram, new ClassEntity(model.nextId(), "A"), LEFT, TOP);
+    place(project, diagram, new ClassEntity(model.nextId(), "B"), RIGHT, TOP);
+    return project;
+  }
+
+  /**
+   * Creates the view of the first diagram of a project, not shown yet.
+   *
+   * @param project the project.
+   *
+   * @return the view.
+   */
+  private DiagramView create(final Project project) {
+    FxTextMeasurer.loadBundledFont();
+    shown = new DiagramView(project, project.getDiagrams().getFirst(), DiagramStyle.DEFAULT, new FxTextMeasurer(),
+                            TEXTS::getString, recorded::add, (initial, chosen) -> chosen.accept(Rgb.BLACK));
+    return shown;
+  }
+
+  /**
+   * Shows the view of the first diagram of a project in the window.
+   *
+   * @param robot the TestFX robot.
+   * @param project the project.
+   *
+   * @return the view.
+   */
+  private DiagramView show(final FxRobot robot, final Project project) {
+    final AtomicReference<DiagramView> view = new AtomicReference<>();
+    robot.interact(() -> {
+      view.set(create(project));
+      stage.setScene(new Scene(view.get(), WINDOW, WINDOW));
+      stage.show();
+    });
+    return view.get();
+  }
+
+  /**
+   * Fires a mouse event on the canvas.
+   *
+   * @param robot the TestFX robot.
+   * @param view the view.
+   * @param type the type.
+   * @param point the point, in the canvas.
+   * @param button the button.
+   * @param clicks the number of clicks.
+   * @param shortcut {@code true} if Shortcut is down (Control and Meta, whatever the system).
+   */
+  private static void mouse(final FxRobot robot, final DiagramView view, final EventType<MouseEvent> type,
+                            final Point point, final MouseButton button, final int clicks, final boolean shortcut) {
+    robot.interact(() -> view.canvas().fireEvent(new MouseEvent(
+        type, point.x(), point.y(), point.x(), point.y(), button, clicks, false, shortcut, false, shortcut,
+        button == MouseButton.PRIMARY, false, button == MouseButton.SECONDARY, false, false, false, null)));
+  }
+
+  /**
+   * Clicks a point with the primary button (press and release).
+   *
+   * @param robot the TestFX robot.
+   * @param view the view.
+   * @param point the point.
+   */
+  private static void click(final FxRobot robot, final DiagramView view, final Point point) {
+    mouse(robot, view, MouseEvent.MOUSE_PRESSED, point, MouseButton.PRIMARY, 1, false);
+    mouse(robot, view, MouseEvent.MOUSE_RELEASED, point, MouseButton.PRIMARY, 1, false);
+  }
+
+  /**
+   * Double-clicks a point with the primary button.
+   *
+   * @param robot the TestFX robot.
+   * @param view the view.
+   * @param point the point.
+   */
+  private static void doubleClick(final FxRobot robot, final DiagramView view, final Point point) {
+    click(robot, view, point);
+    mouse(robot, view, MouseEvent.MOUSE_CLICKED, point, MouseButton.PRIMARY, 2, false);
+  }
+
+  /**
+   * Drags the mouse from a point to another with the primary button.
+   *
+   * @param robot the TestFX robot.
+   * @param view the view.
+   * @param from the point where the button is pressed.
+   * @param to the point where it is released.
+   */
+  private static void drag(final FxRobot robot, final DiagramView view, final Point from, final Point to) {
+    mouse(robot, view, MouseEvent.MOUSE_PRESSED, from, MouseButton.PRIMARY, 1, false);
+    mouse(robot, view, MouseEvent.MOUSE_DRAGGED, from.middle(to), MouseButton.PRIMARY, 1, false);
+    mouse(robot, view, MouseEvent.MOUSE_DRAGGED, to, MouseButton.PRIMARY, 1, false);
+    mouse(robot, view, MouseEvent.MOUSE_RELEASED, to, MouseButton.PRIMARY, 1, false);
+  }
+
+  /**
+   * Presses a key on a node.
+   *
+   * @param robot the TestFX robot.
+   * @param target the node: the canvas or a field of edition.
+   * @param code the key.
+   * @param alt {@code true} if Alt is down.
+   */
+  private static void key(final FxRobot robot, final Node target, final KeyCode code, final boolean alt) {
+    robot.interact(() -> target.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, false, alt,
+                                                       false)));
+  }
+
+  /**
+   * Returns the centre of a classifier.
+   *
+   * @param view the view.
+   * @param entity the classifier.
+   *
+   * @return the centre of its figure.
+   */
+  private static Point center(final DiagramView view, final UmlElement entity) {
+    return view.figures().entities().get(entity.getId()).bounds().center();
+  }
+
+  /**
+   * Returns the centre of a line of a classifier.
+   *
+   * @param view the view.
+   * @param entity the classifier.
+   * @param index the index of the line ({@link EntityFigure#NAME}, a member).
+   *
+   * @return the centre of the line.
+   */
+  private static Point line(final DiagramView view, final UmlElement entity, final int index) {
+    return view.figures().entities().get(entity.getId()).lines().stream().filter(item -> item.index() == index)
+               .findFirst().orElseThrow().bounds().center();
+  }
+
+  /**
+   * Returns the fields of inline edition, children of the content of the view.
+   *
+   * @return the fields, in the order of their opening.
+   */
+  private List<TextInputControl> editors() {
+    return ((Pane) shown.getContent()).getChildren().stream().filter(TextInputControl.class::isInstance)
+                                      .map(TextInputControl.class::cast).toList();
+  }
+
+  /**
+   * Returns the field of inline edition opened first.
+   *
+   * @return the field, or nothing if no edition is open.
+   */
+  private Optional<TextInputControl> editor() {
+    return editors().stream().findFirst();
+  }
+
+  /**
+   * Adds a note to a diagram, attached to elements by lines without bends.
+   *
+   * @param diagram the diagram.
+   * @param bounds the bounds of the note.
+   * @param elements the identifiers of the elements the note is attached to.
+   */
+  private static void note(final Diagram diagram, final Rectangle bounds, final int... elements) {
+    final List<Note.Link> links = new ArrayList<>();
+    for (final int element : elements) {
+      links.add(new Note.Link(element, EdgeLayout.of(Rgb.BLACK)));
+    }
+    diagram.addNote(new Note("n", bounds, Rgb.WHITE, links));
+  }
+
+  /**
+   * Adds the classes {@code C} to a project of two classes, with an n-ary association of the three classes whose
+   * diamond is far from the classes.
+   *
+   * @param project the project of {@link #twoClasses}.
+   *
+   * @return the association.
+   */
+  private static Multi diamond(final Project project) {
+    final Diagram diagram = project.getDiagrams().getFirst();
+    final ClassModel model = project.getModel();
+    final Entity c = place(project, diagram, new ClassEntity(model.nextId(), "C"), RIGHT, EMPTY);
+    final Multi multi = new Multi(model.nextId(), List.of(model.getEntities().getFirst(), model.getEntities().get(1),
+                                                          c));
+    model.add(multi);
+    diagram.putMulti(multi.getId(), new MultiLayout(new Rectangle(EMPTY, EMPTY, DRAG, DRAG), Rgb.BLACK, Map.of()));
+    return multi;
+  }
+
+  // *******************************************************************************************************************
+  // Drag and drop
+  // *******************************************************************************************************************
+
+  /**
+   * Drags a content from a label of the window to the diagram, as the tree of the project does.
+   *
+   * @param robot the TestFX robot.
+   * @param format the format of the content.
+   * @param content the content.
+   *
+   * @return the transfer modes accepted by the canvas, at each drop on it: {@code null} for a drop refused.
+   */
+  private List<TransferMode> dragFromOutside(final FxRobot robot, final DataFormat format, final Object content) {
+    final List<TransferMode> received = new ArrayList<>();
+    final Label source = new Label("B");
+    source.setMinSize(WIDTH, WIDTH);
+    source.setOnDragDetected(event -> {
+      final Dragboard dragboard = source.startDragAndDrop(TransferMode.COPY);
+      dragboard.setContent(Map.of(format, content));
+      event.consume();
+    });
+    final AtomicReference<DiagramView> view = new AtomicReference<>();
+    robot.interact(() -> {
+      view.set(create(twoClasses()));
+      view.get().setPrefSize(WINDOW - WIDTH, WINDOW);
+      view.get().canvas().addEventFilter(DragEvent.ANY, event -> {
+        if (event.getEventType() == DragEvent.DRAG_DROPPED) {
+          received.add(event.getAcceptedTransferMode());
+        }
+      });
+      stage.setScene(new Scene(new HBox(source, view.get()), WINDOW, WINDOW));
+      stage.show();
+    });
+    final Bounds canvas = view.get().canvas().localToScreen(view.get().canvas().getBoundsInLocal());
+    robot.drag(source, MouseButton.PRIMARY).moveTo(new Point2D(canvas.getMinX() + EMPTY / 2,
+                                                               canvas.getMinY() + EMPTY / 2)).drop();
+    return received;
+  }
+
+  /**
+   * An element of the model dragged from outside the diagram, as from the tree of the project, is accepted, so that
+   * it is dropped on the diagram; another content is refused.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Drag and drop: the diagram accepts an element of the model and refuses any other content")
+  void testDragAndDrop(final FxRobot robot) {
+    final List<TransferMode> element = dragFromOutside(robot, DiagramView.ELEMENT, "1");
+    final List<TransferMode> text = dragFromOutside(robot, DataFormat.PLAIN_TEXT, "B");
+    assertAll(
+        () -> assertEquals(List.of(TransferMode.COPY), element),
+        () -> assertEquals(Collections.singletonList(null), text));
+  }
+
+  /**
+   * An element that the diagram shows already is not added again when it is dropped: it is selected only.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Drag and drop: an element shown already is selected, not added again")
+  void testDropShown(final FxRobot robot) {
+    final Project project = twoClasses();
+    final Entity a = project.getModel().getEntities().getFirst();
+    final DiagramView view = show(robot, project);
+    final AtomicReference<Boolean> dropped = new AtomicReference<>();
+    robot.interact(() -> dropped.set(view.drop(String.valueOf(a.getId()), new Point(EMPTY, EMPTY))));
+    assertAll(
+        () -> assertFalse(dropped.get()),
+        () -> assertEquals(new Point(LEFT, TOP), view.diagram().node(a.getId()).orElseThrow().bounds().location()),
+        () -> assertEquals(List.of(Selected.element(a.getId())), view.selection()),
+        () -> assertEquals(List.of(), recorded));
+  }
+
+  // *******************************************************************************************************************
+  // Mouse
+  // *******************************************************************************************************************
+
+  /**
+   * A press of the secondary button selects nothing and starts no gesture: it is left to the context menu.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("A press of another button than the primary one starts no gesture")
+  void testSecondaryPress(final FxRobot robot) {
+    final Project project = twoClasses();
+    final Entity a = project.getModel().getEntities().getFirst();
+    final DiagramView view = show(robot, project);
+    final Point from = center(view, a);
+    mouse(robot, view, MouseEvent.MOUSE_PRESSED, from, MouseButton.SECONDARY, 1, false);
+    mouse(robot, view, MouseEvent.MOUSE_DRAGGED, from.translate(DRAG, DRAG), MouseButton.SECONDARY, 1, false);
+    mouse(robot, view, MouseEvent.MOUSE_RELEASED, from.translate(DRAG, DRAG), MouseButton.SECONDARY, 1, false);
+    assertAll(
+        () -> assertEquals(List.of(), view.selection()),
+        () -> assertEquals(new Point(LEFT, TOP), view.diagram().node(a.getId()).orElseThrow().bounds().location()),
+        () -> assertEquals(List.of(), recorded));
+  }
+
+  /**
+   * Shortcut extends the selection by a click, as Shift does.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("A click with Shortcut extends the selection, as with Shift")
+  void testShortcutSelection(final FxRobot robot) {
+    final Project project = twoClasses();
+    final Entity a = project.getModel().getEntities().getFirst();
+    final Entity b = project.getModel().getEntities().getLast();
+    final DiagramView view = show(robot, project);
+    click(robot, view, center(view, a));
+    mouse(robot, view, MouseEvent.MOUSE_PRESSED, center(view, b), MouseButton.PRIMARY, 1, true);
+    mouse(robot, view, MouseEvent.MOUSE_RELEASED, center(view, b), MouseButton.PRIMARY, 1, true);
+    assertEquals(List.of(Selected.element(a.getId()), Selected.element(b.getId())), view.selection());
+  }
+
+  /**
+   * The cursor of resizing is shown over a handle only with the cursor tool; a click that is not a double-click of the
+   * primary button with the cursor opens no edition.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Only a double-click of the primary button with the cursor tool edits; the handles need the cursor")
+  void testClicksAndMoves(final FxRobot robot) {
+    final Project project = twoClasses();
+    final Entity a = project.getModel().getEntities().getFirst();
+    final DiagramView view = show(robot, project);
+    click(robot, view, center(view, a));
+    final Rectangle bounds = view.figures().entities().get(a.getId()).bounds();
+    final Point corner = new Point(bounds.maxX(), bounds.maxY());
+    final Point name = line(view, a, EntityFigure.NAME);
+    robot.interact(() -> view.toolProperty().set(Tool.CLASS));
+    mouse(robot, view, MouseEvent.MOUSE_MOVED, corner, MouseButton.NONE, 0, false);
+    final Cursor withTool = view.canvas().getCursor();
+    mouse(robot, view, MouseEvent.MOUSE_CLICKED, name, MouseButton.PRIMARY, 2, false);
+    final boolean editedWithTool = editor().isPresent();
+    robot.interact(() -> view.toolProperty().set(Tool.CURSOR));
+    mouse(robot, view, MouseEvent.MOUSE_CLICKED, name, MouseButton.SECONDARY, 2, false);
+    mouse(robot, view, MouseEvent.MOUSE_CLICKED, name, MouseButton.PRIMARY, 1, false);
+    assertAll(
+        () -> assertEquals(Cursor.CROSSHAIR, withTool),
+        () -> assertFalse(editedWithTool),
+        () -> assertTrue(editor().isEmpty()),
+        () -> assertEquals(List.of(), recorded));
+  }
+
+  /**
+   * The wheel zooms only with Shortcut, in or out by its direction; a scroll without vertical move does nothing.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("DESIGN.md §7: Shortcut and the wheel zoom in; the wheel alone or without move does not zoom")
+  void testWheel(final FxRobot robot) {
+    final DiagramView view = show(robot, twoClasses());
+    final List<Double> zooms = new ArrayList<>();
+    for (final double[] scroll : new double[][] {{0, 1}, {1, 0}, {1, 1}}) {
+      final boolean shortcut = scroll[0] > 0;
+      robot.interact(() -> {
+        view.fireEvent(new ScrollEvent(ScrollEvent.SCROLL, 0, 0, 0, 0, false, shortcut, false, shortcut, false, false,
+                                       0, scroll[1], 0, scroll[1], ScrollEvent.HorizontalTextScrollUnits.NONE, 0,
+                                       ScrollEvent.VerticalTextScrollUnits.NONE, 0, 0, null));
+        zooms.add(view.zoomProperty().get());
+      });
+    }
+    assertEquals(List.of(1.0, 1.0, DiagramView.ZOOM_STEP), zooms);
+  }
+
+  /**
+   * A drawing without height, as a diamond of no height whose classes are not shown, is shown at 100 % by the zoom
+   * that fits the drawing.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("The zoom that fits a drawing without height is 100 %")
+  void testZoomToFitFlat(final FxRobot robot) {
+    final Project project = new Project("Flat");
+    final Diagram diagram = project.addDiagram(new Diagram("Main"));
+    final ClassModel model = project.getModel();
+    final List<Entity> ends = new ArrayList<>();
+    for (final String name : List.of("A", "B", "C")) {
+      final ClassEntity entity = new ClassEntity(model.nextId(), name);
+      model.add(entity);
+      ends.add(entity);
+    }
+    final Multi multi = new Multi(model.nextId(), ends);
+    model.add(multi);
+    diagram.putMulti(multi.getId(), new MultiLayout(new Rectangle(LEFT, TOP, WIDTH, 0), Rgb.BLACK, Map.of()));
+    final DiagramView view = show(robot, project);
+    robot.interact(() -> {
+      view.zoomBy(DiagramView.ZOOM_STEP);
+      view.zoomToFit();
+    });
+    assertAll(
+        () -> assertEquals(0, view.figures().bounds().height()),
+        () -> assertEquals(1, view.zoomProperty().get()));
+  }
+
+  /**
+   * Without grid, a drag moves the selection by the exact distance of the pointer.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Without grid, a drag moves the selection exactly with the pointer")
+  void testMoveWithoutGrid(final FxRobot robot) {
+    final Project project = twoClasses();
+    final Entity a = project.getModel().getEntities().getFirst();
+    final DiagramView view = show(robot, project);
+    robot.interact(() -> view.setGridSize(0));
+    final Point from = center(view, a);
+    drag(robot, view, from, from.translate(OFF_GRID, OFF_GRID));
+    assertAll(
+        () -> assertEquals(new Point(LEFT + OFF_GRID, TOP + OFF_GRID),
+                           view.diagram().node(a.getId()).orElseThrow().bounds().location()),
+        () -> assertEquals(List.of("action.grid", "action.move"), recorded));
+  }
+
+  /**
+   * A rubber band selects only what it holds entirely: neither the diamond nor the note outside it.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("A rubber band leaves out the diamonds and the notes it does not hold")
+  void testRubberBandOutside(final FxRobot robot) {
+    final Project project = twoClasses();
+    final Entity a = project.getModel().getEntities().getFirst();
+    diamond(project);
+    note(project.getDiagrams().getFirst(), new Rectangle(LEFT, EMPTY, WIDTH, DRAG));
+    final DiagramView view = show(robot, project);
+    final Rectangle bounds = view.figures().entities().get(a.getId()).bounds();
+    drag(robot, view, new Point(1, 1), new Point(bounds.maxX() + 1, bounds.maxY() + 1));
+    assertEquals(List.of(Selected.element(a.getId())), view.selection());
+  }
+
+  /**
+   * A resizing whose selection is cleared during the drag, as by an undo, changes nothing.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("A resizing whose selection is cleared during the drag changes nothing")
+  void testResizeCleared(final FxRobot robot) {
+    final Project project = twoClasses();
+    final Entity a = project.getModel().getEntities().getFirst();
+    final DiagramView view = show(robot, project);
+    click(robot, view, center(view, a));
+    final Rectangle bounds = view.figures().entities().get(a.getId()).bounds();
+    final Point corner = new Point(bounds.maxX(), bounds.maxY());
+    mouse(robot, view, MouseEvent.MOUSE_PRESSED, corner, MouseButton.PRIMARY, 1, false);
+    robot.interact(() -> view.show(project, project.getDiagrams().getFirst()));
+    mouse(robot, view, MouseEvent.MOUSE_DRAGGED, corner.translate(DRAG, DRAG), MouseButton.PRIMARY, 1, false);
+    assertAll(
+        () -> assertEquals(List.of(), view.selection()),
+        () -> assertEquals(WIDTH, view.diagram().node(a.getId()).orElseThrow().bounds().width()));
+  }
+
+  // *******************************************************************************************************************
+  // Links
+  // *******************************************************************************************************************
+
+  /**
+   * A relation needs a classifier at both ends: drawn from a note, or to a diamond, it is not created, nor is an
+   * association class from a note to a diamond; a note is attached to an element, never to another note.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("A relation or an association class needs two classifiers; a note is never linked to a note")
+  void testLinksRefused(final FxRobot robot) {
+    final Project project = twoClasses();
+    final Diagram diagram = project.getDiagrams().getFirst();
+    final Entity a = project.getModel().getEntities().getFirst();
+    final Multi multi = diamond(project);
+    note(diagram, new Rectangle(LEFT, EMPTY, WIDTH, DRAG));
+    note(diagram, new Rectangle(LEFT, EMPTY + DRAG + DRAG, WIDTH, DRAG));
+    final DiagramView view = show(robot, project);
+    final Point first = view.figures().notes().getFirst().bounds().center();
+    final Point second = view.figures().notes().getLast().bounds().center();
+    final Point diamond = view.figures().diamonds().get(multi.getId()).center();
+    robot.interact(() -> view.toolProperty().set(Tool.ASSOCIATION));
+    drag(robot, view, first, center(view, a));
+    robot.interact(() -> view.toolProperty().set(Tool.ASSOCIATION));
+    drag(robot, view, center(view, a), diamond);
+    robot.interact(() -> view.toolProperty().set(Tool.ASSOCIATION_CLASS));
+    drag(robot, view, first, diamond);
+    robot.interact(() -> view.toolProperty().set(Tool.NOTE_LINK));
+    drag(robot, view, first, second);
+    assertAll(
+        () -> assertEquals(List.of(multi), project.getModel().getRelations()),
+        () -> assertTrue(diagram.getNotes().stream().allMatch(note -> note.links().isEmpty())),
+        () -> assertEquals(Tool.CURSOR, view.toolProperty().get()),
+        () -> assertEquals(List.of(), recorded));
+  }
+
+  /**
+   * An association class of a reflexive association, drawn by two clicks on the same class, is placed under the
+   * point of the second click.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("The association class of a reflexive association is placed under the second click")
+  void testReflexiveAssociationClass(final FxRobot robot) {
+    final Project project = twoClasses();
+    final Entity a = project.getModel().getEntities().getFirst();
+    final DiagramView view = show(robot, project);
+    final Point point = center(view, a);
+    robot.interact(() -> view.toolProperty().set(Tool.ASSOCIATION_CLASS));
+    click(robot, view, point);
+    click(robot, view, point);
+    final AssociationClass created = assertInstanceOf(AssociationClass.class,
+                                                      project.getModel().getEntities().getLast());
+    final Rectangle bounds = view.diagram().node(created.getId()).orElseThrow().bounds();
+    assertAll(
+        () -> assertEquals(a, created.getAssociation().getSource()),
+        () -> assertEquals(a, created.getAssociation().getTarget()),
+        () -> assertEquals(point.x(), bounds.center().x(), 1),
+        () -> assertTrue(bounds.y() > point.y()),
+        () -> assertEquals(List.of("action.add.association_class"), recorded));
+  }
+
+  // *******************************************************************************************************************
+  // Moves and routes
+  // *******************************************************************************************************************
+
+  /**
+   * An association class moved by the keyboard drags the end of its dashed line; the line, selected with it, does
+   * not move by itself.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Moving an association class moves the end of its line, which does not move by itself")
+  void testMoveAssociationClass(final FxRobot robot) {
+    final Project project = twoClasses();
+    final Diagram diagram = project.getDiagrams().getFirst();
+    final ClassModel model = project.getModel();
+    final Binary association = new Binary(model.nextId(), AggregationKind.NONE, model.getEntities().getFirst(),
+                                          model.getEntities().getLast());
+    model.add(association);
+    diagram.putEdge(association.getId(), EdgeLayout.of(Rgb.BLACK));
+    final AssociationClass c = place(project, diagram, new AssociationClass(model.nextId(), "C", association),
+                                     RIGHT, EMPTY);
+    final List<Point> route = List.of(new Point(RIGHT, TOP + DRAG), new Point(RIGHT, EMPTY));
+    diagram.putEdge(c.getId(), EdgeLayout.of(Rgb.BLACK).withPoints(route));
+    final DiagramView view = show(robot, project);
+    robot.interact(() -> view.selection().setAll(Selected.line(c.getId()), Selected.element(c.getId())));
+    key(robot, view.canvas(), KeyCode.RIGHT, false);
+    final double step = diagram.getGridSize();
+    assertAll(
+        () -> assertEquals(new Point(RIGHT + step, EMPTY), diagram.node(c.getId()).orElseThrow().bounds().location()),
+        () -> assertEquals(List.of(route.getFirst(), route.getLast().translate(step, 0)),
+                           diagram.edge(c.getId()).orElseThrow().points()),
+        () -> assertEquals(List.of("action.move"), recorded));
+  }
+
+  /**
+   * The bend removed is the one closest to the point, whatever its position in the route; an element without route
+   * keeps none.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("The bend closest to the point is removed; an element without route is left alone")
+  void testRemoveClosestBend(final FxRobot robot) {
+    final Project project = twoClasses();
+    final Diagram diagram = project.getDiagrams().getFirst();
+    final ClassModel model = project.getModel();
+    final Entity a = model.getEntities().getFirst();
+    final Binary association = new Binary(model.nextId(), AggregationKind.NONE, a, model.getEntities().getLast());
+    model.add(association);
+    final Point near = new Point(RIGHT - DRAG, EMPTY);
+    final List<Point> route = List.of(new Point(LEFT + WIDTH, TOP), new Point(LEFT + WIDTH + DRAG, EMPTY), near,
+                                      new Point(RIGHT, TOP));
+    diagram.putEdge(association.getId(), EdgeLayout.of(Rgb.BLACK).withPoints(route));
+    final DiagramView view = show(robot, project);
+    robot.interact(() -> {
+      view.removeBend(Selected.element(a.getId()), near);
+      view.removeBend(Selected.element(association.getId()), near);
+    });
+    assertAll(
+        () -> assertEquals(List.of(route.get(0), route.get(1), route.get(ONE_BEND)),
+                           diagram.edge(association.getId()).orElseThrow().points()),
+        () -> assertEquals(List.of("action.bend.remove"), recorded));
+  }
+
+  /**
+   * The selection of a note is dropped when the note no longer exists.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("The selection of a removed note is dropped")
+  void testRemovedNote(final FxRobot robot) {
+    final Project project = twoClasses();
+    note(project.getDiagrams().getFirst(), new Rectangle(LEFT, EMPTY, WIDTH, DRAG));
+    final DiagramView view = show(robot, project);
+    robot.interact(() -> {
+      view.selection().setAll(Selected.note(0));
+      view.diagram().removeNote(0);
+      view.refresh();
+    });
+    assertEquals(List.of(), view.selection());
+  }
+
+  // *******************************************************************************************************************
+  // Edition and keyboard
+  // *******************************************************************************************************************
+
+  /**
+   * A member is added only to a classifier of the model.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("A member is added only to a classifier of the model")
+  void testAddMemberUnknown(final FxRobot robot) {
+    final DiagramView view = show(robot, twoClasses());
+    robot.interact(() -> view.addMember(UNKNOWN_ID, "attribute"));
+    assertAll(
+        () -> assertTrue(editor().isEmpty()),
+        () -> assertEquals(List.of(), recorded));
+  }
+
+  /**
+   * A double-click on the background or on the line of a note opens no edition.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("The background and the line of a note have no text to edit")
+  void testNothingToEdit(final FxRobot robot) {
+    final Project project = twoClasses();
+    final Entity a = project.getModel().getEntities().getFirst();
+    note(project.getDiagrams().getFirst(), new Rectangle(RIGHT, EMPTY, WIDTH, DRAG), a.getId());
+    final DiagramView view = show(robot, project);
+    final List<Point> line = view.figures().noteLines().values().iterator().next().points();
+    doubleClick(robot, view, new Point(EMPTY, TOP));
+    final boolean background = editor().isPresent();
+    doubleClick(robot, view, LinkFigure.middle(line));
+    assertAll(
+        () -> assertFalse(background),
+        () -> assertTrue(editor().isEmpty()));
+  }
+
+  /**
+   * In a note, Enter starts a new line and the other keys type; only Shortcut+Enter applies the text. In a field of
+   * one line, a letter types.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Enter does not close the edition of a note; a letter never closes an edition")
+  void testEditorKeys(final FxRobot robot) {
+    final Project project = twoClasses();
+    final Entity a = project.getModel().getEntities().getFirst();
+    note(project.getDiagrams().getFirst(), new Rectangle(LEFT, EMPTY, WIDTH, DRAG));
+    final DiagramView view = show(robot, project);
+    robot.interact(() -> view.selection().setAll(Selected.note(0)));
+    key(robot, view.canvas(), KeyCode.F2, false);
+    final TextInputControl area = editor().orElseThrow();
+    key(robot, area, KeyCode.ENTER, false);
+    key(robot, area, KeyCode.A, false);
+    final boolean areaOpen = editor().isPresent();
+    key(robot, area, KeyCode.ESCAPE, false);
+    doubleClick(robot, view, line(view, a, EntityFigure.NAME));
+    final TextInputControl field = editor().orElseThrow();
+    key(robot, field, KeyCode.A, false);
+    assertAll(
+        () -> assertInstanceOf(TextArea.class, area),
+        () -> assertTrue(areaOpen),
+        () -> assertInstanceOf(TextField.class, field),
+        () -> assertEquals(List.of(field), editors()),
+        () -> assertEquals(List.of(), recorded));
+  }
+
+  /**
+   * A field whose text was rejected stays open when another element is edited; Escape in it, once the other edition
+   * is closed, changes nothing.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Escape in a rejected field left open, once no edition is open, changes nothing")
+  void testEscapeWithoutEdition(final FxRobot robot) {
+    final Project project = twoClasses();
+    final ClassEntity a = (ClassEntity) project.getModel().getEntities().getFirst();
+    final ClassEntity b = (ClassEntity) project.getModel().getEntities().getLast();
+    a.addAttribute(new Attribute("size", new Type("int")));
+    b.addAttribute(new Attribute("count", new Type("int")));
+    final DiagramView view = show(robot, project);
+    doubleClick(robot, view, line(view, a, 0));
+    final TextInputControl rejected = editor().orElseThrow();
+    robot.interact(() -> rejected.setText("+ : int"));
+    key(robot, rejected, KeyCode.ENTER, false);
+    doubleClick(robot, view, line(view, b, 0));
+    final TextInputControl other = editors().getLast();
+    key(robot, other, KeyCode.ESCAPE, false);
+    key(robot, rejected, KeyCode.ESCAPE, false);
+    assertAll(
+        () -> assertTrue(rejected.getStyleClass().contains("error")),
+        () -> assertFalse(editors().contains(other)),
+        () -> assertEquals("size", a.getAttributes().getFirst().getName()),
+        () -> assertEquals("count", b.getAttributes().getFirst().getName()),
+        () -> assertEquals(List.of(), recorded));
+  }
+
+  /**
+   * The letters with Alt or Shortcut are left to the menus: they choose no tool.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("DESIGN.md §10: a letter with Alt or Shortcut chooses no tool")
+  void testModifiedLetter(final FxRobot robot) {
+    final DiagramView view = show(robot, twoClasses());
+    key(robot, view.canvas(), Tool.CLASS.key(), true);
+    final Tool withAlt = view.toolProperty().get();
+    robot.interact(() -> view.canvas().fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", Tool.CLASS.key(), false,
+                                                              true, false, true)));
+    assertAll(
+        () -> assertEquals(Tool.CURSOR, withAlt),
+        () -> assertEquals(Tool.CURSOR, view.toolProperty().get()));
+  }
+
+  /**
+   * A class dragged to an association with the tool of the association classes becomes its association class; its
+   * dashed line is added only to the diagrams that show both the class and the association.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Association class: the line of an attached class is added only where the association is shown too")
+  void testAttachElsewhere(final FxRobot robot) {
+    final Project project = twoClasses();
+    final Diagram diagram = project.getDiagrams().getFirst();
+    final ClassModel model = project.getModel();
+    final Binary association = new Binary(model.nextId(), AggregationKind.NONE, model.getEntities().getFirst(),
+                                          model.getEntities().getLast());
+    model.add(association);
+    diagram.putEdge(association.getId(), EdgeLayout.of(Rgb.BLACK));
+    final ClassEntity c = place(project, diagram, new ClassEntity(model.nextId(), "C"), RIGHT, EMPTY);
+    final Diagram alone = project.addDiagram(new Diagram("Alone"));
+    alone.putNode(c.getId(), new NodeLayout(new Rectangle(LEFT, TOP, WIDTH, 0), Rgb.WHITE, EntityDisplay.DEFAULT));
+    final Diagram empty = project.addDiagram(new Diagram("Empty"));
+    final DiagramView view = show(robot, project);
+    final Point middle = LinkFigure.middle(view.figures().links().get(association.getId()).points());
+    robot.interact(() -> view.toolProperty().set(Tool.ASSOCIATION_CLASS));
+    drag(robot, view, center(view, c), middle);
+    assertAll(
+        () -> assertInstanceOf(AssociationClass.class, model.find(c.getId()).orElseThrow()),
+        () -> assertTrue(diagram.edge(c.getId()).isPresent()),
+        () -> assertTrue(alone.edge(c.getId()).isEmpty()),
+        () -> assertTrue(empty.getEdges().isEmpty()),
+        () -> assertEquals(List.of("action.attach"), recorded));
+  }
+
+  /**
+   * F2 opens the edition of the text of a selected note and of the name of a selected interface, under its
+   * stereotype; a selected relation has no edition from the keyboard.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("F2 edits a note and the name of an interface; a relation has no edition from the keyboard")
+  void testF2(final FxRobot robot) {
+    final Project project = twoClasses();
+    final Diagram diagram = project.getDiagrams().getFirst();
+    final ClassModel model = project.getModel();
+    final InterfaceEntity i = place(project, diagram, new InterfaceEntity(model.nextId(), "I"), LEFT, EMPTY);
+    final Binary association = new Binary(model.nextId(), AggregationKind.NONE, model.getEntities().getFirst(),
+                                          model.getEntities().get(1));
+    model.add(association);
+    diagram.putEdge(association.getId(), EdgeLayout.of(Rgb.BLACK));
+    note(diagram, new Rectangle(RIGHT, EMPTY, WIDTH, DRAG));
+    final DiagramView view = show(robot, project);
+    final List<Optional<TextInputControl>> opened = new ArrayList<>();
+    for (final Selected selected : List.of(Selected.note(0), Selected.element(association.getId()),
+                                           Selected.element(i.getId()))) {
+      robot.interact(() -> view.selection().setAll(selected));
+      key(robot, view.canvas(), KeyCode.F2, false);
+      opened.add(editor());
+      editor().ifPresent(field -> key(robot, field, KeyCode.ESCAPE, false));
+    }
+    assertAll(
+        () -> assertInstanceOf(TextArea.class, opened.get(0).orElseThrow()),
+        () -> assertTrue(opened.get(1).isEmpty()),
+        () -> assertEquals("I", opened.get(2).orElseThrow().getText()));
+  }
+
+}

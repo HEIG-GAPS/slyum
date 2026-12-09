@@ -163,6 +163,37 @@ final class SidePanelsTest {
   }
 
   /**
+   * A panel hidden before the first layout of the window is not placed when the window gets its width, and gets its
+   * width back when it is shown again.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Panels: hidden before the first layout, a panel is not placed and keeps its width")
+  void testHiddenBeforeLayout(final FxRobot robot) {
+    final SidePanels[] panels = new SidePanels[1];
+    robot.interact(() -> {
+      panels[0] = new SidePanels(new Pane(), new Pane(), new Pane(), new Settings.Panels(TREE, PROPERTIES, true, true));
+      panels[0].treeShownProperty().set(false);
+      panels[0].propertiesShownProperty().set(false);
+      stage.setScene(new Scene((SplitPane) panels[0].node(), WIDTH, HEIGHT));
+      stage.show();
+    });
+    WaitForAsyncUtils.waitForFxEvents();
+    final SplitPane outer = (SplitPane) panels[0].node();
+    final int hidden = outer.getItems().size();
+    robot.interact(() -> {
+      panels[0].treeShownProperty().set(true);
+      panels[0].propertiesShownProperty().set(true);
+    });
+    WaitForAsyncUtils.waitForFxEvents();
+    final Settings.Panels shown = panels[0].panels();
+    assertAll(() -> assertEquals(1, hidden),
+              () -> assertEquals(TREE, shown.treeWidth(), EPSILON),
+              () -> assertEquals(PROPERTIES, shown.propertiesWidth(), EPSILON));
+  }
+
+  /**
    * The diagrams are shown alone when a panel is shown, the panels again when both are hidden.
    *
    * @param robot the TestFX robot.
