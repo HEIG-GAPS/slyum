@@ -4,6 +4,13 @@ All notable changes of Slyum are recorded here. The section of a version is the 
 
 ## [Unreleased]
 
+## [6.0.0-alpha.3] - 2026-12-09
+
+Third pre-release of Slyum 6, for testing: it is not offered to the users of Slyum 5. A `.sly` file converted and
+saved by Slyum 6 can no longer be opened by Slyum 5; Slyum keeps a copy of the original file next to it, named
+"(Slyum 5)". The installers are not signed yet: on macOS, open the application the first time with a right click ›
+Open; on Windows, choose "More info › Run anyway" when SmartScreen warns.
+
 - **Notifications of the model** (#84): a change made by the user, a rename for instance, is notified once to
   the model and refreshes each view once, instead of the five redrawings of an element in Slyum 5.x; a test checks it.
 - **Icon in the Linux menus**: the Debian and RPM packages show the icon of Slyum in the menus of the system instead of
