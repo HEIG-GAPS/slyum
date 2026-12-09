@@ -372,7 +372,9 @@ later".
   application still run; the CI workflow of GitHub runs the whole quality gate on `master`.
 - `jpackage` cannot cross-compile: each installer is built on a runner of the target OS, by
   `.github/workflows/release.yml` on a version tag. Use Maven profiles activated by OS and architecture for the
-  platform-specific configuration.
+  platform-specific configuration. The application is built **once** (job `build`, the only one to download from
+  Maven Central, so that the parallel jobs are not refused, HTTP 429); each runner gets its modules and the local
+  repository of Maven, with the JavaFX of every platform, and runs the goals of the profile `installer` offline.
 - The name of each installer is given by `Target` (update package): the automatic update downloads exactly that file
   and checks it against the `SHA256SUMS` of the release.
 - The tags of the releases are named `slyum-<version>` (default of the `maven-release-plugin`), as for the releases

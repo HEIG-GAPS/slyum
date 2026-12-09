@@ -11,13 +11,22 @@
 # must have its section "## [X.Y.Z] - date" (or "## [X.Y.Z, ...]", a section
 # shared by several versions), whose text becomes the notes of the release.
 #
-# Each installer is built on its own system (jpackage cannot cross-compile) by
-# `mvn -P installer clean verify` without the tests nor the coverage check: the
-# tag reaches GitHub only after the tests of the GitLab pipeline (github_sync
-# needs them; decided by the maintainer, 2026-12-04); Checkstyle still runs. On
-# Linux, this build makes a Debian and an RPM package. The packaged application
-# is then smoke-tested (`--smoke-test`: import of a .sly file, save and opening
-# in the project format, JavaFX toolkit, bundled font, drawing of the diagram).
+# The application is built once, by the job "build" on Linux:
+# `mvn -P installer clean verify` without the tests nor the coverage check
+# (the tag reaches GitHub only after the tests of the GitLab pipeline;
+# github_sync needs them; decided by the maintainer, 2026-12-04), Checkstyle
+# and the Javadoc still run, jlink and jpackage skipped. It is the only job
+# that downloads from Maven Central: it also puts the JavaFX of every platform
+# in its local repository of Maven, then hands the modules of the application
+# (target/installer/mods) and this repository to the jobs "package". Each of
+# them makes the installers of its system (jpackage cannot cross-compile) by
+# the goals of the profile installer only (JavaFX of its platform, jlink,
+# jpackage), with Maven offline: the five systems no longer download every
+# dependency at the same time, which Maven Central refused (HTTP 429). On
+# Linux, a Debian and an RPM package are made. The packaged application is
+# then smoke-tested (`--smoke-test`: import of a .sly file, save and opening
+# in the project format, JavaFX toolkit, bundled font, drawing of the
+# diagram).
 # The release publishes the installers, its notes (release-notes.md) and their
 # SHA-256 checksums (SHA256SUMS): the automatic update of the application reads
 # SHA256SUMS and release-notes.md of the release it offers and downloads the
@@ -52,9 +61,10 @@ env:
     -Daether.connector.http.retryHandler.interval=10000
 
 jobs:
-  version:
-    name: Version and notes
+  build:
+    name: Build, version and notes
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -65,15 +75,14 @@ jobs:
           java-version: '25'
       # The local repository of Maven, kept between the runs. Its key follows
       # pom.xml; after a change of pom.xml (a new version), a run starts from
-      # the last cache of its system, so that every dependency is not
-      # downloaded again from Maven Central, which then refuses the requests
-      # (HTTP 429) of the jobs running at the same time.
+      # the last cache, so that every dependency is not downloaded again from
+      # Maven Central.
       - uses: actions/cache@v6
         with:
           path: ~/.m2/repository
           key: >-
-            m2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pom.xml') }}
-          restore-keys: m2-${{ runner.os }}-${{ runner.arch }}-
+            m2-release-${{ hashFiles('pom.xml') }}
+          restore-keys: m2-release-
       - name: Check that the version of pom.xml is the one of the tag
         id: version
         run: |
@@ -111,10 +120,42 @@ jobs:
         with:
           name: notes
           path: release-notes.md
+      # The modules of the application in target/installer/mods: its jar and
+      # its dependencies other than JavaFX, the same on every system. jlink
+      # and jpackage (exec) are left to the jobs "package".
+      - name: Build the application (tested by the GitLab pipeline of the tag)
+        run: >-
+          mvn ${{ env.MAVEN_CLI_OPTS }} -P installer
+          -DskipTests -Djacoco.skip=true
+          -Dexec.skip=true -Dinstaller.rpm.skip=true clean verify
+      # The JavaFX of every platform (classifiers of the profiles
+      # installer-<os>-<arch> of pom.xml), downloaded into the local
+      # repository, from which the jobs "package" take the one of their
+      # system offline.
+      - name: Download the JavaFX of every platform
+        run: |
+          for CLASSIFIER in mac-aarch64 mac win linux linux-aarch64; do
+            mvn ${{ env.MAVEN_CLI_OPTS }} -P installer \
+              -Dinstaller.javafx="$CLASSIFIER" \
+              dependency:copy-dependencies@installer-javafx
+          done
+      - name: Archive the local repository of Maven
+        run: tar -C ~/.m2 -cf maven-repository.tar repository
+      - uses: actions/upload-artifact@v7
+        with:
+          name: application
+          path: target/installer/mods/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: maven-repository
+          path: maven-repository.tar
+          compression-level: 0
+          if-no-files-found: error
 
   package:
     name: Installer ${{ matrix.name }}
-    needs: version
+    needs: build
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
@@ -134,7 +175,8 @@ jobs:
             installers: msi:windows-x64
           # Windows on ARM: no JavaFX artifact is published on Maven Central
           # for this platform (classifier win-aarch64), so pom.xml has no
-          # profile installer-windows-aarch64 yet. Uncomment once it exists.
+          # profile installer-windows-aarch64 yet. Uncomment once it exists,
+          # and add its classifier to the job "build".
           # - name: windows-aarch64
           #   os: windows-11-arm
           #   installers: msi:windows-aarch64
@@ -145,7 +187,7 @@ jobs:
             os: ubuntu-24.04-arm
             installers: deb:linux-aarch64-deb rpm:linux-aarch64-rpm
     steps:
-      - name: Keep the line endings of the repository (Checkstyle, resources)
+      - name: Keep the line endings of the repository (options of jpackage)
         if: runner.os == 'Windows'
         run: git config --global core.autocrlf false
       - uses: actions/checkout@v7
@@ -153,17 +195,21 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-      # The local repository of Maven, kept between the runs. Its key follows
-      # pom.xml; after a change of pom.xml (a new version), a run starts from
-      # the last cache of its system, so that every dependency is not
-      # downloaded again from Maven Central, which then refuses the requests
-      # (HTTP 429) of the jobs running at the same time.
-      - uses: actions/cache@v6
+      - uses: actions/download-artifact@v8
         with:
-          path: ~/.m2/repository
-          key: >-
-            m2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pom.xml') }}
-          restore-keys: m2-${{ runner.os }}-${{ runner.arch }}-
+          name: application
+          path: target/installer/mods
+      - uses: actions/download-artifact@v8
+        with:
+          name: maven-repository
+      # Bash on every system: PowerShell, the default shell on Windows, splits
+      # an argument -Dname.with.dots=value at its first dot.
+      - name: Restore the local repository of Maven
+        shell: bash
+        run: |
+          mkdir -p ~/.m2
+          tar -C ~/.m2 -xf maven-repository.tar
+          rm maven-repository.tar
       - name: Install WiX 5 (MSI installers)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -175,25 +221,34 @@ jobs:
             WixToolset.Util.wixext/5.0.2
           & "$tools\wix.exe" extension add --global `
             WixToolset.UI.wixext/5.0.2
-      # The headless JavaFX tests (Monocle, software rendering) need the font
-      # rasterizer of JavaFX on Linux: Pango, FreeType, Fontconfig and a font;
-      # libglass links against libX11 (same list as the CI and the GitLab
-      # pipeline).
+      # The smoke test draws a diagram with JavaFX: its font rasterizer needs
+      # Pango, FreeType, Fontconfig and a font; libglass links against libX11
+      # (same list as the CI and the GitLab pipeline).
       - name: >-
-          Install fakeroot (DEB), rpm (RPM), Xvfb (smoke test) and the
-          libraries of JavaFX (tests)
+          Install fakeroot (DEB), rpm (RPM), Xvfb and the libraries of JavaFX
+          (smoke test)
         if: runner.os == 'Linux'
         run: >-
           sudo apt-get update && sudo apt-get install --yes fakeroot rpm xvfb
           libpangoft2-1.0-0 libfreetype6 libfontconfig1 fonts-dejavu-core
           libx11-6
-      # Bash on every system: PowerShell, the default shell on Windows, splits
-      # an argument -Dname.with.dots=value at its first dot.
-      - name: Build and package (tested by the GitLab pipeline of the tag)
+      # The goals of the profile installer after the modules, in the order of
+      # its phase package, offline: the JavaFX and the native libraries of the
+      # platform of the system (profile installer-<os>-<arch>, activated by
+      # the system), the version of the installer, jlink, jpackage (and the
+      # RPM package on Linux, skipped elsewhere).
+      - name: Package the application
         shell: bash
         run: >-
-          mvn ${{ env.MAVEN_CLI_OPTS }} -P installer
-          -DskipTests -Djacoco.skip=true clean verify
+          mvn ${{ env.MAVEN_CLI_OPTS }} --offline -P installer
+          dependency:copy-dependencies@installer-javafx
+          dependency:unpack@installer-native
+          build-helper:parse-version@parse-version
+          exec:exec@jlink
+          exec:exec@jpackage-image
+          exec:exec@jpackage-installer
+          exec:exec@jpackage-image-rpm
+          exec:exec@jpackage-installer-rpm
       - name: Smoke test (macOS)
         if: runner.os == 'macOS'
         run: >-
@@ -218,7 +273,7 @@ jobs:
       - name: Name the installers after the version and the platform
         shell: bash
         env:
-          VERSION: ${{ needs.version.outputs.version }}
+          VERSION: ${{ needs.build.outputs.version }}
           INSTALLERS: ${{ matrix.installers }}
         run: |
           mkdir -p release
@@ -242,7 +297,7 @@ jobs:
 
   release:
     name: GitHub release
-    needs: [version, package]
+    needs: [build, package]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -265,7 +320,7 @@ jobs:
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.version.outputs.version }}
+          VERSION: ${{ needs.build.outputs.version }}
         run: |
           PRERELEASE=""
           case "$VERSION" in
@@ -282,7 +337,7 @@ jobs:
       - name: Close the issues fixed by the release
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.version.outputs.version }}
+          VERSION: ${{ needs.build.outputs.version }}
         run: |
           KIND="Slyum $VERSION"
           case "$VERSION" in

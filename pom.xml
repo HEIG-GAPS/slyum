@@ -410,7 +410,11 @@
                     a second application image (target/installer/image-rpm) and an RPM package are made as well.
                  Each application image tells its kind of package to the automatic update through the system property
                  ch.heig.sipa.slyum.target (ch.heig.sipa.slyum.update.Target): the platform in the name of the
-                 installer. jpackage cannot cross-compile: each installer is built on its own system. -->
+                 installer. jpackage cannot cross-compile: each installer is built on its own system.
+                 The release workflow of GitHub (.github/workflows/release.yml) builds the application once, with
+                 -Dexec.skip=true -Dinstaller.rpm.skip=true (steps 1 and 2 only), then calls on each system, offline,
+                 the goals of the executions of steps 2 to 4 by their identifiers: keep it in line with a change of
+                 the executions below. -->
             <id>installer</id>
             <build>
                 <plugins>
