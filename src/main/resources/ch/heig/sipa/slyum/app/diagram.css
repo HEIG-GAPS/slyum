@@ -30,7 +30,9 @@
     -fx-vgap: 4;
 }
 
-.properties .table-view.error {
+.properties .table-view.error,
+.properties .text-field.error,
+.properties .combo-box.error {
     -fx-border-color: -c-danger;
     -fx-border-width: 2;
 }
@@ -51,4 +53,9 @@
 
 .tree-view:focused .tree-cell:filled:selected .diagram-type {
     -fx-text-fill: -fx-selection-bar-text;
+}
+
+/* Recent colours of the tool bar: spaced as the other buttons of the tool bar (4 px, as Modena, DESIGN.md 5). */
+#recentColors {
+    -fx-spacing: 4;
 }

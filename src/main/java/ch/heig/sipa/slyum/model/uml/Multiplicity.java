@@ -1,5 +1,7 @@
 package ch.heig.sipa.slyum.model.uml;
 
+import java.util.List;
+
 /**
  * The multiplicity of an end of an association, in the UML 1.4 notation (§2.1 of AGENTS.md): {@code lower..upper},
  * {@code *} for an unlimited upper bound, a single number when both bounds are equal.
@@ -27,6 +29,8 @@ public record Multiplicity(int lower, int upper) {
   public static final Multiplicity ZERO_OR_MORE = new Multiplicity(0, MANY);
   /** One or more: {@code 1..*}. */
   public static final Multiplicity ONE_OR_MORE = new Multiplicity(1, MANY);
+  /** The usual multiplicities, offered by the fields of the cardinalities: {@code 1, 0..1, 0..*, 1..*}. */
+  public static final List<Multiplicity> COMMON = List.of(ONE, OPTIONAL, ZERO_OR_MORE, ONE_OR_MORE);
   /** The symbol of the unlimited bound. */
   private static final String STAR = "*";
   /** The separator of the bounds. */

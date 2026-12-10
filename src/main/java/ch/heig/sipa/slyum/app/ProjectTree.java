@@ -2,6 +2,7 @@ package ch.heig.sipa.slyum.app;
 
 import ch.heig.sipa.slyum.model.project.Diagram;
 import ch.heig.sipa.slyum.model.project.DiagramType;
+import ch.heig.sipa.slyum.model.project.Note;
 import ch.heig.sipa.slyum.model.project.Project;
 import ch.heig.sipa.slyum.model.uml.Relation;
 import ch.heig.sipa.slyum.model.uml.UmlElement;
@@ -17,58 +18,68 @@ import java.util.function.Consumer;
 
 /**
  * The tree of the project (DESIGN.md §6): its diagrams, then its classifiers and its relations, sorted by name in the
- * order of the language (Slyum 5.0 sorted them alphabetically too).
+ * order of the language (Slyum 5.0 sorted them alphabetically too), each one with the icon of its kind, then its notes
+ * (issue #116 of GitHub), in the order of their creation.
  *
  * <p>The diagrams form a flat list, in the order of the project, whatever their notation (decided by the maintainer,
  * 2026-12-01): each one shows its type as a tag after its name, in the secondary text style (e.g. "Domain
  * [UML 1.4 · classes]"), and its accessible text names the type in full.</p>
  *
- * <p>Opening a diagram (double-click or Enter) opens or shows its tab; F2 or its context menu renames it; selecting an
- * element shows it in the current diagram if it is there. As Slyum 5.x, a classifier or a relation is added to the
- * current diagram by its context menu, or dragged into a diagram
- * ({@link ch.heig.sipa.slyum.app.diagram.DiagramView#ELEMENT}), through its cells ({@link ProjectTreeCell}).</p>
+ * <p>A click on a diagram (or Enter) opens or shows its tab; a double-click, F2 or its context menu renames it, its
+ * context menu deletes it, and the context menu of the group of the diagrams adds one (issue 126 of GitLab,
+ * {@link DiagramActions}); selecting an element or a note shows it in the current diagram if it is there. As Slyum
+ * 5.x, a classifier, or a note, is added to the current diagram by its context menu, or dragged into a diagram
+ * ({@link ch.heig.sipa.slyum.app.diagram.DiagramView#ELEMENT}), through its cells ({@link ProjectTreeCell}); a relation
+ * appears by itself with its classifiers.</p>
  *
  * <p>Confined to the JavaFX Application Thread.</p>
  */
 final class ProjectTree extends TreeView<Object> {
 
-  /** The number of clicks of a double-click, which opens a diagram. */
+  /** The number of clicks of a double-click, which renames a diagram. */
   private static final int DOUBLE_CLICK = 2;
 
   /** The texts of the user interface. */
   private final Messages messages;
   /** Opens a diagram. */
   private final Consumer<Diagram> openDiagram;
-  /** Renames a diagram. */
-  private final Consumer<Diagram> renameDiagram;
+  /** The commands on the diagrams: new, rename, delete. */
+  private final DiagramActions diagramCommands;
+  /** The item of the group of the diagrams, whose context menu adds a diagram. */
+  private TreeItem<Object> diagramsGroup;
 
   /**
    * Creates the tree.
    *
    * @param messages the texts of the user interface.
    * @param openDiagram opens a diagram.
-   * @param renameDiagram asks for the new name of a diagram and renames it.
-   * @param reveal shows an element of the model in the current diagram.
-   * @param addToDiagram adds an element of the model to the current diagram.
+   * @param diagramCommands the commands on the diagrams: new, rename, delete.
+   * @param reveal shows an element of the model or a note of the project in the current diagram.
+   * @param addToDiagram adds a classifier of the model or a note of the project to the current diagram.
    */
   @SuppressWarnings("java:S3366")
-  ProjectTree(final Messages messages, final Consumer<Diagram> openDiagram, final Consumer<Diagram> renameDiagram,
-              final Consumer<UmlElement> reveal, final Consumer<UmlElement> addToDiagram) {
+  ProjectTree(final Messages messages, final Consumer<Diagram> openDiagram, final DiagramActions diagramCommands,
+              final Consumer<Object> reveal, final Consumer<Object> addToDiagram) {
     this.messages = messages;
     this.openDiagram = openDiagram;
-    this.renameDiagram = renameDiagram;
+    this.diagramCommands = diagramCommands;
     setShowRoot(true);
     setAccessibleText(messages.get("tree.accessible"));
-    setCellFactory(view -> new ProjectTreeCell(this, messages, renameDiagram, addToDiagram));
+    setCellFactory(view -> new ProjectTreeCell(this, messages, diagramCommands, addToDiagram));
     setOnMouseClicked(event -> {
-      if (event.getButton() == MouseButton.PRIMARY && event.getClickCount() == DOUBLE_CLICK) {
+      if (event.getButton() != MouseButton.PRIMARY) {
+        return;
+      }
+      if (event.getClickCount() == DOUBLE_CLICK) {
+        selectedDiagram().ifPresent(diagramCommands::rename);
+      } else {
         activate();
       }
     });
     setOnKeyPressed(event -> keyPressed(event.getCode()));
     getSelectionModel().selectedItemProperty().addListener((observable, before, after) -> {
-      if (after != null && after.getValue() instanceof UmlElement element) {
-        reveal.accept(element);
+      if (after != null && (after.getValue() instanceof UmlElement || after.getValue() instanceof Note)) {
+        reveal.accept(after.getValue());
       }
     });
   }
@@ -110,7 +121,7 @@ final class ProjectTree extends TreeView<Object> {
       return;
     }
     if (code == KeyCode.F2) {
-      selectedDiagram().ifPresent(renameDiagram);
+      selectedDiagram().ifPresent(diagramCommands::rename);
     }
   }
 
@@ -132,6 +143,17 @@ final class ProjectTree extends TreeView<Object> {
   }
 
   /**
+   * Tells whether an item of the tree is the group of the diagrams.
+   *
+   * @param item the item, possibly {@code null}.
+   *
+   * @return {@code true} for the group of the diagrams of the project shown.
+   */
+  boolean isDiagramsGroup(final TreeItem<Object> item) {
+    return item != null && item == diagramsGroup;
+  }
+
+  /**
    * Shows a project, its groups expanded.
    *
    * @param project the project.
@@ -141,6 +163,7 @@ final class ProjectTree extends TreeView<Object> {
     final Comparator<UmlElement> byName = Comparator.comparing(UmlElement::getName, collator);
     final TreeItem<Object> root = new TreeItem<>(project);
     final TreeItem<Object> diagrams = new TreeItem<>(messages.get("tree.diagrams"));
+    diagramsGroup = diagrams;
     project.getDiagrams().forEach(diagram -> diagrams.getChildren().add(new TreeItem<>(diagram)));
     final TreeItem<Object> entities = new TreeItem<>(messages.get("tree.entities"));
     project.getModel().getEntities().stream().sorted(byName)
@@ -148,7 +171,9 @@ final class ProjectTree extends TreeView<Object> {
     final TreeItem<Object> relations = new TreeItem<>(messages.get("tree.relations"));
     project.getModel().getRelations().stream().map(Relation.class::cast).sorted(byName)
            .forEach(relation -> relations.getChildren().add(new TreeItem<>(relation)));
-    root.getChildren().setAll(java.util.List.of(diagrams, entities, relations));
+    final TreeItem<Object> notes = new TreeItem<>(messages.get("tree.notes"));
+    project.getNotes().forEach(note -> notes.getChildren().add(new TreeItem<>(note)));
+    root.getChildren().setAll(java.util.List.of(diagrams, entities, relations, notes));
     root.setExpanded(true);
     diagrams.setExpanded(true);
     entities.setExpanded(true);

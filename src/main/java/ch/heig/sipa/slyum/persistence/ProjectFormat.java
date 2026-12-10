@@ -50,8 +50,13 @@ public final class ProjectFormat {
 
   /** The extension of the project files, fixed by the maintainer (2026-11-30). */
   public static final String EXTENSION = "slyum";
-  /** The current format version. */
-  public static final int FORMAT_VERSION = 1;
+  /**
+   * The current format version: 2 since the notes are shared by the diagrams (issue #116 of GitHub), each one with its
+   * identifier; a note of a file of version 1, written by 6.0.0-alpha.1 to alpha.3, gets a new identifier of its own.
+   */
+  public static final int FORMAT_VERSION = 2;
+  /** The format version from which every note has an identifier. */
+  public static final int NOTE_IDS = 2;
   /** The namespace of {@value #PROJECT_ENTRY}. */
   public static final String NAMESPACE = "urn:ch.heig.sipa.slyum:project";
   /** The name of the main entry of the archive. */

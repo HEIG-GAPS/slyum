@@ -127,7 +127,7 @@ final class DiagramSearchTest {
          .forEach(relation -> diagram.putEdge(relation.getId(), EdgeLayout.of(COLOR)));
     diagram.putEdge(ligne.getId(), EdgeLayout.of(COLOR));
     diagram.putMulti(inscription.getId(), new MultiLayout(Rectangle.EMPTY, COLOR, Map.of()));
-    diagram.addNote(new Note("Un étudiant suit des cours.", new Rectangle(RIGHT, 0, WIDTH, LEFT), COLOR, List.of()));
+    diagram.addNote(new Note(1, "Un étudiant suit des cours.", new Rectangle(RIGHT, 0, WIDTH, LEFT), COLOR, List.of()));
   }
 
   /**

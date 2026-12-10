@@ -48,6 +48,9 @@ final class EntityFigureTest {
   /** The height of a classifier without compartment. */
   private static final double EMPTY_HEIGHT = EntityFigure.TOP_MARGIN + EntityFigure.NAME_MARGIN + NAME_HEIGHT
                                              + EntityFigure.BOTTOM_MARGIN;
+  /** The height of a classifier showing its name only: the gap under the name is the one above a separator. */
+  private static final double NAME_ONLY_HEIGHT = EntityFigure.TOP_MARGIN + EntityFigure.NAME_MARGIN + NAME_HEIGHT
+                                                 + EntityFigure.COMPARTMENT_GAP;
   /** The index of the line of the method in the figure of the class of the tests. */
   private static final int METHOD_LINE = 2;
   /** The size of the font of the stereotypes of the default style. */
@@ -213,16 +216,19 @@ final class EntityFigureTest {
   }
 
   /**
-   * A node that hides its compartments shows the name only.
+   * A node that hides its compartments shows the name only, centred vertically: as much room above the line of the
+   * name as below it (issue 126 of GitLab).
    */
   @Test
-  @DisplayName("Classifier: a node hiding its compartments shows its name only")
+  @DisplayName("Classifier: a node hiding its compartments shows its name only, centred vertically")
   void testHiddenCompartments() {
     final EntityFigure figure = layout(book(), NODE.withDisplay(new EntityDisplay(false, false, false,
                                                                                   EntityDisplay.EnumValues.HIDE)));
+    final Rectangle name = figure.lines().getFirst().bounds();
     assertAll(
         () -> assertEquals(1, figure.lines().size()),
-        () -> assertEquals(EMPTY_HEIGHT, figure.bounds().height()));
+        () -> assertEquals(NAME_ONLY_HEIGHT, figure.bounds().height()),
+        () -> assertEquals(name.y() - figure.bounds().y(), figure.bounds().maxY() - name.maxY()));
   }
 
   /**

@@ -295,7 +295,9 @@ Accessibility:
 
 ## 11. Writing
 
-- Vocabulary of the user and of UML: "Class", "Association", "Multiplicity", not the names of the code.
+- Vocabulary of the user and of UML: "Class", "Association", "Cardinality", not the names of the code. The
+  multiplicity of an end of an association is called its "cardinality" in the interface (decided by the maintainer,
+  2026-12-10).
 - An action keeps the same name everywhere (menu, tooltip, history: "Undo Add class").
 - Commands that need more input before acting end with an ellipsis "…" (all three systems).
 - Capitalization: sentence case in French, German, Italian; in English, see §14.

@@ -61,6 +61,38 @@ final class EdgeMoves {
   }
 
   /**
+   * Returns the layout of a link whose labels placed by the user follow its route reshaped (issue 126 of GitLab): the
+   * labels of an end (role, multiplicity) move as that end, the name as the middle of the route; a label placed
+   * automatically follows the route anyway.
+   *
+   * @param edge the layout, with its new route.
+   * @param before the route drawn before the change, at least two points.
+   * @param after the route drawn after the change, at least two points.
+   *
+   * @return the layout, its labels moved.
+   */
+  static EdgeLayout labelsFollowing(final EdgeLayout edge, final List<Point> before, final List<Point> after) {
+    final Point first = offset(before.getFirst(), after.getFirst());
+    final Point last = offset(before.getLast(), after.getLast());
+    final Point middle = offset(LinkFigure.middle(before), LinkFigure.middle(after));
+    return edge.withLabels(edge.label() == null ? null : edge.label().translate(middle.x(), middle.y()),
+                           movedAt(movedAt(edge.roles(), 0, first.x(), first.y()), 1, last.x(), last.y()),
+                           movedAt(movedAt(edge.multiplicities(), 0, first.x(), first.y()), 1, last.x(), last.y()));
+  }
+
+  /**
+   * Returns the offset from a point to another one.
+   *
+   * @param from the first point.
+   * @param to the second point.
+   *
+   * @return the offset, as a point.
+   */
+  private static Point offset(final Point from, final Point to) {
+    return new Point(to.x() - from.x(), to.y() - from.y());
+  }
+
+  /**
    * Returns the places of the labels of the ends of a link, the one of an end moved by an offset.
    *
    * @param boxes the places, one per end, or empty.

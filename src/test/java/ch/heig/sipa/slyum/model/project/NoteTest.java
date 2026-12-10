@@ -10,7 +10,9 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests of {@link Note} and of its links.
@@ -22,7 +24,7 @@ final class NoteTest {
   /** The bounds of the note of the tests. */
   private static final Rectangle BOUNDS = new Rectangle(0, 0, SIZE, SIZE);
   /** The note of the tests. */
-  private static final Note NOTE = new Note("Text", BOUNDS, Rgb.WHITE, List.of());
+  private static final Note NOTE = new Note(1, "Text", BOUNDS, Rgb.WHITE, List.of());
   /** A link to the element 1. */
   private static final Note.Link LINK = new Note.Link(1, EdgeLayout.of(Rgb.BLACK));
 
@@ -38,11 +40,13 @@ final class NoteTest {
     links.clear();
     final List<Note.Link> copied = linked.links();
     assertAll(
-        () -> assertEquals(new Note("Other", BOUNDS, Rgb.WHITE, List.of()), NOTE.withText("Other")),
-        () -> assertEquals(new Note("Text", moved, Rgb.WHITE, List.of()), NOTE.withBounds(moved)),
-        () -> assertEquals(new Note("Text", BOUNDS, Rgb.BLACK, List.of()), NOTE.withColor(Rgb.BLACK)),
+        () -> assertEquals(new Note(1, "Other", BOUNDS, Rgb.WHITE, List.of()), NOTE.withText("Other")),
+        () -> assertEquals(new Note(1, "Text", moved, Rgb.WHITE, List.of()), NOTE.withBounds(moved)),
+        () -> assertEquals(new Note(1, "Text", BOUNDS, Rgb.BLACK, List.of()), NOTE.withColor(Rgb.BLACK)),
         () -> assertEquals(List.of(LINK), copied),
         () -> assertEquals(1, LINK.elementId()),
+        () -> assertTrue(linked.isAttachedTo(1)),
+        () -> assertFalse(linked.isAttachedTo(2)),
         () -> assertThrows(UnsupportedOperationException.class, copied::clear));
   }
 
@@ -50,14 +54,15 @@ final class NoteTest {
    * No value can be missing.
    */
   @Test
-  @DisplayName("Note: no value nor route of a link can be missing")
+  @DisplayName("Note: no value nor route of a link can be missing, its identifier is positive")
   void testNull() {
     assertAll(
         () -> assertThrows(NullPointerException.class, () -> NOTE.withText(null)),
         () -> assertThrows(NullPointerException.class, () -> NOTE.withBounds(null)),
         () -> assertThrows(NullPointerException.class, () -> NOTE.withColor(null)),
         () -> assertThrows(NullPointerException.class, () -> NOTE.withLinks(null)),
-        () -> assertThrows(NullPointerException.class, () -> new Note.Link(1, null)));
+        () -> assertThrows(NullPointerException.class, () -> new Note.Link(1, null)),
+        () -> assertThrows(IllegalArgumentException.class, () -> new Note(0, "", BOUNDS, Rgb.WHITE, List.of())));
   }
 
 }

@@ -1,10 +1,15 @@
 package ch.heig.sipa.slyum.model.uml;
 
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * The display of a classifier in a diagram: its compartments, or the display of the project
  * ({@link ClassDisplay}).
+ *
+ * <p>The compartments of a class or an interface are chosen as Slyum 5.x, from its context menu or its properties:
+ * those of the project ({@link #compartments()} empty), or one of the choices of {@link ViewEntity}
+ * ({@link #withCompartments(ViewEntity)}).</p>
  *
  * <p>Immutable, safe for concurrent use.</p>
  *
@@ -85,6 +90,37 @@ public record EntityDisplay(boolean useDefault, boolean attributes, boolean meth
       case VISIBLE -> true;
       case HIDE -> false;
     };
+  }
+
+  /**
+   * Returns the compartments chosen for the classifier.
+   *
+   * @return the choice of the attributes and the operations shown, or nothing when the classifier follows the display
+   *     of the project.
+   */
+  public Optional<ViewEntity> compartments() {
+    if (useDefault) {
+      return Optional.empty();
+    }
+    if (attributes) {
+      return Optional.of(methods ? ViewEntity.ALL : ViewEntity.ONLY_ATTRIBUTES);
+    }
+    return Optional.of(methods ? ViewEntity.ONLY_METHODS : ViewEntity.NOTHING);
+  }
+
+  /**
+   * Returns this display with other compartments, the display of the literals kept.
+   *
+   * @param compartments the attributes and the operations shown, or {@code null} to follow the display of the
+   *     project.
+   *
+   * @return the new display; when it follows the project, the compartments are those of a new classifier.
+   */
+  public EntityDisplay withCompartments(final ViewEntity compartments) {
+    if (compartments == null) {
+      return new EntityDisplay(true, true, true, enumValues);
+    }
+    return new EntityDisplay(false, compartments.attributes(), compartments.methods(), enumValues);
   }
 
 }

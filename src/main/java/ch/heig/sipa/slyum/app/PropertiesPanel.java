@@ -1,6 +1,8 @@
 package ch.heig.sipa.slyum.app;
 
+import ch.heig.sipa.slyum.app.diagram.EditFields;
 import ch.heig.sipa.slyum.model.project.Diagram;
+import ch.heig.sipa.slyum.model.project.NodeLayout;
 import ch.heig.sipa.slyum.model.project.Project;
 import ch.heig.sipa.slyum.model.uml.AggregationKind;
 import ch.heig.sipa.slyum.model.uml.Binary;
@@ -8,7 +10,7 @@ import ch.heig.sipa.slyum.model.uml.ClassDisplay;
 import ch.heig.sipa.slyum.model.uml.Dependency;
 import ch.heig.sipa.slyum.model.uml.Entity;
 import ch.heig.sipa.slyum.model.uml.InterfaceEntity;
-import ch.heig.sipa.slyum.model.uml.ModelException;
+import ch.heig.sipa.slyum.model.uml.Multi;
 import ch.heig.sipa.slyum.model.uml.Multiplicity;
 import ch.heig.sipa.slyum.model.uml.Names;
 import ch.heig.sipa.slyum.model.uml.Navigation;
@@ -24,11 +26,11 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
-import javafx.scene.control.Tooltip;
 import javafx.scene.layout.GridPane;
 import javafx.util.StringConverter;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Consumer;
 
 /**
@@ -37,7 +39,8 @@ import java.util.function.Consumer;
  *
  * <p>A change is applied when the field is validated (Enter or loss of the focus for a text, at once for a choice)
  * and recorded in the history; a value rejected by the model gives the field an error style and a tooltip with the
- * reason (never a colour alone). The form of a classifier ends with the tables of its members ({@link MemberTables}),
+ * reason (never a colour alone, {@link EditFields}); a cardinality is chosen among the usual ones or typed. The form
+ * of a classifier ends with the tables of its members ({@link MemberTables}),
  * which keep their selection, focus and edition when the panel is shown again for the same classifier.</p>
  *
  * <p>Confined to the JavaFX Application Thread.</p>
@@ -48,8 +51,6 @@ final class PropertiesPanel extends ScrollPane {
   private static final String RENAME = "action.rename";
   /** The key of the label of the name of an element. */
   private static final String NAME = "properties.name";
-  /** The style class of a field whose value is rejected. */
-  private static final String ERROR = "error";
   /** The number of columns of the form: the labels, then the controls. */
   private static final int COLUMNS = 2;
 
@@ -94,8 +95,9 @@ final class PropertiesPanel extends ScrollPane {
       projectForm(project, diagram, selection.size());
     } else {
       switch (selection.getFirst()) {
-        case Entity entity -> entityForm(entity);
+        case Entity entity -> entityForm(entity, diagram);
         case Binary binary -> binaryForm(binary);
+        case Multi multi -> multiForm(multi);
         case Dependency dependency -> text("properties.label", dependency.getLabel(), dependency::setLabel,
                                            RENAME);
         default -> title(selection.getFirst().getName());
@@ -166,11 +168,13 @@ final class PropertiesPanel extends ScrollPane {
   }
 
   /**
-   * Fills the form of a classifier: name, visibility, abstract, then the tables of its members.
+   * Fills the form of a classifier: name, visibility, abstract, the compartments shown by a class or an interface in
+   * the diagram shown, then the tables of its members.
    *
    * @param entity the classifier.
+   * @param diagram the diagram shown, or {@code null} for none.
    */
-  private void entityForm(final Entity entity) {
+  private void entityForm(final Entity entity, final Diagram diagram) {
     title(entity.getName());
     text(NAME, entity.getName(), value -> entity.setName(Names.sanitize(value)), RENAME);
     if (entity instanceof SimpleEntity simple) {
@@ -179,8 +183,63 @@ final class PropertiesPanel extends ScrollPane {
       if (!(entity instanceof InterfaceEntity)) {
         check("properties.abstract", simple.isAbstract(), simple::setAbstract);
       }
+      if (diagram != null) {
+        diagram.node(entity.getId()).ifPresent(node -> compartments(diagram, entity.getId(), node));
+      }
     }
     row = members.fill(form, row, entity);
+  }
+
+  /**
+   * Adds the choice of the compartments shown by a class or an interface in a diagram, as its context menu (issue 126
+   * of GitLab): those of the project, or one of the choices of {@link ViewEntity}, applied at once (the list is not
+ * editable and never cleared: it always has a value).
+   *
+   * @param diagram the diagram.
+   * @param id the identifier of the classifier.
+   * @param node its node in the diagram.
+   */
+  private void compartments(final Diagram diagram, final int id, final NodeLayout node) {
+    final ComboBox<Optional<ViewEntity>> box = new ComboBox<>();
+    box.getItems().add(Optional.empty());
+    for (final ViewEntity choice : ViewEntity.values()) {
+      box.getItems().add(Optional.of(choice));
+    }
+    box.setValue(node.display().compartments());
+    box.setConverter(new StringConverter<>() {
+
+      /**
+       * Returns the text of a choice.
+       *
+       * @param item the choice: nothing for the display of the project, {@code null} for no choice.
+       *
+       * @return its localized text.
+       */
+      @Override
+      public String toString(final Optional<ViewEntity> item) {
+        return messages.get("display.entities." + Optional.ofNullable(item).flatMap(choice -> choice)
+                                                          .map(ViewEntity::name).orElse("DEFAULT"));
+      }
+
+      /**
+       * Not used: the list is not editable.
+       *
+       * @param text a text.
+       *
+       * @return nothing.
+       */
+      @Override
+      public Optional<ViewEntity> fromString(final String text) {
+        return Optional.empty();
+      }
+
+    });
+    box.valueProperty().addListener((observable, before, after) -> {
+      diagram.node(id).ifPresent(current -> diagram.putNode(
+          id, current.withDisplay(current.display().withCompartments(after.orElse(null)))));
+      recordAction.accept("action.compartments");
+    });
+    add("properties.compartments", box);
   }
 
   /**
@@ -194,13 +253,36 @@ final class PropertiesPanel extends ScrollPane {
     choice("properties.kind", AggregationKind.values(), binary.getKind(), binary::setKind, "kind.");
     choice("properties.navigation", Navigation.values(), binary.getNavigation(), binary::setNavigation,
            "navigation.");
-    final List<Role> roles = binary.getRoles();
+    roleForms(binary.getRoles());
+  }
+
+  /**
+   * Fills the form of an n-ary association, as Slyum 5.x (issue 126 of GitLab): its name, then the name and the
+   * cardinality of the role of each of its classes.
+   *
+   * @param multi the association.
+   */
+  private void multiForm(final Multi multi) {
+    title(multi.getName().isEmpty() ? messages.get("tree.unnamed.relation") : multi.getName());
+    text(NAME, multi.getName(), multi::setName, RENAME);
+    roleForms(multi.getRoles());
+  }
+
+  /**
+   * Fills the forms of the roles of an association: for each one, a header naming its classifier, the name of the
+   * role and its cardinality.
+   *
+   * @param roles the roles, in order.
+   */
+  private void roleForms(final List<Role> roles) {
     for (int index = 0; index < roles.size(); index++) {
       final Role role = roles.get(index);
       header(messages.get("properties.role", index + 1, role.getEntity().getName()));
       text("properties.role.name", role.getName(), value -> role.setName(Names.sanitize(value)), "action.edit.role");
-      text("properties.multiplicity", role.getMultiplicity().toString(),
-           value -> role.setMultiplicity(Multiplicity.parse(value)), "action.edit.multiplicity");
+      final ComboBox<String> cardinality = EditFields.cardinality(role.getMultiplicity().toString());
+      EditFields.applyOnCommit(cardinality, value -> role.setMultiplicity(Multiplicity.parse(value)),
+                               messages::error, () -> recordAction.accept("action.edit.multiplicity"));
+      add("properties.multiplicity", cardinality);
     }
   }
 
@@ -246,30 +328,7 @@ final class PropertiesPanel extends ScrollPane {
    */
   private void text(final String key, final String value, final Consumer<String> apply, final String actionKey) {
     final TextField field = new TextField(value);
-    final String[] applied = {value};
-    final Runnable commit = () -> {
-      if (field.getText().equals(applied[0])) {
-        return;
-      }
-      try {
-        apply.accept(field.getText());
-        applied[0] = field.getText();
-        field.getStyleClass().remove(ERROR);
-        field.setTooltip(null);
-        recordAction.accept(actionKey);
-      } catch (final ModelException e) {
-        if (!field.getStyleClass().contains(ERROR)) {
-          field.getStyleClass().add(ERROR);
-        }
-        field.setTooltip(new Tooltip(messages.error(e)));
-      }
-    };
-    field.setOnAction(event -> commit.run());
-    field.focusedProperty().addListener((observable, before, focused) -> {
-      if (Boolean.FALSE.equals(focused)) {
-        commit.run();
-      }
-    });
+    EditFields.applyOnCommit(field, apply, messages::error, () -> recordAction.accept(actionKey));
     add(key, field);
   }
 

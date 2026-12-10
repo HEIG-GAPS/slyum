@@ -46,7 +46,7 @@ final class NoteFigureTest {
    * @return the figure.
    */
   private static NoteFigure figure(final String text, final Rectangle bounds, final Rgb color) {
-    return NoteFigure.layout(new Note(text, bounds, color, List.of()), DiagramStyle.DEFAULT, new FixedMeasurer());
+    return NoteFigure.layout(new Note(1, text, bounds, color, List.of()), DiagramStyle.DEFAULT, new FixedMeasurer());
   }
 
   /**

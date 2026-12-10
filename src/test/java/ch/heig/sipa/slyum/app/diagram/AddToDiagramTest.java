@@ -7,6 +7,7 @@ import ch.heig.sipa.slyum.model.project.Diagram;
 import ch.heig.sipa.slyum.model.project.EdgeLayout;
 import ch.heig.sipa.slyum.model.project.MultiLayout;
 import ch.heig.sipa.slyum.model.project.NodeLayout;
+import ch.heig.sipa.slyum.model.project.Note;
 import ch.heig.sipa.slyum.model.project.Project;
 import ch.heig.sipa.slyum.model.uml.AggregationKind;
 import ch.heig.sipa.slyum.model.uml.AssociationClass;
@@ -99,8 +100,8 @@ final class AddToDiagramTest {
 
   /**
    * A classifier shown by no diagram is placed at the point given, with the size and the colour of a new classifier;
-   * its relations whose classifiers are all shown are shown, the n-ary association once all of its are; the others are
-   * not.
+   * its relations whose classifiers are all shown are shown, the n-ary association once all of its are, an association
+   * with its association class (issue 126 of GitLab); the others are not.
    */
   @Test
   @DisplayName("Add to diagram: a classifier comes with its relations to the classifiers shown, as Slyum 5.x")
@@ -115,7 +116,10 @@ final class AddToDiagramTest {
         () -> assertTrue(diagram.shows(uses.getId())),
         () -> assertTrue(diagram.multi(sale.getId()).isPresent()),
         () -> assertFalse(diagram.shows(specializes.getId()), "Invoice is not shown"),
-        () -> assertFalse(diagram.shows(line.getId()), "the association class is not shown"));
+        () -> assertEquals(new Point((WHERE.x() + SHOWN_AT) / 2, (WHERE.y() + SHOWN_AT) / 2 + AddToDiagram.CLASS_BELOW),
+                           diagram.node(line.getId()).orElseThrow().bounds().location(),
+                           "the association class comes with its association, under its classifiers"),
+        () -> assertTrue(diagram.edge(line.getId()).isPresent()));
   }
 
   /**
@@ -196,6 +200,52 @@ final class AddToDiagramTest {
         () -> assertEquals(AddToDiagram.Result.SHOWN, shownRelation),
         () -> assertEquals(AddToDiagram.Result.ADDED, multi),
         () -> assertTrue(diagram.multi(sale.getId()).isPresent()));
+  }
+
+
+  /**
+   * A relation created is shown by every diagram that shows its classifiers, with its association class; a diagram
+   * that shows the association already gets its association class; a diagram missing a classifier gets nothing.
+   */
+  @Test
+  @DisplayName("Add to diagram: a relation created appears in every diagram showing its classifiers")
+  void testSpread() {
+    AddToDiagram.add(project, diagram, order, WHERE, COLOR);
+    diagram.hide(line.getId());
+    final Diagram partial = project.addDiagram(new Diagram("Partial"));
+    partial.putNode(customer.getId(), new NodeLayout(ELSEWHERE, OTHER_COLOR, EntityDisplay.DEFAULT));
+    final Diagram complete = project.addDiagram(new Diagram("Complete"));
+    for (final ClassEntity shown : List.of(customer, order)) {
+      complete.putNode(shown.getId(), new NodeLayout(ELSEWHERE, OTHER_COLOR, EntityDisplay.DEFAULT));
+    }
+    AddToDiagram.spread(project, places);
+    assertAll(
+        () -> assertTrue(diagram.node(line.getId()).isPresent(), "the association shown gets its class"),
+        () -> assertTrue(diagram.edge(line.getId()).isPresent()),
+        () -> assertTrue(complete.edge(places.getId()).isPresent()),
+        () -> assertTrue(complete.node(line.getId()).isPresent()),
+        () -> assertFalse(partial.shows(places.getId())));
+  }
+
+  /**
+   * A note of the project is shown by another diagram with its size, its colour, its text and its lines, straight,
+   * at the point given; a note shown already is not added twice (issue #116 of GitHub).
+   */
+  @Test
+  @DisplayName("Add to diagram: a note shown by a diagram is shown by another one with its lines")
+  void testNote() {
+    final Diagram other = project.addDiagram(new Diagram("Other"));
+    final Note.Link routed = new Note.Link(order.getId(), new EdgeLayout(
+        OTHER_COLOR, List.of(new Point(1, 1), new Point(2, 2)), null, List.of(), List.of()));
+    other.addNote(new Note(1, "Shared", ELSEWHERE, OTHER_COLOR, List.of(routed)));
+    final AddToDiagram.Result added = AddToDiagram.addNote(project, diagram, 1, WHERE);
+    final AddToDiagram.Result shown = AddToDiagram.addNote(project, diagram, 1, WHERE);
+    assertAll(
+        () -> assertEquals(AddToDiagram.Result.ADDED, added),
+        () -> assertEquals(AddToDiagram.Result.SHOWN, shown),
+        () -> assertEquals(List.of(new Note(1, "Shared", Rectangle.of(WHERE, ELSEWHERE.size()), OTHER_COLOR,
+                                            List.of(new Note.Link(order.getId(), EdgeLayout.of(OTHER_COLOR))))),
+                           diagram.getNotes()));
   }
 
 }

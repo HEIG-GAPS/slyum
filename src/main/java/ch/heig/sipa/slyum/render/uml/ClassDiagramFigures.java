@@ -28,6 +28,7 @@ import ch.heig.sipa.slyum.render.Painter;
 import ch.heig.sipa.slyum.render.TextMeasurer;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -146,6 +147,28 @@ public final class ClassDiagramFigures {
   }
 
   /**
+   * A label at the end of a line of an n-ary association, next to a classifier: the name of the role of the
+   * classifier or its multiplicity (issue 126 of GitLab).
+   *
+   * @param id the identifier of the association.
+   * @param entityId the identifier of the classifier of the role.
+   * @param label the label.
+   */
+  public record MultiLabelHit(int id, int entityId, LinkFigure.Label label) implements Hit {
+
+    /**
+     * Returns the identifier of the element of the model hit.
+     *
+     * @return the identifier of the association.
+     */
+    @Override
+    public int elementId() {
+      return id;
+    }
+
+  }
+
+  /**
    * A note.
    *
    * @param index the position of the note in the diagram.
@@ -218,6 +241,8 @@ public final class ClassDiagramFigures {
   private final Map<Integer, LinkFigure> links = new LinkedHashMap<>();
   /** The figures of the lines of the n-ary associations, by identifier of the association. */
   private final Map<Integer, List<LinkFigure>> multiLines = new LinkedHashMap<>();
+  /** The classifiers of the lines of the n-ary associations, by association, in the order of the lines. */
+  private final Map<Integer, List<Integer>> multiEnds = new LinkedHashMap<>();
   /** The diamonds of the n-ary associations, by identifier. */
   private final Map<Integer, Rectangle> diamonds = new LinkedHashMap<>();
   /** The figures of the notes, in order. */
@@ -340,11 +365,13 @@ public final class ClassDiagramFigures {
     }
     diamonds.put(multi.getId(), diamond);
     final List<LinkFigure> lines = new ArrayList<>();
+    final List<Integer> lineEnds = new ArrayList<>();
     for (final Role role : multi.getRoles()) {
       final EntityFigure figure = entities.get(role.getEntity().getId());
       if (figure == null) {
         continue;
       }
+      lineEnds.add(role.getEntity().getId());
       final EdgeLayout line = layout.lines().getOrDefault(role.getEntity().getId(), EdgeLayout.of(layout.color()));
       final EdgeLayout atEntity = line.withLabels(null, endLast(line.roles()), endLast(line.multiplicities()));
       lines.add(LinkFigure.layout(atEntity, diamond, figure.bounds(), LineStyle.SOLID, ends(Ends.NONE, Ends.NONE),
@@ -353,6 +380,7 @@ public final class ClassDiagramFigures {
                                   style.font(), measurer));
     }
     multiLines.put(multi.getId(), lines);
+    multiEnds.put(multi.getId(), lineEnds);
   }
 
   /**
@@ -463,8 +491,9 @@ public final class ClassDiagramFigures {
       case Binary binary -> new LinkFigure.Texts(binary.getName(),
                                                  binary.getRoles().stream().map(Role::toText).toList(),
                                                  binary.getRoles().stream()
-                                                       .map(role -> role.getMultiplicity().toString()).toList());
-      case Dependency dependency -> new LinkFigure.Texts(dependency.getLabel(), List.of(), List.of());
+                                                       .map(role -> role.getMultiplicity().toString()).toList(),
+                                                 true);
+      case Dependency dependency -> new LinkFigure.Texts(dependency.getLabel(), List.of(), List.of(), true);
       default -> LinkFigure.Texts.NONE;
     };
   }
@@ -563,6 +592,18 @@ public final class ClassDiagramFigures {
    */
   public List<NoteFigure> notes() {
     return List.copyOf(notes);
+  }
+
+  /**
+   * Returns the figures of the lines of the n-ary associations, from their diamond to their classifiers, with the
+   * labels of the roles at the classifiers.
+   *
+   * @return the lines by identifier of the association, in the order of its roles shown, unmodifiable.
+   */
+  public Map<Integer, List<LinkFigure>> multiLines() {
+    final Map<Integer, List<LinkFigure>> copy = new LinkedHashMap<>();
+    multiLines.forEach((id, lines) -> copy.put(id, List.copyOf(lines)));
+    return Collections.unmodifiableMap(copy);
   }
 
   /**
@@ -706,15 +747,24 @@ public final class ClassDiagramFigures {
   }
 
   /**
-   * Finds the n-ary association one of whose lines passes at a point, the one drawn last first.
+   * Finds the n-ary association one of whose lines passes at a point, or one of whose labels holds it, the one drawn
+   * last first.
    *
    * @param point a point of the diagram.
    *
-   * @return the association, or nothing.
+   * @return the label of the association ({@link MultiLabelHit}), the association, or nothing.
    */
   private Optional<Hit> multiLineAt(final Point point) {
     for (final Map.Entry<Integer, List<LinkFigure>> multi : reversed(multiLines)) {
-      if (multi.getValue().stream().anyMatch(line -> line.contains(point))) {
+      final List<LinkFigure> lines = multi.getValue();
+      for (int index = 0; index < lines.size(); index++) {
+        final Optional<LinkFigure.Label> label = lines.get(index).labelAt(point);
+        if (label.isPresent()) {
+          return Optional.of(new MultiLabelHit(multi.getKey(), multiEnds.get(multi.getKey()).get(index),
+                                               label.get()));
+        }
+      }
+      if (lines.stream().anyMatch(line -> line.contains(point))) {
         return Optional.of(new MultiHit(multi.getKey()));
       }
     }

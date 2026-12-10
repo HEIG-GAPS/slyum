@@ -173,7 +173,8 @@ final class LinkFigureTest {
   }
 
   /**
-   * The roles are above the line next to their end, the multiplicities below; the empty texts have no label. A label
+   * The roles are above the line next to their end, the multiplicities below; the empty texts have no label (they
+   * are slots). A label
    * of an end whose line leaves towards the left ends before the end, so that it is not drawn under its node (alpha 2
    * feedback).
    */
@@ -190,6 +191,54 @@ final class LinkFigureTest {
                                  LinkFigure.LabelKind.ROLE, 1),
             new LinkFigure.Label("*", label(new Point(LENGTH - offset - width("*"), LinkFigure.LABEL_GAP), "*"),
                                  LinkFigure.LabelKind.MULTIPLICITY, 1)), figure.labels()));
+  }
+
+  /**
+   * A label of an end placed automatically never overlaps its node, even when the line leaves it upwards or downwards:
+   * it slides along the line, away from the node (issue 126 of GitLab); a label placed by the user stays where it is.
+   */
+  @Test
+  @DisplayName("Link: a label of an end placed automatically slides along the line out of its node")
+  void testEndLabelsOutOfNodes() {
+    final Rectangle top = new Rectangle(0, -LENGTH - SIZE, SIZE, SIZE);
+    final Rectangle bottom = new Rectangle(0, LENGTH, SIZE, SIZE);
+    final LinkFigure.Texts texts = new LinkFigure.Texts("", List.of("-up", "-down"), List.of("1", "*"));
+    final LinkFigure figure = LinkFigure.layout(EdgeLayout.of(COLOR), top, bottom, LineStyle.SOLID, PLAIN, texts,
+                                                STYLE.font(), MEASURER);
+    final Rectangle placed = new Rectangle(0, LENGTH, 1, 1);
+    final LinkFigure kept = LinkFigure.layout(EdgeLayout.of(COLOR).withLabels(null, List.of(), List.of(
+        Rectangle.EMPTY, placed)), top, bottom, LineStyle.SOLID, PLAIN, texts, STYLE.font(), MEASURER);
+    assertAll(
+        () -> assertEquals(2 + 2, figure.labels().size()),
+        () -> assertTrue(figure.labels().stream().noneMatch(label -> label.bounds().intersects(top)
+                                                                     || label.bounds().intersects(bottom))),
+        () -> assertEquals(placed.location(), kept.labels().getLast().bounds().location()));
+  }
+
+  /**
+   * A link with a name to give and roles without name has slots, as the empty text boxes of Slyum 5.x (issue 126 of
+   * GitLab): {@value LinkFigure#SLOT_WIDTH} wide, at the place of their label, never drawn nor found among the labels;
+   * each label points to the middle of the route (name) or to its end (role, multiplicity).
+   */
+  @Test
+  @DisplayName("Link: an empty name to give and empty roles are slots, each pointing to its place on the link")
+  void testSlots() {
+    final LinkFigure figure = layout(ROUTED, new LinkFigure.Texts("", List.of("", "-book"), List.of("1", "*"), true));
+    final List<LinkFigure.Label> slots = figure.slots();
+    final double height = FixedMeasurer.LINE_HEIGHT;
+    assertAll(
+        () -> assertEquals(List.of(LinkFigure.LabelKind.NAME, LinkFigure.LabelKind.ROLE),
+                           slots.stream().map(LinkFigure.Label::kind).toList()),
+        () -> assertEquals(new Rectangle(LENGTH / 2 + LinkFigure.LABEL_GAP, -LinkFigure.LABEL_GAP,
+                                         LinkFigure.SLOT_WIDTH, height), slots.getFirst().bounds()),
+        () -> assertEquals(new Rectangle(LinkFigure.END_LABEL_OFFSET, -height, LinkFigure.SLOT_WIDTH, height),
+                           slots.getLast().bounds()),
+        () -> assertEquals(List.of("-book", "1", "*"), figure.labels().stream().map(LinkFigure.Label::text).toList()),
+        () -> assertEquals(LinkFigure.middle(figure.points()), figure.anchorOf(slots.getFirst())),
+        () -> assertEquals(figure.points().getFirst(), figure.anchorOf(slots.getLast())),
+        () -> assertEquals(figure.points().getLast(), figure.anchorOf(figure.labels().getFirst())),
+        () -> assertTrue(layout(ROUTED, new LinkFigure.Texts("", List.of(), List.of())).slots().isEmpty()),
+        () -> assertEquals(figure.slots(), figure.over(List.of(), 0).slots()));
   }
 
   /**

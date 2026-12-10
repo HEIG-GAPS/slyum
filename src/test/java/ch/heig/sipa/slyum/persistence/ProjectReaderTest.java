@@ -2,6 +2,7 @@ package ch.heig.sipa.slyum.persistence;
 
 import ch.heig.sipa.slyum.model.project.Diagram;
 import ch.heig.sipa.slyum.model.project.DiagramType;
+import ch.heig.sipa.slyum.model.project.Note;
 import ch.heig.sipa.slyum.model.project.Project;
 import ch.heig.sipa.slyum.model.uml.ClassEntity;
 import org.junit.jupiter.api.DisplayName;
@@ -223,9 +224,40 @@ final class ProjectReaderTest {
   @Test
   @DisplayName("Reader: a newer format version is rejected before the content is read")
   void testVersion() {
-    final XmlNode root = new XmlNode("project", Map.of("formatVersion", "2", "name", "P"), "", List.of());
+    final String newer = String.valueOf(ProjectFormat.FORMAT_VERSION + 1);
+    final XmlNode root = new XmlNode("project", Map.of("formatVersion", newer, "name", "P"), "", List.of());
     assertEquals(FormatError.UNSUPPORTED_VERSION,
                  assertThrows(FileFormatException.class, () -> ProjectReader.read(root)).getError());
+  }
+
+
+  /**
+   * A note of a document of version 1, written by 6.0.0-alpha.1 to alpha.3, where a note belonged to its diagram, gets
+   * an identifier of its own; from version 2, a note keeps its identifier, shared by its copies in the diagrams, and a
+   * note without identifier is not a project (issue #116 of GitHub).
+   *
+   * @throws IOException if a document cannot be read.
+   */
+  @Test
+  @DisplayName("Reader: the notes of the format version 1 get their own identifiers, those of version 2 keep theirs")
+  void testNoteIds() throws IOException {
+    final String note = "<note%s x=\"0\" y=\"0\" width=\"60\" height=\"40\" color=\"#ffffcc\">"
+                        + "<text>%s</text></note>";
+    final String twoNotes = "<diagram name=\"%s\" open=\"true\" grid=\"10\">" + note.formatted("%s", "First")
+                            + note.formatted("%s", "Second") + "</diagram>";
+    final Project first = read(Archives.document("1", Archives.DISPLAY + "<model>" + CLASSES + "</model>"
+                                                      + twoNotes.formatted("A", "", "")
+                                                      + twoNotes.formatted("B", "", "")));
+    final Project second = read(Archives.project(CLASSES, twoNotes.formatted("A", " id=\"7\"", " id=\"3\"")
+                                                          + twoNotes.formatted("B", " id=\"3\"", " id=\"8\"")));
+    assertAll(
+        () -> assertEquals("[1, 2, 3, 4]", first.getDiagrams().stream()
+                                                .flatMap(diagram -> diagram.getNotes().stream()).map(Note::id)
+                                                .toList().toString()),
+        () -> assertEquals("[3, 7, 8]", second.getNotes().stream().map(Note::id).toList().toString()),
+        () -> assertEquals(FormatError.NOT_A_PROJECT, error(CLASSES, twoNotes.formatted("A", "", ""))),
+        () -> assertEquals(FormatError.NOT_A_PROJECT,
+                           error(CLASSES, twoNotes.formatted("A", " id=\"3\"", " id=\"3\""))));
   }
 
 }

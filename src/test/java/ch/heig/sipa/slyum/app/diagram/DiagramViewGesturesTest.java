@@ -19,10 +19,13 @@ import ch.heig.sipa.slyum.model.uml.Entity;
 import ch.heig.sipa.slyum.model.uml.EntityDisplay;
 import ch.heig.sipa.slyum.model.uml.InterfaceEntity;
 import ch.heig.sipa.slyum.model.uml.Multi;
+import ch.heig.sipa.slyum.model.uml.Multiplicity;
 import ch.heig.sipa.slyum.model.uml.Type;
 import ch.heig.sipa.slyum.model.uml.UmlElement;
+import ch.heig.sipa.slyum.render.uml.ClassDiagramFigures;
 import ch.heig.sipa.slyum.render.uml.DiagramStyle;
 import ch.heig.sipa.slyum.render.uml.EntityFigure;
+import ch.heig.sipa.slyum.render.uml.LabelPlaces;
 import ch.heig.sipa.slyum.render.uml.LinkFigure;
 import javafx.event.EventType;
 import javafx.geometry.Bounds;
@@ -66,6 +69,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -314,7 +318,7 @@ final class DiagramViewGesturesTest {
     for (final int element : elements) {
       links.add(new Note.Link(element, EdgeLayout.of(Rgb.BLACK)));
     }
-    diagram.addNote(new Note("n", bounds, Rgb.WHITE, links));
+    diagram.addNote(new Note(diagram.getNotes().size() + 1, "n", bounds, Rgb.WHITE, links));
   }
 
   /**
@@ -727,6 +731,154 @@ final class DiagramViewGesturesTest {
         () -> assertEquals(List.of(route.get(0), route.get(1), route.get(ONE_BEND)),
                            diagram.edge(association.getId()).orElseThrow().points()),
         () -> assertEquals(List.of("action.bend.remove"), recorded));
+  }
+
+  /**
+   * Returns a project with a binary association between its two classes, whose roles have a name and a multiplicity.
+   *
+   * @param project the project of two classes.
+   * @param edge the layout of the association.
+   *
+   * @return the association, shown in the diagram with the layout.
+   */
+  private static Binary association(final Project project, final EdgeLayout edge) {
+    final ClassModel model = project.getModel();
+    final Binary association = new Binary(model.nextId(), AggregationKind.NONE, model.getEntities().getFirst(),
+                                          model.getEntities().getLast());
+    model.add(association);
+    association.getFirst().setName("owner");
+    association.getSecond().setName("items");
+    association.getSecond().setMultiplicity(Multiplicity.ZERO_OR_MORE);
+    project.getDiagrams().getFirst().putEdge(association.getId(), edge);
+    return association;
+  }
+
+  /**
+   * As Slyum 5.x, a drag on a link that is not selected selects it and moves its segment, by steps of the grid; the
+   * labels placed by the user follow it, those of an end as that end (issue 126 of GitLab); a drag on a label moves the
+   * label, not the segment.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("A drag on a link selects it and moves its segment; the labels placed follow their end")
+  void testMoveSegment(final FxRobot robot) {
+    final Project project = twoClasses();
+    final Binary association = association(project, EdgeLayout.of(Rgb.BLACK));
+    final DiagramView view = show(robot, project);
+    final List<Point> before = view.figures().links().get(association.getId()).points();
+    final Rectangle role = new Rectangle(before.getFirst().x() + OFF_GRID, before.getFirst().y() - DRAG, DRAG,
+                                         OFF_GRID + OFF_GRID);
+    robot.interact(() -> {
+      final Diagram diagram = view.diagram();
+      diagram.putEdge(association.getId(), diagram.edge(association.getId()).orElseThrow()
+                                                  .withLabels(null, List.of(role), List.of()));
+      view.refresh();
+    });
+    final Point middle = LinkFigure.middle(before);
+    final double step = 2.0 * Diagram.DEFAULT_GRID;
+    drag(robot, view, middle, middle.translate(0, step));
+    final List<Point> after = view.figures().links().get(association.getId()).points();
+    final EdgeLayout edge = view.diagram().edge(association.getId()).orElseThrow();
+    final LinkFigure.Label label = view.figures().links().get(association.getId()).labels().stream()
+                                       .filter(item -> item.kind() == LinkFigure.LabelKind.MULTIPLICITY)
+                                       .findFirst().orElseThrow();
+    final Point labelAt = label.bounds().center();
+    drag(robot, view, labelAt, labelAt.translate(DRAG, 0));
+    assertAll(
+        () -> assertEquals(List.of(Selected.element(association.getId())), view.selection()),
+        () -> assertEquals(List.of(before.getFirst().translate(0, step), before.getLast().translate(0, step)), after),
+        () -> assertEquals(role.translate(0, step), edge.roles().getFirst()),
+        () -> assertEquals(after, view.figures().links().get(association.getId()).points()),
+        () -> assertEquals(List.of("action.bend", "action.label"), recorded));
+  }
+
+  /**
+   * After a route was moved, a label of the link that crosses its line or hides behind an element is moved to the
+   * closest free place (issue 126 of GitLab); a press on a diamond, on a classifier or on a label moves no segment.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("After a route moved, its labels neither cross its line nor hide behind an element")
+  void testFreedLabels(final FxRobot robot) {
+    final Project project = twoClasses();
+    final Binary association = association(project, EdgeLayout.of(Rgb.BLACK));
+    final Multi multi = diamond(project);
+    final DiagramView view = show(robot, project);
+    final List<Point> before = view.figures().links().get(association.getId()).points();
+    final Point middle = LinkFigure.middle(before);
+    final Entity a = project.getModel().getEntities().getFirst();
+    final Rectangle crossing = new Rectangle(middle.x(), middle.y() - OFF_GRID, DRAG, OFF_GRID + OFF_GRID);
+    final Rectangle hidden = view.figures().entities().get(a.getId()).bounds().translate(OFF_GRID, OFF_GRID)
+                                 .resize(new ch.heig.sipa.slyum.geometry.Dimension(DRAG, OFF_GRID + OFF_GRID));
+    robot.interact(() -> {
+      final Diagram diagram = view.diagram();
+      diagram.putEdge(association.getId(), diagram.edge(association.getId()).orElseThrow()
+                                                  .withLabels(crossing, List.of(hidden), List.of()));
+      view.refresh();
+    });
+    drag(robot, view, middle, middle.translate(0, DRAG / 2));
+    final LinkFigure link = view.figures().links().get(association.getId());
+    final List<Rectangle> obstacles = new ArrayList<>(view.figures().entities().values().stream()
+                                                          .map(EntityFigure::bounds).toList());
+    final boolean diamondSegment = new LineDrags(view).startSegment(middle, new ClassDiagramFigures.MultiHit(
+        multi.getId()));
+    final boolean entitySegment = new LineDrags(view).startSegment(middle, new ClassDiagramFigures.EntityHit(
+        a.getId(), Optional.empty()));
+    final boolean labelSegment = new LineDrags(view).startSegment(middle, new ClassDiagramFigures.LinkHit(
+        association.getId(), Optional.of(link.labels().getFirst())));
+    assertAll(
+        () -> assertTrue(link.labels().stream().allMatch(
+            label -> LabelPlaces.isFree(label.bounds(), link.points(), obstacles))),
+        () -> assertEquals(List.of("action.bend"), recorded),
+        () -> assertFalse(diamondSegment),
+        () -> assertFalse(entitySegment),
+        () -> assertFalse(labelSegment));
+  }
+
+  /**
+   * As Slyum 5.x, a selected link shows the boxes of its labels, the empty ones included (issue 126 of GitLab): a
+   * double-click on the empty box of a role edits it in place; without selection, the empty boxes are neither drawn nor
+   * found, and a note selected first does not hide them.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("A selected link shows the boxes of its labels, an empty role is edited in its box by a double-click")
+  void testLabelBoxes(final FxRobot robot) {
+    final Project project = twoClasses();
+    final ClassModel model = project.getModel();
+    final Binary association = new Binary(model.nextId(), AggregationKind.NONE, model.getEntities().getFirst(),
+                                          model.getEntities().getLast());
+    model.add(association);
+    final Diagram diagram = project.getDiagrams().getFirst();
+    diagram.putEdge(association.getId(), EdgeLayout.of(Rgb.BLACK));
+    note(diagram, new Rectangle(LEFT, EMPTY, WIDTH, DRAG));
+    final DiagramView view = show(robot, project);
+    final LinkFigure link = view.figures().links().get(association.getId());
+    final Point slot = link.slots().stream().filter(label -> label.kind() == LinkFigure.LabelKind.ROLE)
+                           .findFirst().orElseThrow().bounds().center();
+    final int x = (int) Math.round(slot.x());
+    final int y = (int) Math.round(slot.y());
+    final AtomicReference<Integer> before = new AtomicReference<>();
+    robot.interact(() -> before.set(view.canvas().snapshot(null, null).getPixelReader().getArgb(x, y)));
+    doubleClick(robot, view, slot);
+    final boolean editedUnselected = editor().isPresent();
+    robot.interact(() -> view.selection().setAll(Selected.note(0), Selected.element(association.getId())));
+    final AtomicReference<Integer> after = new AtomicReference<>();
+    robot.interact(() -> after.set(view.canvas().snapshot(null, null).getPixelReader().getArgb(x, y)));
+    mouse(robot, view, MouseEvent.MOUSE_CLICKED, slot, MouseButton.PRIMARY, 2, false);
+    final TextInputControl field = editor().orElseThrow();
+    robot.interact(() -> field.setText("owner"));
+    key(robot, field, KeyCode.ENTER, false);
+    assertAll(
+        () -> assertFalse(editedUnselected),
+        () -> assertTrue(link.labels().stream().noneMatch(label -> label.text().isEmpty())),
+        () -> assertNotEquals(before.get(), after.get(), "box drawn"),
+        () -> assertEquals("owner", association.getFirst().getName()),
+        () -> assertTrue(editor().isEmpty()),
+        () -> assertEquals(List.of("action.edit.role"), recorded));
   }
 
   /**

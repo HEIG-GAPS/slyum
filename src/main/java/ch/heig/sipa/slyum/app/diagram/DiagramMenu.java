@@ -16,20 +16,23 @@ import ch.heig.sipa.slyum.model.uml.Multi;
 import ch.heig.sipa.slyum.model.uml.Relation;
 import ch.heig.sipa.slyum.model.uml.SimpleEntity;
 import ch.heig.sipa.slyum.model.uml.UmlElement;
+import ch.heig.sipa.slyum.model.uml.ViewEntity;
 import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.RadioMenuItem;
 import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.control.ToggleGroup;
 
 import java.util.List;
 import java.util.function.UnaryOperator;
 
 /**
  * The context menu of a {@link DiagramView}, filled group by group for its first selection: the member under the
- * pointer (static, abstract, up, down), the members of a classifier, its abstract flag, a note attached, the
- * arrangement (alignment and order), the reversal and the overrides of a relation, the route of a link or line, the
- * colour, then hiding and deleting, as Slyum 5.x. Each item runs an action of the view
+ * pointer (static, abstract, up, down), the members of a classifier and its compartments shown, its abstract flag, a
+ * note attached, the arrangement (alignment and order), the reversal and the overrides of a relation, the route of a
+ * link or line, the colour, then hiding and deleting, as Slyum 5.x. Each item runs an action of the view
  * ({@link SelectionActions}), which records it.
  *
  * <p>Confined to the JavaFX Application Thread.</p>
@@ -121,9 +124,9 @@ final class DiagramMenu {
 
   /**
    * Adds the items of an element: the addition of the members of a classifier (attributes and operations of a class
-   * or an interface, literals of an enumeration), the abstract flag of a class, the adjustment of its width, the
-   * duplication and its arrangement; the reversal of a relation between two classifiers and the overrides of a
-   * generalization; a note attached to the element.
+   * or an interface, literals of an enumeration), the compartments shown by a class or an interface, the abstract flag
+   * of a class, the adjustment of its width, the duplication and its arrangement; the reversal of a relation between
+   * two classifiers and the overrides of a generalization; a note attached to the element.
    *
    * @param id the identifier of the element of the first selection.
    * @param element the element of the first selection, or {@code null} for a note or a line.
@@ -132,7 +135,7 @@ final class DiagramMenu {
     switch (element) {
       case SimpleEntity _ -> menu.getItems().addAll(item("menu.add.attribute", () -> view.addMember(id, "attribute")),
                                                     item("menu.add.method", () -> view.addMember(id, "method")),
-                                                    new SeparatorMenuItem());
+                                                    compartments(id), new SeparatorMenuItem());
       case EnumEntity _ -> menu.getItems().addAll(item("menu.add.value", () -> view.addMember(id, "value")),
                                                   new SeparatorMenuItem());
       case null, default -> {
@@ -157,6 +160,27 @@ final class DiagramMenu {
     if (element != null) {
       menu.getItems().addAll(item("menu.note.attached", () -> actions.addNoteTo(id)), new SeparatorMenuItem());
     }
+  }
+
+  /**
+   * Creates the menu of the compartments shown by a class or an interface, as the menu "View" of Slyum 5.x (issue 126
+   * of GitLab): those of the project, or one of the choices of {@link ViewEntity}; the current one is checked.
+   *
+   * @param id the identifier of the classifier of the first selection.
+   *
+   * @return the menu, whose choices apply to the classes and interfaces selected.
+   */
+  private Menu compartments(final int id) {
+    final Menu compartments = new Menu(text("menu.compartments"));
+    final ViewEntity current = view.diagram().node(id).flatMap(node -> node.display().compartments()).orElse(null);
+    final ToggleGroup group = new ToggleGroup();
+    compartments.getItems().add(radio(group, "display.entities.DEFAULT", current == null,
+                                      () -> view.actions().showCompartments(null)));
+    for (final ViewEntity choice : ViewEntity.values()) {
+      compartments.getItems().add(radio(group, "display.entities." + choice.name(), choice == current,
+                                        () -> view.actions().showCompartments(choice)));
+    }
+    return compartments;
   }
 
   /**
@@ -254,6 +278,24 @@ final class DiagramMenu {
    */
   private MenuItem check(final String key, final boolean selected, final Runnable action) {
     final CheckMenuItem item = new CheckMenuItem(text(key));
+    item.setSelected(selected);
+    item.setOnAction(event -> action.run());
+    return item;
+  }
+
+  /**
+   * Creates an item of a choice among several, checked when it is the current one.
+   *
+   * @param group the group of the choices, one of them checked.
+   * @param key the key of its text.
+   * @param selected {@code true} for the current choice.
+   * @param action makes the choice.
+   *
+   * @return the item.
+   */
+  private MenuItem radio(final ToggleGroup group, final String key, final boolean selected, final Runnable action) {
+    final RadioMenuItem item = new RadioMenuItem(text(key));
+    item.setToggleGroup(group);
     item.setSelected(selected);
     item.setOnAction(event -> action.run());
     return item;

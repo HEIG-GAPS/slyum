@@ -4,6 +4,57 @@ All notable changes of Slyum are recorded here. The section of a version is the 
 
 ## [Unreleased]
 
+## [6.0.0-alpha.4] - 2026-12-10
+
+Fourth and last alpha of Slyum 6, for testing: it is not offered to the users of Slyum 5. The next pre-releases, the
+betas of 6.0.0, bring the class diagram to the latest version of UML, 2.5.1; Slyum 6.0.0 follows once it conforms.
+A `.sly` file converted and saved by Slyum 6 can no longer be opened by Slyum 5; Slyum keeps a copy of the original
+file next to it, named "(Slyum 5)". The installers are not signed yet: on macOS, open the application the first time
+with a right click › Open; on Windows, choose "More info › Run anyway" when SmartScreen warns.
+
+- **Links moved as in Slyum 5**: a drag on a link, a dashed line of an association class or a line of a note moves its
+  segment as a whole, without adding a bend; a bend is added only from the context menu.
+- **Labels following their link**: the roles and cardinalities placed on a link follow its ends while it is moved, its
+  name its middle; once moved, a label that crosses the line or hides behind an element is moved to the closest free
+  place.
+- **Boxes of the labels**: as in Slyum 5, a selected link shows each of its labels (name, roles, cardinalities) in a
+  grey box joined to its place on the link, the empty name and roles included, so that a double-click edits them in
+  place without going through the properties panel.
+- **Compartments of a class**: the context menu of a class or an interface (Compartments) and its properties choose
+  the compartments it shows in the diagram: those of the project, attributes and operations, attributes only,
+  operations only or name only, as in Slyum 5.
+- **Cardinality**: the properties and the messages say "cardinality" instead of "multiplicity"; the field is a list of
+  the usual cardinalities (1, 0..1, 0..\*, 1..\*) where any other one can be typed.
+- **Name of a class centred**: the name of a class showing no compartment is centred vertically.
+- **Recent colours of the tool bar**: their buttons have the size and the spacing of the other buttons.
+- **Diagrams in the tree**: the context menu of the group of the diagrams adds one, the context menu of a diagram
+  deletes it; a click opens a diagram, a double-click on it or on its tab renames it.
+- **Name of a new diagram**: a new diagram is named after its type, "Class diagram", numbered when that name is
+  taken, instead of "Main diagram".
+- **Diagram menu**: its items that rename and delete name the diagram shown, e.g. "Delete “Domain”…", so that the
+  diagram they act on is clear when another one is selected in the tree.
+- **Name of an export**: the file proposed by an export is named after the project, the diagram and its version,
+  e.g. "Library - Domain - 1.2.png".
+- **Notes shared by the diagrams** (#116): a note belongs to the project and can be shown by several diagrams, added
+  to one from the tree of the project (context menu or drag); its text and the elements it is attached to are the same
+  in every diagram, and its line to an element is drawn wherever both are shown, so that attaching it in one diagram
+  attaches it in the others. Deleting a note shown elsewhere asks first. The project files are of format version 2;
+  those of the previous alphas are read, each note of their own.
+- **Tree of the project**: each classifier, relation and note shows the icon of its kind before its name; the notes
+  are listed in their own group; a relation no longer has a context menu: it appears by itself in every diagram that
+  shows its classifiers, including the diagrams other than the one where it is created, an association class with its
+  association and an n-ary association once all its classes are shown.
+- **Shadow of a new class**: as in Slyum 5, the shadow of the class, interface or enumeration to create follows the
+  pointer while its tool is chosen.
+- **Cardinalities of an n-ary association**: as in Slyum 5, the roles and the cardinalities of an n-ary association
+  are edited in place at its classes, by a double-click, and in its properties, with its name; they are moved by a
+  drag and keep their place when the diamond moves.
+- **Labels out of the classes**: a role or a cardinality placed automatically at the end of a link or of a line of an
+  n-ary association slides along the line out of its class, instead of hiding behind it when the line leaves the
+  class upwards or downwards.
+- **End of an n-ary association**: a click on the background of the diagram ends the tool of the n-ary associations,
+  creating the association from three classes chosen, giving up with fewer; Enter still creates it.
+
 ## [6.0.0-alpha.3] - 2026-12-09
 
 Third pre-release of Slyum 6, for testing: it is not offered to the users of Slyum 5. A `.sly` file converted and

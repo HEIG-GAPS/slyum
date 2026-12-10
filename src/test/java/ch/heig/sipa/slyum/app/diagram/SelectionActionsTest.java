@@ -293,7 +293,7 @@ final class SelectionActionsTest {
     final Entity a = project.getModel().getEntities().getFirst();
     final Entity b = project.getModel().getEntities().getLast();
     link(project, new Binary(project.getModel().nextId(), AggregationKind.NONE, a, b));
-    project.getDiagrams().getFirst().addNote(new Note("N", new Rectangle(RIGHT, TOP, WIDTH, WIDTH),
+    project.getDiagrams().getFirst().addNote(new Note(1, "N", new Rectangle(RIGHT, TOP, WIDTH, WIDTH),
                                                       Rgb.WHITE, List.of()));
     final DiagramView view = show(robot, project);
     robot.interact(() -> {
@@ -350,7 +350,7 @@ final class SelectionActionsTest {
     final Dependency uses = link(project, new Dependency(project.getModel().nextId(), a, b));
     final Diagram diagram = project.getDiagrams().getFirst();
     diagram.putEdge(uses.getId(), EdgeLayout.of(Rgb.WHITE));
-    diagram.addNote(new Note("N", new Rectangle(RIGHT, TOP, WIDTH, WIDTH), Rgb.WHITE, List.of()));
+    diagram.addNote(new Note(2, "N", new Rectangle(RIGHT, TOP, WIDTH, WIDTH), Rgb.WHITE, List.of()));
     final DiagramView view = show(robot, project);
     robot.interact(() -> {
       view.selection().setAll(Selected.note(0));

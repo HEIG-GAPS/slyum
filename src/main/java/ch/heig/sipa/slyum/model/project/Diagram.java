@@ -7,9 +7,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
+import java.util.stream.IntStream;
 
 /**
  * A diagram of a project: a presentation of some elements of the model, with their places, their colours and the
@@ -24,7 +26,8 @@ import java.util.function.Consumer;
  *
  * <p>The nodes are the classifiers shown (by identifier of the classifier); the edges are the binary relations
  * shown (by identifier of the relation) and the dashed lines of the association classes (by identifier of the
- * association class); the n-ary associations have their own layouts (by identifier of the association).</p>
+ * association class); the n-ary associations have their own layouts (by identifier of the association). The notes are
+ * the copies of the notes of the project that the diagram shows, each one once ({@link Note}).</p>
  *
  * <p>Not thread-safe: confined to the JavaFX Application Thread, or to the thread that reads or writes it.</p>
  */
@@ -314,8 +317,8 @@ public final class Diagram {
   }
 
   /**
-   * Hides an element of the model: its node, its link or its n-ary association, and the lines of the notes attached
-   * to it.
+   * Hides an element of the model: its node, its link or its n-ary association. The lines of the notes attached to
+   * it are kept, not drawn, so that they appear again with the element (issue #116 of GitHub).
    *
    * @param id the identifier of the element.
    *
@@ -326,19 +329,32 @@ public final class Diagram {
     final boolean edge = edges.remove(id) != null;
     final boolean multi = multis.remove(id) != null;
     final boolean shown = node || edge || multi;
-    boolean linked = false;
-    for (int index = 0; index < notes.size(); index++) {
-      final Note note = notes.get(index);
-      final List<Note.Link> kept = note.links().stream().filter(link -> link.elementId() != id).toList();
-      if (kept.size() != note.links().size()) {
-        notes.set(index, note.withLinks(kept));
-        linked = true;
-      }
-    }
-    if (shown || linked) {
+    if (shown) {
       changed();
     }
     return shown;
+  }
+
+  /**
+   * Removes the lines of the notes attached to an element, removed from the model.
+   *
+   * @param id the identifier of the element.
+   *
+   * @return {@code true} if a note was attached to it.
+   */
+  public boolean detach(final int id) {
+    boolean linked = false;
+    for (int index = 0; index < notes.size(); index++) {
+      final Note note = notes.get(index);
+      if (note.isAttachedTo(id)) {
+        notes.set(index, note.withLinks(note.links().stream().filter(link -> link.elementId() != id).toList()));
+        linked = true;
+      }
+    }
+    if (linked) {
+      changed();
+    }
+    return linked;
   }
 
   /**
@@ -362,31 +378,52 @@ public final class Diagram {
   }
 
   /**
+   * Returns the position of a note.
+   *
+   * @param id the identifier of the note.
+   *
+   * @return its position among the notes, or nothing if the diagram does not show it.
+   */
+  public OptionalInt indexOfNote(final int id) {
+    return IntStream.range(0, notes.size()).filter(index -> notes.get(index).id() == id).findFirst();
+  }
+
+  /**
    * Adds a note at the end.
    *
-   * @param note the note.
+   * @param note the note, not shown by the diagram yet.
    *
    * @return the position of the note.
    *
    * @throws NullPointerException if the note is {@code null}.
+   * @throws IllegalArgumentException if the diagram shows a note of the same identifier.
    */
   public int addNote(final Note note) {
-    notes.add(Objects.requireNonNull(note, "note"));
+    Objects.requireNonNull(note, "note");
+    if (indexOfNote(note.id()).isPresent()) {
+      throw new IllegalArgumentException("The diagram shows this note already.");
+    }
+    notes.add(note);
     changed();
     return notes.size() - 1;
   }
 
   /**
-   * Replaces a note.
+   * Replaces a note by another state of the same note.
    *
    * @param index the position of the note.
-   * @param note the new note.
+   * @param note the new note, of the same identifier.
    *
    * @throws IndexOutOfBoundsException if there is no note at this position.
    * @throws NullPointerException if the note is {@code null}.
+   * @throws IllegalArgumentException if the identifier of the note changes.
    */
   public void setNote(final int index, final Note note) {
-    notes.set(index, Objects.requireNonNull(note, "note"));
+    Objects.requireNonNull(note, "note");
+    if (notes.get(index).id() != note.id()) {
+      throw new IllegalArgumentException("A note keeps its identifier.");
+    }
+    notes.set(index, note);
     changed();
   }
 

@@ -54,6 +54,9 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  */
 final class ProjectFormatTest {
 
+  /** A format version newer than the one of the application. */
+  private static final String NEWER = String.valueOf(ProjectFormat.FORMAT_VERSION + 1);
+
   /** The size of the chunks of zeros written in an archive too large. */
   private static final int CHUNK = 1 << 20;
   /** The offset of the length of the name of an entry in a local header of ZIP. */
@@ -474,12 +477,13 @@ final class ProjectFormatTest {
   void testNewerVersion() {
     final String content = Archives.DISPLAY + "<model/>";
     assertAll(
-        () -> assertEquals(FormatError.UNSUPPORTED_VERSION, documentError(Archives.document("2", content))),
-        () -> assertEquals(FormatError.UNSUPPORTED_VERSION, documentError(Archives.document(" 2 ", content))),
+        () -> assertEquals(FormatError.UNSUPPORTED_VERSION, documentError(Archives.document(NEWER, content))),
+        () -> assertEquals(FormatError.UNSUPPORTED_VERSION,
+                           documentError(Archives.document(" " + NEWER + " ", content))),
         () -> assertEquals(FormatError.UNSUPPORTED_VERSION,
                            documentError(Archives.document("10000000000", content))),
         () -> assertEquals(FormatError.UNSUPPORTED_VERSION,
-                           documentError(Archives.document("2", content + "<future/>"))));
+                           documentError(Archives.document(NEWER, content + "<future/>"))));
   }
 
   /**
@@ -507,7 +511,7 @@ final class ProjectFormatTest {
         () -> assertEquals(FormatError.NOT_A_PROJECT, documentError(Archives.document("x", invalid))),
         () -> assertEquals(FormatError.NOT_A_PROJECT, documentError("<project xmlns=\"" + ProjectFormat.NAMESPACE
                                                                     + "\" name=\"P\">" + invalid + "</project>")),
-        () -> assertEquals(FormatError.NOT_A_PROJECT, documentError("<project formatVersion=\"2\">")));
+        () -> assertEquals(FormatError.NOT_A_PROJECT, documentError("<project formatVersion=\"" + NEWER + "\">")));
   }
 
   /**

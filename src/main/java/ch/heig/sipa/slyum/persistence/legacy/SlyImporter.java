@@ -588,7 +588,7 @@ public final class SlyImporter {
                                                    List.of())));
       }
     }
-    diagram.addNote(new Note(node.attribute("content").orElse(""),
+    diagram.addNote(new Note(diagram.getNotes().size() + 1, node.attribute("content").orElse(""),
                              node.child("noteGeometry").map(SlyImporter::rectangle).orElse(Rectangle.EMPTY),
                              color(node, DEFAULT_COLOR), links));
   }

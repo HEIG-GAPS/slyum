@@ -29,8 +29,9 @@ import java.util.Optional;
  *
  * <p><b>Layout</b> ({@link #layout}): the width is the one of the layout of the node (its preferred width if it is
  * zero); the height follows the content: a margin of {@value #TOP_MARGIN}, the stereotype, a margin, the name, then for
- * each compartment a gap of {@value #COMPARTMENT_GAP} and one line per member, and a bottom margin. The texts too wide
- * are shortened with an ellipsis.</p>
+ * each compartment a gap of {@value #COMPARTMENT_GAP} and one line per member, and a bottom margin. A classifier
+ * without compartment ends with the gap of {@value #COMPARTMENT_GAP} under its name, as above a separator, so that
+ * its name stays centred vertically (issue 126 of GitLab). The texts too wide are shortened with an ellipsis.</p>
  *
  * <p>Immutable, safe for concurrent use once laid out.</p>
  */
@@ -118,7 +119,9 @@ public final class EntityFigure {
     final List<Line> lines = new ArrayList<>();
     final List<Double> separators = new ArrayList<>();
     double offset = node.bounds().y() + TOP_MARGIN;
+    boolean nameLast = false;
     for (final Text text : texts) {
+      nameLast = text.index == NAME;
       if (text.separator) {
         offset += COMPARTMENT_GAP;
         separators.add(offset);
@@ -131,7 +134,7 @@ public final class EntityFigure {
       lines.add(line);
       offset += (text.index < 0) ? line.bounds().height() : measurer.lineHeight(text.font);
     }
-    offset += BOTTOM_MARGIN;
+    offset += nameLast ? COMPARTMENT_GAP : BOTTOM_MARGIN;
     return new EntityFigure(new Rectangle(left, node.bounds().y(), width, offset - node.bounds().y()), node.color(),
                             lines, separators);
   }

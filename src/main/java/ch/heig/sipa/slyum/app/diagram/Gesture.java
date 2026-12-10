@@ -22,8 +22,11 @@ enum Gesture {
   /** Drawing a link from an element. */
   LINK,
 
-  /** Moving a point of the route of a selected link: a bend, a new bend or an end. */
+  /** Moving a point of the route of a selected link: a bend or an end. */
   BEND,
+
+  /** Moving a segment of the route of a link, as Slyum 5.x (issue 126 of GitLab). */
+  SEGMENT,
 
   /** Moving a label of a link: its name, a role or a multiplicity. */
   LABEL

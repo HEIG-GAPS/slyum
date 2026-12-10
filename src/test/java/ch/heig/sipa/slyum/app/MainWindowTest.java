@@ -481,7 +481,8 @@ final class MainWindowTest {
   }
 
   /**
-   * The diagram is exported in each format to the file chosen; a cancelled export writes nothing.
+   * The diagram is exported in each format to the file chosen, the name proposed made of the names of the project and
+   * of the diagram and of its version (issue 126 of GitLab); a cancelled export writes nothing.
    *
    * @param robot the TestFX robot.
    *
@@ -519,6 +520,8 @@ final class MainWindowTest {
             ch.heig.sipa.slyum.render.uml.DiagramStyle.DEFAULT.background().toHex()), "no background"),
         () -> assertArrayEquals(EPS, magic(eps)),
         () -> assertArrayEquals(PDF, magic(pdf)),
+        () -> assertEquals("Untitled project - Class diagram.png", natives.proposed().getFirst()),
+        () -> assertEquals("Untitled project - Class diagram.pdf", natives.proposed().getLast()),
         () -> assertEquals(List.of("d.eps", "d.jpg", "d.pdf", "d.png", "d.svg"),
                            Files.list(folder).map(path -> path.getFileName().toString())
                                 .filter(name -> name.startsWith("d.")).sorted().toList()));
@@ -601,9 +604,9 @@ final class MainWindowTest {
     UiSupport.menu(robot, "menu.file.pageSetup");
     final MenuItem item = UiSupport.menuItem(robot, "menu.file.print");
     assertAll(
-        () -> assertEquals("“Main diagram” sent to the printer.", printed),
+        () -> assertEquals("“Class diagram” sent to the printer.", printed),
         () -> assertEquals(1, pages),
-        () -> assertEquals("Main diagram", printer.names().getFirst()),
+        () -> assertEquals("Class diagram", printer.names().getFirst()),
         () -> assertEquals(printed, cancelled),
         () -> assertEquals(printed, setUp),
         () -> assertEquals(List.of("print", "end", "print", "cancel", "setup", "cancel", "setup", "cancel", "print",
@@ -615,7 +618,9 @@ final class MainWindowTest {
   }
 
   /**
-   * A diagram is added, renamed and deleted; the last diagram cannot be deleted.
+   * A diagram is added, named after its type and numbered when the name is taken; it is renamed from the menu, its
+   * tab (context menu or double-click) and the tree, and deleted; the items of the menu name the diagram shown; the
+   * last diagram cannot be deleted (issue 126 of GitLab).
    *
    * @param robot the TestFX robot.
    */
@@ -625,6 +630,9 @@ final class MainWindowTest {
     window(robot, AppContext.OsKind.LINUX);
     UiSupport.menu(robot, "menu.diagram.new");
     final int added = tabs(robot).getTabs().size();
+    final String newName = tabs(robot).getSelectionModel().getSelectedItem().getText();
+    final String renameItem = UiSupport.menuItem(robot, "menu.diagram.rename").getText().replace("_", "");
+    final String deleteItem = UiSupport.menuItem(robot, "menu.diagram.delete").getText().replace("_", "");
     natives.answer(alert -> ((TextField) alert.getDialogPane().getContent()).setText("  Domain  "), true);
     UiSupport.menu(robot, "menu.diagram.rename");
     final String renamed = tabs(robot).getSelectionModel().getSelectedItem().getText();
@@ -638,6 +646,26 @@ final class MainWindowTest {
     robot.interact(() -> tabs(robot).getSelectionModel().getSelectedItem().getContextMenu().getItems().getFirst()
                                     .fire());
     final String fromTab = tabs(robot).getSelectionModel().getSelectedItem().getText();
+    natives.answer(alert -> ((TextField) alert.getDialogPane().getContent()).setText("Twice"), true);
+    robot.interact(() -> {
+      final Tab selected = tabs(robot).getSelectionModel().getSelectedItem();
+      final javafx.scene.Node header = tabs(robot).lookupAll(".tab").stream()
+          .filter(node -> node.getProperties().get(Tab.class) == selected).findFirst().orElseThrow();
+      header.fireEvent(new javafx.scene.input.MouseEvent(javafx.scene.input.MouseEvent.MOUSE_CLICKED, 0, 0, 0, 0,
+                                                         javafx.scene.input.MouseButton.PRIMARY, 2, false, false,
+                                                         false, false, true, false, false, false, false, false, null));
+      tabs(robot).fireEvent(new javafx.scene.input.MouseEvent(javafx.scene.input.MouseEvent.MOUSE_CLICKED, 0, 0, 0,
+                                                              0, javafx.scene.input.MouseButton.PRIMARY, 2, false,
+                                                              false, false, false, true, false, false, false, false,
+                                                              false, null));
+      header.fireEvent(new javafx.scene.input.MouseEvent(javafx.scene.input.MouseEvent.MOUSE_CLICKED, 0, 0, 0, 0,
+                                                         javafx.scene.input.MouseButton.PRIMARY, 1, false, false,
+                                                         false, false, true, false, false, false, false, false, null));
+      header.fireEvent(new javafx.scene.input.MouseEvent(javafx.scene.input.MouseEvent.MOUSE_CLICKED, 0, 0, 0, 0,
+                                                         javafx.scene.input.MouseButton.SECONDARY, 2, false, false,
+                                                         false, false, false, false, true, false, false, false, null));
+    });
+    final String fromDoubleClick = tabs(robot).getSelectionModel().getSelectedItem().getText();
     @SuppressWarnings("unchecked")
     final TreeView<Object> tree = robot.lookup("#tree").queryAs(TreeView.class);
     natives.answer(alert -> ((TextField) alert.getDialogPane().getContent()).setText("Domain"), true);
@@ -655,8 +683,14 @@ final class MainWindowTest {
     final int deleted = tabs(robot).getTabs().size();
     final int questions = natives.questions().size();
     UiSupport.menu(robot, "menu.diagram.delete");
+    final javafx.scene.control.MenuItem lastDelete = UiSupport.menuItem(robot, "menu.diagram.delete");
     assertAll(
         () -> assertEquals(2, added),
+        () -> assertEquals("Class diagram 2", newName),
+        () -> assertEquals("Rename “Class diagram 2”…", renameItem),
+        () -> assertEquals("Delete “Class diagram 2”…", deleteItem),
+        () -> assertEquals("Twice", fromDoubleClick),
+        () -> assertTrue(lastDelete.isDisable()),
         () -> assertEquals("Domain", renamed),
         () -> assertEquals("Domain", blank),
         () -> assertTrue(enterRenames, "Enter renames"),
@@ -665,7 +699,7 @@ final class MainWindowTest {
         () -> assertEquals(2, kept),
         () -> assertEquals(1, deleted),
         () -> assertEquals(questions, natives.questions().size()),
-        () -> assertEquals("Main diagram", tabs(robot).getTabs().getFirst().getText()));
+        () -> assertEquals("Class diagram", tabs(robot).getTabs().getFirst().getText()));
   }
 
   /**
@@ -697,6 +731,41 @@ final class MainWindowTest {
         () -> assertEquals(1, kept),
         () -> assertEquals("Delete from the whole project?", natives.questions().getFirst().getHeaderText()),
         () -> assertEquals(List.of(), classifiers(robot)));
+  }
+
+  /**
+   * Issue #116 of GitHub: deleting a note shown by another diagram asks first, then removes it from every diagram.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Issue #116: deleting a note shown by another diagram asks first, then removes it from every diagram")
+  void testDeleteSharedNote(final FxRobot robot) {
+    window(robot, AppContext.OsKind.LINUX);
+    UiSupport.menu(robot, "menu.diagram.new");
+    final DiagramView second = view(robot);
+    final ch.heig.sipa.slyum.model.project.Project project =
+        (ch.heig.sipa.slyum.model.project.Project) robot.lookup("#tree").queryAs(ProjectTree.class).getRoot()
+                                                       .getValue();
+    final ch.heig.sipa.slyum.model.project.Note note = new ch.heig.sipa.slyum.model.project.Note(
+        1, "Shared", new ch.heig.sipa.slyum.geometry.Rectangle(0, 0, 1, 1), ch.heig.sipa.slyum.geometry.Rgb.WHITE,
+        List.of());
+    robot.interact(() -> {
+      project.getDiagrams().getFirst().addNote(note);
+      second.diagram().addNote(note);
+      second.refresh();
+      second.selection().setAll(Selected.note(0));
+    });
+    natives.answer(false);
+    UiSupport.menu(robot, "menu.edit.delete");
+    final int kept = second.diagram().getNotes().size();
+    robot.interact(() -> second.selection().setAll(Selected.note(0)));
+    natives.answer(true);
+    UiSupport.menu(robot, "menu.edit.delete");
+    assertAll(
+        () -> assertEquals(1, kept),
+        () -> assertEquals("Delete from the whole project?", natives.questions().getFirst().getHeaderText()),
+        () -> assertTrue(project.getNotes().isEmpty()));
   }
 
   /**
@@ -963,48 +1032,57 @@ final class MainWindowTest {
   }
 
   /**
-   * The context menu of the tree adds a classifier hidden from the diagram to it again; a relation whose classifiers
-   * are not all shown is not added, and the status bar says why.
+   * The context menu of the tree adds a classifier hidden from the diagram to it again, and a note shown by another
+   * diagram (issue #116 of GitHub); selecting a note in the tree selects it in the diagram.
    *
    * @param robot the TestFX robot.
    */
   @Test
-  @DisplayName("Add to diagram: from the tree, a hidden classifier comes back; a relation needs its classifiers")
+  @DisplayName("Add to diagram: from the tree, a hidden classifier comes back, a note of another diagram is shown")
   void testAddToDiagram(final FxRobot robot) {
     window(robot, AppContext.OsKind.LINUX);
     final DiagramView view = createClass(robot);
     final ProjectTree tree = robot.lookup("#tree").queryAs(ProjectTree.class);
     final ch.heig.sipa.slyum.model.project.Project project =
         (ch.heig.sipa.slyum.model.project.Project) tree.getRoot().getValue();
-    final ch.heig.sipa.slyum.model.uml.ClassModel model = project.getModel();
-    final ch.heig.sipa.slyum.model.uml.Entity shown = model.getEntities().getFirst();
+    final ch.heig.sipa.slyum.model.uml.Entity shown = project.getModel().getEntities().getFirst();
     robot.interact(() -> {
-      final ch.heig.sipa.slyum.model.uml.ClassEntity other =
-          model.add(new ch.heig.sipa.slyum.model.uml.ClassEntity(model.nextId(), "Other"));
-      model.add(new ch.heig.sipa.slyum.model.uml.Binary(model.nextId(),
-                                                          ch.heig.sipa.slyum.model.uml.AggregationKind.NONE,
-                                                          shown, other));
+      project.addDiagram(new Diagram("Other")).addNote(new ch.heig.sipa.slyum.model.project.Note(
+          project.nextNoteId(), "Shared", new ch.heig.sipa.slyum.geometry.Rectangle(0, 0, 1, 1),
+          ch.heig.sipa.slyum.geometry.Rgb.WHITE, List.of()));
       view.diagram().hide(shown.getId());
       tree.show(project);
-      tree.getRoot().getChildren().getLast().setExpanded(true);
+      tree.getRoot().getChildren().forEach(group -> group.setExpanded(true));
     });
     WaitForAsyncUtils.waitForFxEvents();
-    fireTreeMenu(robot, model.getRelations().getFirst());
-    final String missing = UiSupport.text(robot, "status");
     fireTreeMenu(robot, shown);
+    final boolean classShown = view.diagram().node(shown.getId()).isPresent();
+    final ch.heig.sipa.slyum.model.project.Note note = project.getNotes().getFirst();
+    robot.interact(() -> tree.getRoot().getChildren().forEach(group -> group.setExpanded(true)));
+    WaitForAsyncUtils.waitForFxEvents();
+    fireTreeMenu(robot, note);
+    final List<Selected> added = List.copyOf(view.selection());
+    robot.interact(() -> {
+      view.selection().clear();
+      tree.getRoot().getChildren().forEach(group -> group.setExpanded(true));
+    });
+    WaitForAsyncUtils.waitForFxEvents();
+    robot.interact(() -> tree.getSelectionModel().select(
+        tree.getRoot().getChildren().getLast().getChildren().getFirst()));
     assertAll(
-        () -> assertEquals("Show the classifiers of the relation in the diagram first.", missing),
-        () -> assertTrue(view.diagram().node(shown.getId()).isPresent()),
-        () -> assertEquals(List.of(Selected.element(shown.getId())), view.selection()));
+        () -> assertTrue(classShown),
+        () -> assertEquals("Shared", view.diagram().getNotes().getFirst().text()),
+        () -> assertEquals(List.of(Selected.note(0)), added),
+        () -> assertEquals(List.of(Selected.note(0)), view.selection()));
   }
 
   /**
-   * Fires the item of the context menu of the cell of an element in the tree of the project.
+   * Fires the item of the context menu of the cell of an element or of a note in the tree of the project.
    *
    * @param robot the TestFX robot.
-   * @param element the element.
+   * @param element the element or the note.
    */
-  private static void fireTreeMenu(final FxRobot robot, final ch.heig.sipa.slyum.model.uml.UmlElement element) {
+  private static void fireTreeMenu(final FxRobot robot, final Object element) {
     final TreeCell<?> cell = robot.lookup(".tree-cell").queryAllAs(TreeCell.class).stream()
                                   .filter(candidate -> candidate.getItem() == element).findFirst().orElseThrow();
     robot.interact(() -> cell.getContextMenu().getItems().getFirst().fire());
@@ -1025,7 +1103,8 @@ final class MainWindowTest {
     final String hint = UiSupport.text(robot, "status");
     UiSupport.menu(robot, "tool.class");
     final String after = UiSupport.text(robot, "status");
-    assertAll(() -> assertEquals("Click the classes to join, at least 3, then press Enter; Escape cancels.", hint),
+    assertAll(() -> assertEquals("Click the classes to join, at least 3, then click the background or press Enter; "
+                                         + "Escape cancels.", hint),
               () -> assertEquals("", after));
   }
 
@@ -1323,7 +1402,7 @@ final class MainWindowTest {
 
   /**
    * A colour chosen becomes a recent colour, offered by the Edit menu and by the tool bar, as Slyum 5.x; each of them
-   * colours the selection.
+   * colours the selection; its button of the tool bar has the height and the spacing of the other buttons.
    *
    * @param robot the TestFX robot.
    */
@@ -1345,6 +1424,8 @@ final class MainWindowTest {
     robot.interact(view.actions()::resetColor);
     final HBox bar = robot.lookup("#recentColors").queryAs(HBox.class);
     robot.interact(((Button) bar.getChildren().getFirst())::fire);
+    final HBox tools = (HBox) bar.getParent();
+    final javafx.scene.Node before = tools.getChildren().get(tools.getChildren().indexOf(bar) - 1);
     final Rgb fromBar = view.diagram().node(id).orElseThrow().color();
     assertAll(
         () -> assertTrue(disabledFirst),
@@ -1354,7 +1435,10 @@ final class MainWindowTest {
         () -> assertEquals(Rgb.parse("#336699"), fromMenu),
         () -> assertEquals(Rgb.parse("#336699"), fromBar),
         () -> assertEquals("Apply the colour #336699",
-                           ((Button) bar.getChildren().getFirst()).getTooltip().getText()));
+                           ((Button) bar.getChildren().getFirst()).getTooltip().getText()),
+        () -> assertEquals(tools.getSpacing(), bar.getSpacing()),
+        () -> assertEquals(before.getLayoutBounds().getHeight(),
+                           bar.getChildren().getFirst().getLayoutBounds().getHeight()));
   }
 
   /**

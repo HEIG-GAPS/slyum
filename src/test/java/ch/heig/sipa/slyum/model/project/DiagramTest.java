@@ -10,7 +10,9 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -26,6 +28,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 final class DiagramTest {
 
+  /** The last identifier given to a note of the tests. */
+  private static final AtomicInteger NOTES = new AtomicInteger();
   /** The identifier of a classifier. */
   private static final int NODE = 1;
   /** The identifier of a relation. */
@@ -73,7 +77,7 @@ final class DiagramTest {
     for (final int id : ids) {
       links.add(new Note.Link(id, EDGE_LAYOUT));
     }
-    return new Note(text, BOUNDS, Rgb.WHITE, links);
+    return new Note(NOTES.incrementAndGet(), text, BOUNDS, Rgb.WHITE, links);
   }
 
   /**
@@ -183,10 +187,11 @@ final class DiagramTest {
   }
 
   /**
-   * Hiding an element removes its layout, whatever its kind, and the lines of the notes attached to it.
+   * Hiding an element removes its layout, whatever its kind; the lines of the notes attached to it are kept, so that
+   * they appear again with it (issue #116 of GitHub).
    */
   @Test
-  @DisplayName("Diagram: hiding an element removes its layout and the lines of the notes attached to it")
+  @DisplayName("Diagram: hiding an element removes its layout and keeps the lines of the notes attached to it")
   void testHide() {
     final List<Diagram> changes = new ArrayList<>();
     final Diagram diagram = recorded(changes);
@@ -194,33 +199,36 @@ final class DiagramTest {
     diagram.putEdge(EDGE, EDGE_LAYOUT);
     diagram.putMulti(MULTI, MULTI_LAYOUT);
     diagram.addNote(note("Linked", NODE, EDGE));
-    diagram.addNote(note("Other", EDGE));
     final int before = changes.size();
     assertAll(
         () -> assertTrue(diagram.hide(NODE)),
-        () -> assertEquals(List.of(EDGE), diagram.getNotes().getFirst().links().stream()
-                                                 .map(Note.Link::elementId).toList()),
-        () -> assertEquals(1, diagram.getNotes().get(1).links().size()),
         () -> assertTrue(diagram.hide(EDGE)),
-        () -> assertTrue(diagram.getNotes().get(1).links().isEmpty()),
         () -> assertTrue(diagram.hide(MULTI)),
+        () -> assertEquals(List.of(NODE, EDGE), diagram.getNotes().getFirst().links().stream()
+                                                       .map(Note.Link::elementId).toList()),
         () -> assertFalse(diagram.shows(NODE) || diagram.shows(EDGE) || diagram.shows(MULTI)),
         () -> assertEquals(before + 2 + 1, changes.size()));
   }
 
   /**
-   * Hiding an element not shown but attached to a note removes the line of the note, and notifies.
+   * Detaching an element, removed from the model, removes the lines of the notes attached to it and notifies; an
+   * element attached to no note changes nothing.
    */
   @Test
-  @DisplayName("Diagram: hiding an element only attached to a note removes the line and notifies")
-  void testHideLinked() {
+  @DisplayName("Diagram: detaching an element removes the lines of the notes attached to it and notifies")
+  void testDetach() {
     final List<Diagram> changes = new ArrayList<>();
     final Diagram diagram = recorded(changes);
-    diagram.addNote(note("Linked", HIDDEN));
+    diagram.addNote(note("Linked", HIDDEN, NODE));
+    diagram.addNote(note("Other", NODE));
     final int before = changes.size();
     assertAll(
-        () -> assertFalse(diagram.hide(HIDDEN)),
-        () -> assertTrue(diagram.getNotes().getFirst().links().isEmpty()),
+        () -> assertTrue(diagram.detach(HIDDEN)),
+        () -> assertEquals(List.of(NODE), diagram.getNotes().getFirst().links().stream()
+                                                 .map(Note.Link::elementId).toList()),
+        () -> assertEquals(1, diagram.getNotes().get(1).links().size()),
+        () -> assertEquals(before + 1, changes.size()),
+        () -> assertFalse(diagram.detach(HIDDEN)),
         () -> assertEquals(before + 1, changes.size()));
   }
 
@@ -243,7 +251,7 @@ final class DiagramTest {
    * The notes are added at the end, replaced and removed, and notify the listeners.
    */
   @Test
-  @DisplayName("Diagram: a note is added, replaced and removed, and notifies")
+  @DisplayName("Diagram: a note is added once, replaced by a note of its identifier, removed, and notifies")
   void testNotes() {
     final List<Diagram> changes = new ArrayList<>();
     final Diagram diagram = recorded(changes);
@@ -264,7 +272,11 @@ final class DiagramTest {
         () -> assertThrows(UnsupportedOperationException.class, notes::clear),
         () -> assertThrows(NullPointerException.class, () -> diagram.addNote(null)),
         () -> assertThrows(NullPointerException.class, () -> diagram.setNote(0, null)),
-        () -> assertThrows(IndexOutOfBoundsException.class, () -> diagram.removeNote(1)));
+        () -> assertThrows(IndexOutOfBoundsException.class, () -> diagram.removeNote(1)),
+        () -> assertEquals(OptionalInt.of(0), diagram.indexOfNote(first.id())),
+        () -> assertEquals(OptionalInt.empty(), diagram.indexOfNote(second.id())),
+        () -> assertThrows(IllegalArgumentException.class, () -> diagram.addNote(first)),
+        () -> assertThrows(IllegalArgumentException.class, () -> diagram.setNote(0, second)));
   }
 
   /**

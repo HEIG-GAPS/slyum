@@ -37,6 +37,8 @@ final class FakeNatives {
   private final List<String> opened = new CopyOnWriteArrayList<>();
   /** The message boxes that waited for an answer. */
   private final List<Alert> questions = new CopyOnWriteArrayList<>();
+  /** The names proposed by the choosers of a file to save. */
+  private final List<String> proposed = new CopyOnWriteArrayList<>();
   /** The printer of the system. */
   private final FakePrinter printer = new FakePrinter();
 
@@ -122,6 +124,15 @@ final class FakeNatives {
   }
 
   /**
+   * Returns the names proposed by the choosers of a file to save.
+   *
+   * @return the names, in the order the choosers were shown.
+   */
+  List<String> proposed() {
+    return proposed;
+  }
+
+  /**
    * Returns the printer of the system, to set its answers and read its records.
    *
    * @return the printer.
@@ -145,7 +156,10 @@ final class FakeNatives {
    * @return the replaced windows.
    */
   Dialogs.Natives natives() {
-    return new Dialogs.Natives((chooser, owner) -> files.poll(), (chooser, owner) -> files.poll(),
+    return new Dialogs.Natives((chooser, owner) -> files.poll(), (chooser, owner) -> {
+      proposed.add(chooser.getInitialFileName());
+      return files.poll();
+    },
                                (chooser, owner) -> files.poll(), alert -> {
                                  questions.add(alert);
                                  final Function<Alert, Optional<ButtonType>> answer = answers.poll();

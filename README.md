@@ -32,20 +32,29 @@ automatic update.
 
 - **Class diagrams of UML 1.4**: classes, interfaces, enumerations, association classes; attributes, operations and
   literals, with their visibility, type, class scope and abstraction; binary and n-ary associations with their roles,
-  multiplicities and navigability, aggregations, compositions, generalizations, dependencies, inner classes; notes
-  attached to the elements, their text wrapped at their width and written with a simple subset of Markdown:
-  `**bold**`, `*italic*` or `_italic_`, `` `code` `` and bullet lists (lines starting with `- ` or `* `).
+  cardinalities (multiplicities) and navigability, aggregations, compositions, generalizations, dependencies, inner
+  classes; notes attached to the elements, their text wrapped at their width and written with a simple subset of
+  Markdown: `**bold**`, `*italic*` or `_italic_`, `` `code` `` and bullet lists (lines starting with `- ` or `* `).
 - **Projects**: a project holds one model and several diagrams (views) of it; an element can be hidden from a diagram
-  without being deleted from the model, and an element of the model is added to a diagram from the tree (context
-  menu or drag), with its relations to the classifiers shown. The tree of the project lists the diagrams, each with
-  the tag of its notation and type (e.g. "[UML · classes]"), the classifiers and the relations; a diagram is
-  renamed from the tree, its tab or the Diagram menu.
+  without being deleted from the model, and a classifier is added to a diagram from the tree (context menu or drag),
+  with its relations to the classifiers shown; a relation appears by itself in every diagram that shows its
+  classifiers, an association class with its association. The notes belong to the project too: a note is shown by
+  several diagrams, added to one from the tree, with the same text and the same attachments everywhere, its line to
+  an element drawn wherever both are shown. The tree of the project lists the diagrams, each with the tag of its
+  notation and type (e.g. "[UML · classes]"), the classifiers and the relations, each with the icon of its kind, and
+  the notes; a new diagram is
+  named after its type ("Class diagram"); a diagram is opened by a click in the tree, added from the context menu of
+  the group of the diagrams, renamed by a double-click on it or on its tab, F2 or a context menu, and deleted from its
+  context menu; the items of the Diagram menu that rename and delete name the diagram shown.
 - **Editing**: tools chosen from the tool bar, the Diagram menu or a single letter; the names and members are edited in
-  place; a relation is drawn by a drag or by two clicks, an n-ary association by a click on each of its classes then
-  Enter; an existing class becomes the association class of an association by a drag from one to the other with the
-  association class tool; links, the dashed lines of the association classes and the lines of the notes are bent by a
-  drag, the name, roles and multiplicities of a link are moved by a drag, and a generalization is routed
-  automatically with right angles; the elements snap to a grid of dots whose spacing is
+  place, the shadow of a new class following the pointer as in Slyum 5; a relation is drawn by a drag or by two
+  clicks, an n-ary association by a click on each of its classes then a click on the background or Enter, its roles
+  and cardinalities edited in place at its classes or in its properties; an existing class becomes the association class of an association by a drag from one to the other with the
+  association class tool; links, the dashed lines of the association classes and the lines of the notes are moved by
+  a drag on a segment and bent from the context menu, the name, roles and cardinalities of a link are moved by a drag
+  and follow it, kept off its line and off the elements, and a generalization is routed automatically with right
+  angles; a selected link shows the boxes of its labels, the empty name and roles included, edited in place by a
+  double-click; the elements snap to a grid of dots whose spacing is
   chosen per diagram; the properties panel, on the right of the diagram, edits
   the selection, and lists the attributes, operations, parameters or literals of a classifier in tables to edit, add,
   duplicate, reorder and remove them; the context menu of a member makes it static or abstract and moves it;
@@ -58,14 +67,16 @@ automatic update.
   menu, the context menu and the tool bar.
 - **Display**: zoom by the menus (to fit the diagram or the selection), Ctrl/⌘ and the wheel, or a pinch of a
   touchpad; the display of the attributes,
-  operations and parameters is chosen per project; light and dark appearance, following the system or not; the lines
+  operations and parameters is chosen per project, and the compartments of a class per diagram (context menu or
+  properties); light and dark appearance, following the system or not; the lines
   jump over each other where they cross (their size, or none, chosen in the settings); the project tree and the properties panel keep their widths, and are hidden,
   alone or together to show the diagram only, from the View menu or a shortcut.
 - **Search**: a field of the tool bar (Ctrl+F, ⌘F on macOS) finds the elements of the current diagram whose texts
   hold a query, without case nor accent, selects them and centres the diagram on them; F3 or Enter (⌘G on macOS) shows
   the next result.
 - **Exports**: PNG, JPEG, SVG, EPS and PDF, drawn exactly as on the screen, without background (transparent), as in
-  Slyum 5; a JPEG image, which has no transparency, is on white.
+  Slyum 5; a JPEG image, which has no transparency, is on white. The file proposed is named after the project, the
+  diagram and its version.
 - **Title block**: the exports and the printed diagrams have a frame and, at the bottom right, a title block as on a
   technical drawing: the name of the project, the name of the view, the type of the diagram, its version, the authors
   and, when there is one, the description of the project. The authors and the title block (shown by default) are

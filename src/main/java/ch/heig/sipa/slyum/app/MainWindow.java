@@ -1,6 +1,5 @@
 package ch.heig.sipa.slyum.app;
 
-import ch.heig.sipa.slyum.app.diagram.AddToDiagram;
 import ch.heig.sipa.slyum.app.diagram.Align;
 import ch.heig.sipa.slyum.app.diagram.DiagramSearch;
 import ch.heig.sipa.slyum.app.diagram.DiagramView;
@@ -15,6 +14,7 @@ import ch.heig.sipa.slyum.app.icons.Icons;
 import ch.heig.sipa.slyum.geometry.Rectangle;
 import ch.heig.sipa.slyum.geometry.Rgb;
 import ch.heig.sipa.slyum.model.project.Diagram;
+import ch.heig.sipa.slyum.model.project.Note;
 import ch.heig.sipa.slyum.model.project.DiagramType;
 import ch.heig.sipa.slyum.model.project.Project;
 import ch.heig.sipa.slyum.model.project.ZOrder;
@@ -30,6 +30,7 @@ import ch.heig.sipa.slyum.persistence.legacy.LegacyConversion;
 import ch.heig.sipa.slyum.persistence.legacy.Notice;
 import ch.heig.sipa.slyum.persistence.legacy.SlyImporter;
 import ch.heig.sipa.slyum.render.export.DiagramExport;
+import ch.heig.sipa.slyum.render.export.ExportName;
 import ch.heig.sipa.slyum.render.uml.DiagramStyle;
 import ch.heig.sipa.slyum.update.Version;
 import javafx.application.HostServices;
@@ -161,6 +162,12 @@ final class MainWindow {
   private final TabPane tabs = new TabPane();
   /** The tree of the project. */
   private final ProjectTree tree;
+  /** The commands on the diagrams: new, rename, delete (issue 126 of GitLab). */
+  private final DiagramCommands diagramCommands;
+  /** The item of the Diagram menu that renames the diagram shown, named after it. */
+  private final MenuItem renameDiagramItem;
+  /** The item of the Diagram menu that deletes the diagram shown, named after it. */
+  private final MenuItem deleteDiagramItem;
   /** The properties panel. */
   private final PropertiesPanel properties;
   /** The message of the status bar. */
@@ -231,7 +238,11 @@ final class MainWindow {
     this.worker = new Worker(errors::explain);
     this.settingsStore = new SettingsStore(context.folders().settings());
     this.settings = settingsStore.load();
-    this.tree = new ProjectTree(messages, this::openDiagram, this::renameDiagram, this::reveal, this::addToDiagram);
+    this.diagramCommands = new DiagramCommands(messages, dialogs, () -> session.project(), this::view,
+                                               this::recordAction, this::openDiagram, this::showProject);
+    this.renameDiagramItem = item("menu.diagram.rename", null, diagramCommands::renameShown);
+    this.deleteDiagramItem = item("menu.diagram.delete", null, diagramCommands::deleteShown);
+    this.tree = new ProjectTree(messages, this::openDiagram, diagramCommands, this::reveal, this::addToDiagram);
     this.properties = new PropertiesPanel(messages, this::recordAction);
     this.recentMenu = new Menu(messages.get("menu.file.recent"));
     this.undoItem = item(UNDO, "Shortcut+Z", () -> session.undo());
@@ -240,6 +251,7 @@ final class MainWindow {
     this.recentColorsMenu = menu("menu.edit.recentColors");
     recentColorsBar.setId("recentColors");
     tabs.setId("diagrams");
+    diagramCommands.watch(tabs);
     tree.setId("tree");
     properties.setId("properties");
   }
@@ -585,9 +597,7 @@ final class MainWindow {
    */
   private Menu diagramMenu() {
     final Menu diagram = menu("menu.diagram",
-        item("menu.diagram.new", null, this::newDiagram),
-        item("menu.diagram.rename", null, this::renameDiagram),
-        item("menu.diagram.delete", null, this::deleteDiagram),
+        item("menu.diagram.new", null, diagramCommands::newDiagram), renameDiagramItem, deleteDiagramItem,
         new SeparatorMenuItem(),
         gridMenu(),
         item("menu.diagram.adjustWidth", null, () -> act(SelectionActions::adjustWidth)),
@@ -956,7 +966,7 @@ final class MainWindow {
   private Project emptyProject() {
     final Project project = new Project(messages.get("project.unnamed"));
     project.setDisplay(settings.drawing().display());
-    project.addDiagram(new Diagram(messages.get(DEFAULT_DIAGRAM)));
+    project.addDiagram(new Diagram(diagramCommands.defaultName(DiagramType.DEFAULT)));
     return project;
   }
 
@@ -1053,7 +1063,7 @@ final class MainWindow {
     view.zoomProperty().addListener((observable, before, after) -> updateZoom());
     view.toolProperty().addListener((observable, before, after) -> toolChanged(before, after));
     final Tab tab = new Tab(diagram.getName(), view);
-    final MenuItem rename = item("menu.diagram.rename", null, () -> renameDiagram(view.diagram()));
+    final MenuItem rename = item("menu.diagram.rename", null, () -> diagramCommands.rename(view.diagram()));
     rename.setId("tab.rename");
     tab.setContextMenu(new ContextMenu(rename));
     tab.setOnClosed(event -> {
@@ -1133,6 +1143,7 @@ final class MainWindow {
   private void selectionChanged() {
     final List<UmlElement> selection = view().map(DiagramView::selectedElements).orElse(List.of());
     properties.show(session.project(), view().map(DiagramView::diagram).orElse(null), selection);
+    diagramCommands.label(renameDiagramItem, deleteDiagramItem);
     updateZoom();
     updateGridMenu();
     status.setText(selection.isEmpty() ? "" : messages.get("status.selection", selection.size()));
@@ -1197,27 +1208,29 @@ final class MainWindow {
   }
 
   /**
-   * Shows an element of the model in the current view.
+   * Shows an element of the model or a note of the project in the current diagram, if it is there.
    *
-   * @param element the element.
+   * @param element a classifier, a relation or a {@link Note}.
    */
-  private void reveal(final UmlElement element) {
-    view().ifPresent(view -> view.reveal(element.getId()));
-  }
-
-  /**
-   * Adds an element of the model to the current diagram, from the tree of the project; a relation whose classifiers
-   * are not all shown is not added, and the status bar says why.
-   *
-   * @param element a classifier or a relation.
-   */
-  private void addToDiagram(final UmlElement element) {
+  private void reveal(final Object element) {
     view().ifPresent(view -> {
-      if (view.addExisting(element) == AddToDiagram.Result.MISSING_ENDS) {
-        notice("status.missingEnds");
+      if (element instanceof Note note) {
+        view.revealNote(note.id());
+      } else {
+        view.reveal(((UmlElement) element).getId());
       }
     });
   }
+
+  /**
+   * Adds a classifier of the model or a note of the project to the current diagram, from the tree of the project.
+   *
+   * @param element a classifier or a {@link Note}.
+   */
+  private void addToDiagram(final Object element) {
+    view().ifPresent(view -> view.addExisting(element));
+  }
+
 
   /**
    * Opens the colour chooser (DESIGN.md §2.3), and hands the colour chosen.
@@ -1238,7 +1251,8 @@ final class MainWindow {
 
   /**
    * Shows the recent colours in the Edit menu, in the tool bar and in the context menus of the views, as Slyum 5.x;
-   * a recent colour colours the selection of the current view.
+   * a recent colour colours the selection of the current view. Its button of the tool bar takes the height of the bar
+   * and the spacing of the other buttons (style sheet), so that it has the size of the other buttons.
    */
   private void updateRecentColors() {
     recentColorsMenu.getItems().clear();
@@ -1252,6 +1266,7 @@ final class MainWindow {
       button.setTooltip(new Tooltip(messages.get("color.recent", color.toHex())));
       button.setAccessibleText(button.getTooltip().getText());
       button.setOnAction(event -> view().ifPresent(view -> view.actions().applyColor(color)));
+      button.setMaxHeight(Double.MAX_VALUE);
       recentColorsBar.getChildren().add(button);
     }
     recentColorsMenu.setDisable(settings.colors().isEmpty());
@@ -1574,7 +1589,7 @@ final class MainWindow {
       return;
     }
     final DiagramView view = current.get();
-    final Optional<Path> file = dialogs.saveFile("export.title", view.diagram().getName() + "." + format.extension(),
+    final Optional<Path> file = dialogs.saveFile("export.title", exportName(view, format.extension()),
                                                  "export.filter." + format.name(), "*." + format.extension());
     if (file.isEmpty()) {
       return;
@@ -1591,6 +1606,18 @@ final class MainWindow {
   }
 
   /**
+   * Returns the name proposed for an export of a diagram: the project, the diagram and its version (issue 126).
+   *
+   * @param view the view of the diagram.
+   * @param extension the extension of the format, without dot.
+   *
+   * @return the name of the file ({@link ExportName#of}).
+   */
+  private String exportName(final DiagramView view, final String extension) {
+    return ExportName.of(session.project().getName(), view.diagram().getName(), view.diagram().getVersion(), extension);
+  }
+
+  /**
    * Exports the current diagram as a PNG image, transparent, or a JPEG image, on white, at twice the size of the screen
    * (144 dpi), drawn on a canvas.
    *
@@ -1603,7 +1630,7 @@ final class MainWindow {
     }
     final DiagramView view = current.get();
     final String extension = jpeg ? "jpg" : "png";
-    final Optional<Path> file = dialogs.saveFile("export.title", view.diagram().getName() + "." + extension,
+    final Optional<Path> file = dialogs.saveFile("export.title", exportName(view, extension),
                                                  jpeg ? "export.filter.JPEG" : "export.filter.PNG",
                                                  jpeg ? "*.jpg;*.jpeg" : "*.png");
     if (file.isEmpty()) {
@@ -1707,71 +1734,20 @@ final class MainWindow {
   // *******************************************************************************************************************
 
   /**
-   * Adds a diagram of the only type available, {@link DiagramType#DEFAULT}, to the project and opens it: a chooser of
-   * the type, offering {@link DiagramType#values()}, will come with a second type.
-   */
-  private void newDiagram() {
-    newDiagram(DiagramType.DEFAULT);
-  }
-
-  /**
-   * Adds a diagram of a type to the project and opens it.
-   *
-   * @param type the type of the diagram.
-   */
-  private void newDiagram(final DiagramType type) {
-    final Diagram diagram = session.project().addDiagram(new Diagram(messages.get(DEFAULT_DIAGRAM), type));
-    recordAction("action.add.diagram");
-    openDiagram(diagram);
-  }
-
-  /**
-   * Renames the current diagram.
-   */
-  private void renameDiagram() {
-    view().map(DiagramView::diagram).ifPresent(this::renameDiagram);
-  }
-
-  /**
-   * Asks for the new name of a diagram and renames it; a blank name is refused.
-   *
-   * @param diagram the diagram, of the project of the window.
-   */
-  private void renameDiagram(final Diagram diagram) {
-    final TextField field = new TextField(diagram.getName());
-    field.setId("diagramName");
-    field.setAccessibleText(messages.get("diagram.rename"));
-    dialogs.input("diagram.rename", field, "diagram.rename.action").ifPresent(name -> {
-      diagram.setName(name);
-      recordAction("action.rename");
-    });
-  }
-
-  /**
-   * Deletes the current diagram after a confirmation; its elements stay in the project.
-   */
-  private void deleteDiagram() {
-    view().ifPresent(view -> {
-      if (session.project().getDiagrams().size() > 1
-          && dialogs.confirmDestructive("diagram.delete", view.diagram().getName())) {
-        session.project().removeDiagram(view.diagram());
-        recordAction("action.delete.diagram");
-        showProject();
-      }
-    });
-  }
-
-  /**
-   * Deletes the selection of the current view: from this diagram only, or from the project when the user confirms
-   * (issue #119).
+   * Deletes the selection of the current view from the project, after a confirmation when an element or a note
+   * selected is shown by another diagram too (issues #119 and #116 of GitHub).
    */
   private void deleteSelection() {
     view().ifPresent(view -> {
       if (view.selection().isEmpty()) {
         return;
       }
-      final long shownElsewhere = view.selectedElements().stream().filter(element -> session.project().getDiagrams()
-          .stream().anyMatch(diagram -> diagram != view.diagram() && diagram.shows(element.getId()))).count();
+      final List<Diagram> others = session.project().getDiagrams().stream()
+                                          .filter(diagram -> diagram != view.diagram()).toList();
+      final long shownElsewhere = view.selectedElements().stream().filter(
+          element -> others.stream().anyMatch(diagram -> diagram.shows(element.getId()))).count()
+          + view.selectedNotes().stream().filter(
+              note -> others.stream().anyMatch(diagram -> diagram.indexOfNote(note.id()).isPresent())).count();
       if (shownElsewhere > 0 && !dialogs.confirmDestructive("delete.shared", shownElsewhere)) {
         return;
       }

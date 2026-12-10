@@ -25,7 +25,10 @@ import java.util.Optional;
  * the same node (a relation of a classifier with itself).</p>
  *
  * <p><b>Labels</b>: each label is drawn where the user left it (layout of the link), otherwise next to the middle of
- * the route (name) or next to its ends (roles above the line, multiplicities below).</p>
+ * the route (name) or next to its ends (roles above the line, multiplicities below). A label without text that the
+ * user can fill (the name of an association or of a dependency, a role) is a slot ({@link #slots()}), as wide as
+ * {@value #SLOT_WIDTH}, never drawn nor found by a click on the link: the view shows it, as Slyum 5.x, only while the
+ * link is selected, so that it can be edited.</p>
  *
  * <p>Immutable, safe for concurrent use once laid out.</p>
  */
@@ -37,8 +40,14 @@ public final class LinkFigure {
   public static final double LABEL_GAP = 4;
   /** The distance from the end of the route of a label of an end placed automatically. */
   public static final double END_LABEL_OFFSET = 10;
+  /** The width of a slot, a label without text, as the empty text boxes of Slyum 5.x. */
+  public static final double SLOT_WIDTH = 30;
   /** The distance from the route under which a point is on the link. */
   public static final double HIT_DISTANCE = 4;
+  /** The step by which a label of an end placed automatically slides out of its node. */
+  private static final double SLIDE = 2;
+  /** The largest number of steps of a label of an end sliding out of its node. */
+  private static final int MAX_SLIDES = 200;
   /** The offset from the size of a route to its point before the last one. */
   private static final int BEFORE_LAST = 2;
   /** The factor of the half of a length. */
@@ -77,11 +86,23 @@ public final class LinkFigure {
    * @param name the name, empty for none.
    * @param roles the names of the roles, one per end in order, or empty.
    * @param multiplicities the multiplicities, one per end in order, or empty.
+   * @param named {@code true} if the link has a name that the user can give, shown as a slot while it is empty.
    */
-  public record Texts(String name, List<String> roles, List<String> multiplicities) {
+  public record Texts(String name, List<String> roles, List<String> multiplicities, boolean named) {
 
     /** No label. */
     public static final Texts NONE = new Texts("", List.of(), List.of());
+
+    /**
+     * Creates the texts of a link without name to give.
+     *
+     * @param name the name.
+     * @param roles the roles.
+     * @param multiplicities the multiplicities.
+     */
+    public Texts(final String name, final List<String> roles, final List<String> multiplicities) {
+      this(name, roles, multiplicities, false);
+    }
 
     /**
      * Copies the lists.
@@ -89,6 +110,7 @@ public final class LinkFigure {
      * @param name the name.
      * @param roles the roles.
      * @param multiplicities the multiplicities.
+     * @param named {@code true} if the link has a name to give.
      */
     public Texts {
       Objects.requireNonNull(name, "name");
@@ -112,6 +134,8 @@ public final class LinkFigure {
   private final Ends end;
   /** The labels. */
   private final List<Label> labels;
+  /** The slots: the labels without text that the user can fill. */
+  private final List<Label> slots;
 
   /**
    * Creates a figure laid out.
@@ -122,10 +146,11 @@ public final class LinkFigure {
    * @param start the end at the first point.
    * @param end the end at the last point.
    * @param labels the labels.
+   * @param slots the labels without text that the user can fill.
    * @param line the line drawn, the route with its jumps.
    */
   private LinkFigure(final List<Point> points, final Rgb color, final LineStyle style, final Ends start,
-                     final Ends end, final List<Label> labels, final List<Point> line) {
+                     final Ends end, final List<Label> labels, final List<Label> slots, final List<Point> line) {
     this.points = List.copyOf(points);
     this.line = List.copyOf(line);
     this.color = color;
@@ -133,6 +158,7 @@ public final class LinkFigure {
     this.start = start;
     this.end = end;
     this.labels = List.copyOf(labels);
+    this.slots = List.copyOf(slots);
   }
 
   /**
@@ -154,14 +180,17 @@ public final class LinkFigure {
                                   final TextMeasurer measurer) {
     final List<Point> route = route(edge, source, target);
     final List<Label> labels = new ArrayList<>();
-    if (!texts.name().isEmpty()) {
+    final List<Label> slots = new ArrayList<>();
+    if (texts.named() || !texts.name().isEmpty()) {
       final Point middle = middle(route);
-      labels.add(new Label(texts.name(), place(edge.label(), texts.name(), middle.translate(LABEL_GAP, -LABEL_GAP),
-                                               font, measurer), LabelKind.NAME, 0));
+      (texts.name().isEmpty() ? slots : labels).add(new Label(texts.name(), place(
+          edge.label(), texts.name(), middle.translate(LABEL_GAP, -LABEL_GAP), font, measurer), LabelKind.NAME, 0));
     }
-    endLabels(labels, LabelKind.ROLE, texts.roles(), edge.roles(), route, -1, font, measurer);
-    endLabels(labels, LabelKind.MULTIPLICITY, texts.multiplicities(), edge.multiplicities(), route, 1, font, measurer);
-    return new LinkFigure(route, edge.color(), style, ends[0], ends[1], labels, route);
+    final Labels found = new Labels(labels, slots);
+    final EndPlaces places = new EndPlaces(route, source, target, font, measurer);
+    endLabels(found, LabelKind.ROLE, texts.roles(), edge.roles(), places, -1);
+    endLabels(found, LabelKind.MULTIPLICITY, texts.multiplicities(), edge.multiplicities(), places, 1);
+    return new LinkFigure(route, edge.color(), style, ends[0], ends[1], labels, slots, route);
   }
 
   /**
@@ -173,7 +202,7 @@ public final class LinkFigure {
    * @return the figure, with the same route, ends and labels.
    */
   public LinkFigure over(final List<List<Point>> under, final double radius) {
-    return new LinkFigure(points, color, style, start, end, labels, Jumps.path(points, under, radius));
+    return new LinkFigure(points, color, style, start, end, labels, slots, Jumps.path(points, under, radius));
   }
 
   /**
@@ -261,41 +290,119 @@ public final class LinkFigure {
   }
 
   /**
-   * Adds the labels of the ends: roles or multiplicities. A label is placed beyond the end of the route, away from its
-   * node: when the line leaves the node towards the left, rather horizontally, the label ends there instead of starting
-   * there, so that it is not drawn under the node (alpha 2 feedback).
+   * The labels of a link being laid out, and its slots.
    *
-   * @param labels receives the labels.
-   * @param kind the kind of the labels.
-   * @param texts the texts, one per end.
-   * @param placed the places left by the user, one per end, or empty.
-   * @param route the route.
-   * @param side -1 to place them above the line, 1 below.
+   * @param labels receives the labels with a text.
+   * @param slots receives the labels without text.
+   */
+  private record Labels(List<Label> labels, List<Label> slots) {
+  }
+
+  /**
+   * What places the labels of the ends of a link: its route, the nodes at its ends and the measure of the texts.
+   *
+   * @param route the route, at least two points.
+   * @param first the node at the first point.
+   * @param last the node at the last point.
    * @param font the font.
    * @param measurer the measure of the texts.
    */
-  private static void endLabels(final List<Label> labels, final LabelKind kind, final List<String> texts,
-                                final List<Rectangle> placed, final List<Point> route, final int side,
-                                final FontSpec font, final TextMeasurer measurer) {
+  private record EndPlaces(List<Point> route, Rectangle first, Rectangle last, FontSpec font,
+                           TextMeasurer measurer) {
+  }
+
+  /**
+   * Adds the labels of the ends: roles or multiplicities. A label is placed beyond the end of the route, away from its
+   * node: when the line leaves the node towards the left, rather horizontally, the label ends there instead of starting
+   * there, so that it is not drawn under the node (alpha 2 feedback); a label placed automatically that still overlaps
+   * its node, as when the line leaves it upwards or downwards, slides along the line until it is out of the node
+   * ({@link #outside}, issue 126 of GitLab). A label without text is a slot.
+   *
+   * @param labels receives the labels and the slots.
+   * @param kind the kind of the labels.
+   * @param texts the texts, one per end.
+   * @param placed the places left by the user, one per end, or empty.
+   * @param places the route, the nodes at its ends and the measure of the texts.
+   * @param side -1 to place them above the line, 1 below.
+   */
+  private static void endLabels(final Labels labels, final LabelKind kind, final List<String> texts,
+                                final List<Rectangle> placed, final EndPlaces places, final int side) {
     for (int index = 0; index < texts.size(); index++) {
-      final String text = texts.get(index);
-      if (text.isEmpty()) {
-        continue;
-      }
       final boolean last = index == texts.size() - 1 && texts.size() > 1;
-      final Point tip = last ? route.getLast() : route.getFirst();
-      final Point next = last ? route.get(route.size() - BEFORE_LAST) : route.get(1);
-      final double length = Math.max(1, tip.distance(next));
-      final double ux = (next.x() - tip.x()) / length;
-      final double uy = (next.y() - tip.y()) / length;
-      final double height = measurer.lineHeight(font);
-      final double before = (ux < 0 && Math.abs(ux) > Math.abs(uy)) ? measurer.width(text, font) : 0;
-      final Point anchor = new Point(tip.x() + ux * END_LABEL_OFFSET - uy * side * LABEL_GAP - before,
-                                     tip.y() + uy * END_LABEL_OFFSET + (side < 0 ? -height : LABEL_GAP));
-      labels.add(new Label(text, place(index < placed.size() ? placed.get(index) : null, text, anchor, font,
-                                       measurer), kind, index));
+      final Label label = endLabel(new Label(texts.get(index), index < placed.size() ? placed.get(index) : null, kind,
+                                             index), last, places, side);
+      (label.text().isEmpty() ? labels.slots() : labels.labels()).add(label);
     }
   }
+
+  /**
+   * Places the label of an end: where the user left it, otherwise beyond the end of the route, out of its node.
+   *
+   * @param wanted the text, the place left by the user ({@code null} or empty when there is none), the kind and the
+   *     index of the end of the label.
+   * @param last {@code true} for the label of the last end of the route, {@code false} for the first one.
+   * @param places the route, the nodes at its ends and the measure of the texts.
+   * @param side -1 to place it above the line, 1 below.
+   *
+   * @return the label, at its place.
+   */
+  private static Label endLabel(final Label wanted, final boolean last, final EndPlaces places, final int side) {
+    final List<Point> route = places.route();
+    final Point tip = last ? route.getLast() : route.getFirst();
+    final Point next = last ? route.get(route.size() - BEFORE_LAST) : route.get(1);
+    final double length = Math.max(1, tip.distance(next));
+    final Point direction = new Point((next.x() - tip.x()) / length, (next.y() - tip.y()) / length);
+    final Rectangle user = wanted.bounds();
+    final Rectangle bounds = place(user, wanted.text(), endAnchor(wanted.text(), tip, direction, places, side),
+                                   places.font(), places.measurer());
+    final boolean automatic = user == null || Doubles.isZero(user.width());
+    final Rectangle node = last ? places.last() : places.first();
+    return new Label(wanted.text(), automatic ? outside(bounds, node, direction) : bounds, wanted.kind(),
+                     wanted.end());
+  }
+
+  /**
+   * Returns the top left corner of a label of an end placed automatically: {@value #END_LABEL_OFFSET} beyond the end
+   * along the line, {@value #LABEL_GAP} beside it; a label whose line leaves towards the left, rather horizontally,
+   * ends there instead of starting there.
+   *
+   * @param text the text of the label.
+   * @param tip the end of the route.
+   * @param direction the unit direction of the line from the end, away from its node.
+   * @param places the measure of the texts.
+   * @param side -1 to place it above the line, 1 below.
+   *
+   * @return the corner.
+   */
+  private static Point endAnchor(final String text, final Point tip, final Point direction, final EndPlaces places,
+                                 final int side) {
+    final double ux = direction.x();
+    final double uy = direction.y();
+    final double height = places.measurer().lineHeight(places.font());
+    final double before = (ux < 0 && Math.abs(ux) > Math.abs(uy)) ? places.measurer().width(text, places.font()) : 0;
+    return new Point(tip.x() + ux * END_LABEL_OFFSET - uy * side * LABEL_GAP - before,
+                     tip.y() + uy * END_LABEL_OFFSET + (side < 0 ? -height : LABEL_GAP));
+  }
+
+
+  /**
+   * Slides a label placed automatically along the line, away from its node, by steps of {@value #SLIDE}, until it no
+   * longer overlaps the node, at most {@value #MAX_SLIDES} times.
+   *
+   * @param label the label.
+   * @param node the node at its end of the line.
+   * @param direction the unit direction of the line, away from the node.
+   *
+   * @return the label, out of the node.
+   */
+  private static Rectangle outside(final Rectangle label, final Rectangle node, final Point direction) {
+    Rectangle result = label;
+    for (int step = 0; step < MAX_SLIDES && result.intersects(node); step++) {
+      result = result.translate(direction.x() * SLIDE, direction.y() * SLIDE);
+    }
+    return result;
+  }
+
 
   /**
    * Returns the rectangle of a label: the one left by the user, resized to the text, or one at a point.
@@ -312,7 +419,8 @@ public final class LinkFigure {
   private static Rectangle place(final Rectangle placed, final String text, final Point fallback,
                                  final FontSpec font, final TextMeasurer measurer) {
     final Point location = (placed == null || Doubles.isZero(placed.width())) ? fallback : placed.location();
-    return new Rectangle(location.x(), location.y(), measurer.width(text, font), measurer.lineHeight(font));
+    return new Rectangle(location.x(), location.y(), text.isEmpty() ? SLOT_WIDTH : measurer.width(text, font),
+                         measurer.lineHeight(font));
   }
 
   /**
@@ -357,6 +465,30 @@ public final class LinkFigure {
    */
   public List<Label> labels() {
     return labels;
+  }
+
+  /**
+   * Returns the slots: the labels without text that the user can fill (the name of an association or of a dependency,
+   * a role), each {@value #SLOT_WIDTH} wide.
+   *
+   * @return the slots, unmodifiable.
+   */
+  public List<Label> slots() {
+    return slots;
+  }
+
+  /**
+   * Returns the point of the link to which a label belongs, where the line of a selected label points, as Slyum 5.x.
+   *
+   * @param label a label or a slot of this link.
+   *
+   * @return the middle of the route for the name, the end of the route for a role or a multiplicity.
+   */
+  public Point anchorOf(final Label label) {
+    if (label.kind() == LabelKind.NAME) {
+      return middle(points);
+    }
+    return label.end() == 0 ? points.getFirst() : points.getLast();
   }
 
   /**

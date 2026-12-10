@@ -1,5 +1,6 @@
 package ch.heig.sipa.slyum.app.diagram;
 
+import ch.heig.sipa.slyum.geometry.Dimension;
 import ch.heig.sipa.slyum.geometry.Point;
 import ch.heig.sipa.slyum.geometry.Rectangle;
 import ch.heig.sipa.slyum.geometry.Rgb;
@@ -28,6 +29,7 @@ import ch.heig.sipa.slyum.model.uml.Multiplicity;
 import ch.heig.sipa.slyum.model.uml.Type;
 import ch.heig.sipa.slyum.model.uml.UmlElement;
 import ch.heig.sipa.slyum.model.uml.ValidationError;
+import ch.heig.sipa.slyum.model.uml.ViewEntity;
 import ch.heig.sipa.slyum.render.uml.ClassDiagramFigures;
 import ch.heig.sipa.slyum.render.uml.DiagramStyle;
 import ch.heig.sipa.slyum.render.uml.EntityFigure;
@@ -39,6 +41,7 @@ import javafx.scene.Scene;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.RadioMenuItem;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextInputControl;
 import javafx.scene.input.ContextMenuEvent;
@@ -523,7 +526,7 @@ final class DiagramViewTest {
   void testResize(final FxRobot robot) {
     final Project project = twoClasses();
     final Entity a = project.getModel().getEntities().getFirst();
-    project.getDiagrams().getFirst().addNote(new Note("n", new Rectangle(LEFT, EMPTY, WIDTH, DRAG), Rgb.WHITE,
+    project.getDiagrams().getFirst().addNote(new Note(1, "n", new Rectangle(LEFT, EMPTY, WIDTH, DRAG), Rgb.WHITE,
                                                       List.of()));
     final DiagramView view = show(robot, project);
     click(robot, view, center(view, a));
@@ -754,8 +757,173 @@ final class DiagramViewTest {
   }
 
   /**
+   * A note of the project shown by another diagram is added to the visible part of the diagram, or where it is
+   * dropped from the tree, recorded and selected; a note shown is only selected; a drop of an unknown note or of a
+   * malformed one is refused (issue #116 of GitHub).
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Add to diagram: a note of another diagram is added to the visible part or where it is dropped")
+  void testAddExistingNote(final FxRobot robot) {
+    final Project project = twoClasses();
+    final Diagram diagram = project.getDiagrams().getFirst();
+    final Diagram other = project.addDiagram(new Diagram("Other"));
+    other.addNote(new Note(1, "First", new Rectangle(0, 0, WIDTH, DRAG), Rgb.WHITE, List.of()));
+    other.addNote(new Note(2, "Second", new Rectangle(0, 0, WIDTH, DRAG), Rgb.WHITE, List.of()));
+    final DiagramView view = show(robot, project);
+    final List<Object> results = new ArrayList<>();
+    robot.interact(() -> {
+      results.add(view.addExisting(other.getNotes().getFirst()));
+      results.add(view.drop(DiagramView.NOTE_PREFIX + 2, new Point(EMPTY, EMPTY)));
+      results.add(view.drop(DiagramView.NOTE_PREFIX + 2, new Point(EMPTY, EMPTY)));
+      results.add(view.drop(DiagramView.NOTE_PREFIX + UNKNOWN_ID, new Point(EMPTY, EMPTY)));
+      results.add(view.drop(DiagramView.NOTE_PREFIX + "x", new Point(EMPTY, EMPTY)));
+    });
+    assertAll(
+        () -> assertEquals(List.of(AddToDiagram.Result.ADDED, true, false, false, false), results),
+        () -> assertEquals(List.of("First", "Second"), diagram.getNotes().stream().map(Note::text).toList()),
+        () -> assertEquals(new Point(EMPTY, EMPTY).snap(diagram.getGridSize()),
+                           diagram.getNotes().getLast().bounds().location()),
+        () -> assertEquals(List.of(Selected.note(1)), view.selection()),
+        () -> assertEquals(List.of(diagram.getNotes().getLast()), view.selectedNotes()),
+        () -> assertEquals(List.of("action.add.existing", "action.add.existing"), recorded));
+  }
+
+  /**
+   * The roles and the cardinalities of an n-ary association are edited in place at its classes, as the text boxes of
+   * Slyum 5.x (issue 126 of GitLab); a click on one of them selects the association.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("N-ary association: the roles and the cardinalities are edited in place at its classes")
+  void testMultiLabels(final FxRobot robot) {
+    final Project project = twoClasses();
+    final ClassModel model = project.getModel();
+    final Diagram diagram = project.getDiagrams().getFirst();
+    final ClassEntity c = place(project, diagram, new ClassEntity(model.nextId(), "C"), LEFT, EMPTY);
+    final Multi multi = new Multi(model.nextId(), List.of(model.getEntities().getFirst(),
+                                                          model.getEntities().get(1), c));
+    multi.getRoles().get(1).setName("buyer");
+    model.add(multi);
+    diagram.putMulti(multi.getId(), new MultiLayout(new Rectangle(EMPTY, EMPTY, DRAG, DRAG), Rgb.BLACK, Map.of()));
+    final DiagramView view = show(robot, project);
+    for (final LinkFigure.LabelKind kind : List.of(LinkFigure.LabelKind.ROLE, LinkFigure.LabelKind.MULTIPLICITY)) {
+      final LinkFigure.Label label = view.figures().multiLines().get(multi.getId()).get(1).labels().stream()
+                                         .filter(item -> item.kind() == kind).findFirst().orElseThrow();
+      doubleClick(robot, view, label.bounds().center());
+      typeAndPress(robot, kind == LinkFigure.LabelKind.ROLE ? "seller" : "0..*", KeyCode.ENTER, false);
+    }
+    assertAll(
+        () -> assertEquals("seller", multi.getRoles().get(1).getName()),
+        () -> assertEquals("0..*", multi.getRoles().get(1).getMultiplicity().toString()),
+        () -> assertEquals(List.of(Selected.element(multi.getId())), view.selection()),
+        () -> assertEquals(List.of("action.edit.role", "action.edit.multiplicity"), recorded));
+  }
+
+  /**
+   * A role or a cardinality of an n-ary association is moved by a drag, as the label of a link (issue 126 of GitLab),
+   * and keeps its place when the diamond moves; the other labels stay placed automatically.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("N-ary association: a cardinality is moved by a drag and stays when the diamond moves")
+  void testMoveMultiLabel(final FxRobot robot) {
+    final Project project = twoClasses();
+    final ClassModel model = project.getModel();
+    final Diagram diagram = project.getDiagrams().getFirst();
+    final ClassEntity c = place(project, diagram, new ClassEntity(model.nextId(), "C"), LEFT, EMPTY);
+    final Entity b = model.getEntities().get(1);
+    final Multi multi = model.add(new Multi(model.nextId(), List.of(model.getEntities().getFirst(), b, c)));
+    diagram.putMulti(multi.getId(), new MultiLayout(new Rectangle(EMPTY, EMPTY, DRAG, DRAG), Rgb.BLACK, Map.of()));
+    final DiagramView view = show(robot, project);
+    final LinkFigure.Label label = view.figures().multiLines().get(multi.getId()).get(1).labels().stream()
+                                       .filter(item -> item.kind() == LinkFigure.LabelKind.MULTIPLICITY).findFirst()
+                                       .orElseThrow();
+    drag(robot, view, label.bounds().center(), label.bounds().center().translate(DRAG, DRAG));
+    final Rectangle moved = label.bounds().translate(DRAG, DRAG);
+    final Rectangle saved = diagram.multi(multi.getId()).orElseThrow().lines().get(b.getId()).multiplicities()
+                                   .getFirst();
+    final Point diamond = view.figures().diamonds().get(multi.getId()).center();
+    drag(robot, view, diamond, diamond.translate(DRAG, 0));
+    assertAll(
+        () -> assertEquals(moved.location(), saved.location()),
+        () -> assertEquals(moved.location(), view.figures().multiLines().get(multi.getId()).get(1).labels().stream()
+                                                 .filter(item -> item.kind() == LinkFigure.LabelKind.MULTIPLICITY)
+                                                 .findFirst().orElseThrow().bounds().location()),
+        () -> assertEquals(List.of("action.label", "action.move"), recorded));
+  }
+
+  /**
+   * As Slyum 5.x, the shadow of a new classifier follows the pointer, snapped to the grid, while the tool of a
+   * classifier is chosen; it is hidden when the pointer leaves the diagram, with another tool, and never shown with
+   * the cursor (issue 126 of GitLab).
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Slyum 5: the shadow of a new classifier follows the pointer while the tool of a classifier is chosen")
+  void testGhost(final FxRobot robot) {
+    final DiagramView view = show(robot, twoClasses());
+    final Point point = new Point(EMPTY + 3, TOP + 3);
+    mouse(robot, view, false, MouseEvent.MOUSE_MOVED, point);
+    final boolean cursor = view.ghost().isEmpty();
+    robot.interact(() -> view.toolProperty().set(Tool.INTERFACE));
+    mouse(robot, view, false, MouseEvent.MOUSE_MOVED, point);
+    final Optional<Rectangle> ghost = view.ghost();
+    mouse(robot, view, false, MouseEvent.MOUSE_EXITED, point);
+    final boolean exited = view.ghost().isEmpty();
+    mouse(robot, view, false, MouseEvent.MOUSE_EXITED, point);
+    mouse(robot, view, false, MouseEvent.MOUSE_MOVED, point);
+    robot.interact(() -> view.toolProperty().set(Tool.NOTE));
+    final boolean otherTool = view.ghost().isEmpty();
+    mouse(robot, view, false, MouseEvent.MOUSE_MOVED, point);
+    assertAll(
+        () -> assertTrue(cursor),
+        () -> assertEquals(Optional.of(Rectangle.of(point.snap(Diagram.DEFAULT_GRID),
+                                                    new Dimension(Ghost.WIDTH, Ghost.HEIGHT))), ghost),
+        () -> assertTrue(exited),
+        () -> assertTrue(otherTool),
+        () -> assertTrue(view.ghost().isEmpty()));
+  }
+
+  /**
+   * A click on the background ends the tool of the n-ary associations (issue 126 of GitLab): with fewer than three
+   * classes chosen it gives them up, with three or more it creates their association.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("N-ary association: a click on the background creates it from three classes, gives up with fewer")
+  void testMultiBackground(final FxRobot robot) {
+    final Project project = twoClasses();
+    final Diagram diagram = project.getDiagrams().getFirst();
+    final Entity a = project.getModel().getEntities().getFirst();
+    final Entity b = project.getModel().getEntities().getLast();
+    final ClassEntity c = place(project, diagram, new ClassEntity(project.getModel().nextId(), "C"), LEFT, EMPTY);
+    final DiagramView view = show(robot, project);
+    robot.interact(() -> view.toolProperty().set(Tool.MULTI));
+    click(robot, view, center(view, a));
+    click(robot, view, new Point(EMPTY, TOP));
+    final Tool given = view.toolProperty().get();
+    final boolean none = project.getModel().getRelations().isEmpty();
+    robot.interact(() -> view.toolProperty().set(Tool.MULTI));
+    for (final UmlElement clicked : List.of(a, b, c)) {
+      click(robot, view, center(view, clicked));
+    }
+    click(robot, view, new Point(EMPTY, TOP));
+    assertAll(
+        () -> assertEquals(Tool.CURSOR, given),
+        () -> assertTrue(none),
+        () -> assertEquals(List.of(a, b, c), ((Multi) project.getModel().getRelations().getFirst()).getEntities()),
+        () -> assertEquals(Tool.CURSOR, view.toolProperty().get()));
+  }
+
+  /**
    * As Slyum 5.x, the tool of the n-ary associations joins the classes clicked (a second click leaves one out; an
-   * interface or the background is ignored); Enter creates the association once three classes are chosen, its diamond
+   * interface is ignored); Enter creates the association once three classes are chosen, its diamond
    * at their centre, and selects it; Escape gives up the classes chosen.
    *
    * @param robot the TestFX robot.
@@ -779,7 +947,6 @@ final class DiagramViewTest {
     for (final UmlElement clicked : List.of(a, b, i, b, b)) {
       click(robot, view, center(view, clicked));
     }
-    click(robot, view, new Point(EMPTY, TOP));
     key(robot, view, KeyCode.ENTER, false);
     final boolean waiting = project.getModel().getRelations().isEmpty() && view.toolProperty().get() == Tool.MULTI;
     click(robot, view, center(view, c));
@@ -807,7 +974,7 @@ final class DiagramViewTest {
     final Project project = twoClasses();
     final Entity a = project.getModel().getEntities().getFirst();
     final Entity b = project.getModel().getEntities().getLast();
-    project.getDiagrams().getFirst().addNote(new Note("n", new Rectangle(LEFT, EMPTY, WIDTH, DRAG), Rgb.WHITE,
+    project.getDiagrams().getFirst().addNote(new Note(2, "n", new Rectangle(LEFT, EMPTY, WIDTH, DRAG), Rgb.WHITE,
                                                       List.of()));
     final DiagramView view = show(robot, project);
     final Point note = view.diagram().getNotes().getFirst().bounds().center();
@@ -972,7 +1139,7 @@ final class DiagramViewTest {
     diagram.putEdge(inheritance.getId(), EdgeLayout.of(Rgb.BLACK).withPoints(route));
     diagram.putEdge(inner.getId(), EdgeLayout.of(Rgb.BLACK).withPoints(route)
                                              .withLabels(null, List.of(role, role), List.of()));
-    diagram.addNote(new Note("n", new Rectangle(EMPTY, EMPTY, WIDTH, DRAG), Rgb.WHITE,
+    diagram.addNote(new Note(1, "n", new Rectangle(EMPTY, EMPTY, WIDTH, DRAG), Rgb.WHITE,
                              List.of(new Note.Link(a.getId(), EdgeLayout.of(Rgb.BLACK).withPoints(route)))));
     diagram.putMulti(multi.getId(), new MultiLayout(new Rectangle(EMPTY, EMPTY, DRAG, DRAG), Rgb.BLACK, Map.of()));
     final DiagramView view = show(robot, project);
@@ -1065,9 +1232,9 @@ final class DiagramViewTest {
     context(robot, view, center(view, e), "menu.delete");
     assertAll(
         () -> assertEquals(List.of(), nothing),
-        () -> assertEquals(List.of("Add an attribute", "Add an operation", "Abstract", "Adjust the width", "Duplicate",
-                                   "Arrange", "New note", "Colour…", "Default colour", "Hide from this diagram",
-                                   "Delete"), items),
+        () -> assertEquals(List.of("Add an attribute", "Add an operation", "Compartments", "Abstract",
+                                   "Adjust the width", "Duplicate", "Arrange", "New note", "Colour…", "Default colour",
+                                   "Hide from this diagram", "Delete"), items),
         () -> assertEquals("Add a literal", enumItems.getFirst()),
         () -> assertEquals("- size : int", a.getAttributes().getFirst().toText()),
         () -> assertEquals("grow", a.getMethods().getFirst().getName()),
@@ -1079,6 +1246,74 @@ final class DiagramViewTest {
                                                       "action.add.method", "action.edit.method", "action.add.value",
                                                       "action.edit.value", "action.adjust.width", "action.color",
                                                       "action.hide", "action.delete"))));
+  }
+
+  /**
+   * As the menu "View" of Slyum 5.x, the context menu of a class chooses the compartments it shows in the diagram
+   * (issue 126 of GitLab): those of the project, checked by default, or one of four choices, applied to the classes
+   * and interfaces selected; the other elements selected are left as they are.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("The context menu of a class chooses its compartments: the project's or one of four, as Slyum 5.x")
+  void testCompartmentsMenu(final FxRobot robot) {
+    final Project project = twoClasses();
+    final ClassModel model = project.getModel();
+    final Entity a = model.getEntities().getFirst();
+    final EnumEntity e = place(project, project.getDiagrams().getFirst(), new EnumEntity(model.nextId(), "E"), LEFT,
+                               EMPTY);
+    final DiagramView view = show(robot, project);
+    final double tall = view.figures().entities().get(a.getId()).bounds().height();
+    final List<String> choices = new ArrayList<>();
+    final List<Boolean> checked = new ArrayList<>();
+    robot.interact(() -> view.selection().setAll(Selected.element(a.getId()), Selected.element(e.getId())));
+    compartment(robot, view, center(view, a), "display.entities.NOTHING", choices, checked);
+    final EntityDisplay hidden = view.diagram().node(a.getId()).orElseThrow().display();
+    final double small = view.figures().entities().get(a.getId()).bounds().height();
+    final List<Boolean> after = new ArrayList<>();
+    compartment(robot, view, center(view, a), "display.entities.DEFAULT", new ArrayList<>(), after);
+    assertAll(
+        () -> assertEquals(List.of("As the project", "Attributes and operations", "Attributes only",
+                                   "Operations only", "Name only"), choices),
+        () -> assertEquals(List.of(true, false, false, false, false), checked),
+        () -> assertEquals(Optional.of(ViewEntity.NOTHING), hidden.compartments()),
+        () -> assertTrue(small < tall),
+        () -> assertEquals(List.of(false, false, false, false, true), after),
+        () -> assertTrue(view.diagram().node(a.getId()).orElseThrow().display().useDefault()),
+        () -> assertEquals(EntityDisplay.DEFAULT, view.diagram().node(e.getId()).orElseThrow().display()),
+        () -> assertEquals(List.of("action.compartments", "action.compartments"), recorded));
+  }
+
+  /**
+   * Opens the context menu at a point and chooses an item of its menu of the compartments.
+   *
+   * @param robot the TestFX robot.
+   * @param view the view.
+   * @param point the point, in the diagram.
+   * @param key the key of the text of the item chosen.
+   * @param texts receives the texts of the items.
+   * @param selected receives the states of the items before the choice.
+   */
+  private static void compartment(final FxRobot robot, final DiagramView view, final Point point, final String key,
+                                  final List<String> texts, final List<Boolean> selected) {
+    robot.interact(() -> view.canvas().fireEvent(new ContextMenuEvent(ContextMenuEvent.CONTEXT_MENU_REQUESTED,
+                                                                      point.x(), point.y(), point.x(), point.y(),
+                                                                      false, null)));
+    final ContextMenu menu = Window.getWindows().stream().filter(ContextMenu.class::isInstance)
+                                   .map(ContextMenu.class::cast).filter(Window::isShowing).findFirst().orElseThrow();
+    final Menu compartments = menu.getItems().stream().filter(Menu.class::isInstance).map(Menu.class::cast)
+                                  .filter(item -> TEXTS.getString("menu.compartments").equals(item.getText()))
+                                  .findFirst().orElseThrow();
+    for (final MenuItem item : compartments.getItems()) {
+      texts.add(item.getText());
+      selected.add(((RadioMenuItem) item).isSelected());
+    }
+    robot.interact(() -> {
+      compartments.getItems().stream().filter(item -> TEXTS.getString(key).equals(item.getText())).findFirst()
+                  .orElseThrow().fire();
+      menu.hide();
+    });
   }
 
   /**
@@ -1129,8 +1364,8 @@ final class DiagramViewTest {
     model.add(multi);
     diagram.putEdge(binary.getId(), EdgeLayout.of(Rgb.BLACK));
     diagram.putMulti(multi.getId(), new MultiLayout(new Rectangle(EMPTY, EMPTY, DRAG, DRAG), Rgb.BLACK, Map.of()));
-    diagram.addNote(new Note("n", new Rectangle(LEFT, EMPTY, WIDTH, DRAG), Rgb.WHITE, List.of()));
-    diagram.addNote(new Note("m", new Rectangle(LEFT, EMPTY + EMPTY, WIDTH, DRAG), Rgb.WHITE, List.of()));
+    diagram.addNote(new Note(1, "n", new Rectangle(LEFT, EMPTY, WIDTH, DRAG), Rgb.WHITE, List.of()));
+    diagram.addNote(new Note(2, "m", new Rectangle(LEFT, EMPTY + EMPTY, WIDTH, DRAG), Rgb.WHITE, List.of()));
     final DiagramView view = show(robot, project);
     robot.interact(() -> {
       view.selectAll();
@@ -1303,7 +1538,7 @@ final class DiagramViewTest {
                                                           model.getEntities().get(1), i));
     model.add(multi);
     diagram.putMulti(multi.getId(), new MultiLayout(new Rectangle(EMPTY, EMPTY, DRAG, DRAG), Rgb.BLACK, Map.of()));
-    diagram.addNote(new Note("n", new Rectangle(RIGHT, EMPTY, WIDTH, DRAG), Rgb.WHITE, List.of()));
+    diagram.addNote(new Note(1, "n", new Rectangle(RIGHT, EMPTY, WIDTH, DRAG), Rgb.WHITE, List.of()));
     final DiagramView view = show(robot, project);
     doubleClick(robot, view, line(view, i, EntityFigure.STEREOTYPE));
     final boolean stereotype = editor().isPresent();
@@ -1317,8 +1552,8 @@ final class DiagramViewTest {
         () -> assertFalse(stereotype),
         () -> assertFalse(diamond),
         () -> assertTrue(area),
-        () -> assertEquals(DiagramView.NOTE_EDITOR_WIDTH, field.getPrefWidth()),
-        () -> assertEquals(DiagramView.NOTE_EDITOR_HEIGHT, field.getPrefHeight()),
+        () -> assertEquals(InlineEdits.NOTE_EDITOR_WIDTH, field.getPrefWidth()),
+        () -> assertEquals(InlineEdits.NOTE_EDITOR_HEIGHT, field.getPrefHeight()),
         () -> assertTrue(editor().isEmpty()),
         () -> assertEquals(List.of("action.edit.note"), recorded));
   }
@@ -1340,13 +1575,14 @@ final class DiagramViewTest {
   }
 
   /**
-   * As in Slyum 5.x, a drag on a selected link bends it, a bend is moved by its handle, and a bend dropped on a
-   * classifier of the link is removed; a click without move changes nothing.
+   * As in Slyum 5.x, a drag on a link moves its segment as a whole, by steps of the grid, without adding a bend (issue
+   * 126 of GitLab); a bend is added by the context menu, moved by its handle, and removed when dropped on a classifier
+   * of the link; a click without move changes nothing.
    *
    * @param robot the TestFX robot.
    */
   @Test
-  @DisplayName("A drag on a selected link adds a bend; a bend moves, and is removed when dropped on a classifier")
+  @DisplayName("A drag on a link moves its segment, a bend is added by the menu, moved, and removed on a classifier")
   void testBend(final FxRobot robot) {
     final Project project = twoClasses();
     final ClassModel model = project.getModel();
@@ -1356,34 +1592,41 @@ final class DiagramViewTest {
     model.add(association);
     project.getDiagrams().getFirst().putEdge(association.getId(), EdgeLayout.of(Rgb.BLACK));
     final DiagramView view = show(robot, project);
-    final Point middle = LinkFigure.middle(drawn(view, association.getId()));
+    final List<Point> before = drawn(view, association.getId());
+    final Point middle = LinkFigure.middle(before);
     click(robot, view, middle);
     click(robot, view, middle);
     final boolean unchanged = view.diagram().edge(association.getId()).orElseThrow().points().isEmpty();
-    final Point bend = new Point(RIGHT - DRAG - DRAG, middle.y() + DRAG + DRAG);
-    drag(robot, view, middle, bend);
+    final double step = 2.0 * Diagram.DEFAULT_GRID;
+    drag(robot, view, middle, middle.translate(0, step));
+    final List<Point> shifted = drawn(view, association.getId());
+    final int stored = view.diagram().edge(association.getId()).orElseThrow().points().size();
+    context(robot, view, LinkFigure.middle(shifted), "menu.bend.add");
     final List<Point> bent = view.diagram().edge(association.getId()).orElseThrow().points();
-    final Point moved = bend.translate(DRAG, 0);
+    final Point moved = bent.get(1).translate(DRAG, DRAG);
     drag(robot, view, bent.get(1), moved);
     final Point placed = view.diagram().edge(association.getId()).orElseThrow().points().get(1);
     drag(robot, view, moved, center(view, b));
     assertAll(
         () -> assertTrue(unchanged),
-        () -> assertEquals(List.of(drawn(view, association.getId()).getFirst(), bend.snap(Diagram.DEFAULT_GRID),
-                                   drawn(view, association.getId()).getLast()), bent),
+        () -> assertEquals(List.of(before.getFirst().translate(0, step), before.getLast().translate(0, step)),
+                           shifted),
+        () -> assertEquals(2, stored),
+        () -> assertEquals(ONE_BEND, bent.size()),
         () -> assertEquals(moved.snap(Diagram.DEFAULT_GRID), placed),
         () -> assertEquals(2, view.diagram().edge(association.getId()).orElseThrow().points().size()),
-        () -> assertEquals(List.of("action.bend", "action.bend", "action.bend"), recorded));
+        () -> assertEquals(List.of("action.bend", "action.bend.add", "action.bend", "action.bend"), recorded));
   }
 
   /**
-   * A click selects the dashed line of an association class itself, not its class: it is bent like a relation, its
-   * context menu adds a bend, and it is coloured alone; it is neither hidden nor deleted alone, nor edited.
+   * A click selects the dashed line of an association class itself, not its class: a drag moves it like a relation,
+   * without bend, its context menu adds a bend, and it is coloured alone; it is neither hidden nor deleted alone, nor
+   * edited.
    *
    * @param robot the TestFX robot.
    */
   @Test
-  @DisplayName("The line of an association class is selected, bent and coloured alone, never deleted alone")
+  @DisplayName("The line of an association class is selected, moved and coloured alone, never deleted alone")
   void testAssociationClassBend(final FxRobot robot) {
     final Project project = twoClasses();
     final DiagramView view = show(robot, project);
@@ -1409,8 +1652,8 @@ final class DiagramViewTest {
     final Diagram diagram = view.diagram();
     assertAll(
         () -> assertEquals(List.of(Selected.line(id)), selected),
-        () -> assertEquals(ONE_BEND, bent),
-        () -> assertEquals(TWO_BENDS, diagram.edge(id).orElseThrow().points().size()),
+        () -> assertEquals(2, bent),
+        () -> assertEquals(ONE_BEND, diagram.edge(id).orElseThrow().points().size()),
         () -> assertTrue(items.contains(TEXTS.getString("menu.bend.add"))),
         () -> assertFalse(items.contains(TEXTS.getString("menu.delete"))),
         () -> assertFalse(items.contains(TEXTS.getString("menu.hide"))),
@@ -1435,14 +1678,14 @@ final class DiagramViewTest {
   }
 
   /**
-   * The lines of a note, to a classifier, to a link and to a diamond, are selected by a click and bent by a drag; the
-   * context menu removes a bend and deletes a line, the note staying; a line is coloured; a selection of a line that
-   * is no longer drawn is dropped.
+   * The lines of a note, to a classifier, to a link and to a diamond, are selected by a click and moved by a drag,
+   * without bend; the context menu adds and removes a bend and deletes a line, the note staying; a line is coloured;
+   * a selection of a line that is no longer drawn is dropped.
    *
    * @param robot the TestFX robot.
    */
   @Test
-  @DisplayName("The lines of a note are selected, bent, coloured and deleted")
+  @DisplayName("The lines of a note are selected, moved, bent by the menu, coloured and deleted")
   void testNoteLines(final FxRobot robot) {
     final Project project = twoClasses();
     final ClassModel model = project.getModel();
@@ -1456,7 +1699,7 @@ final class DiagramViewTest {
     final Multi multi = new Multi(model.nextId(), List.of(a, b, i));
     model.add(multi);
     diagram.putMulti(multi.getId(), new MultiLayout(new Rectangle(EMPTY, EMPTY, DRAG, DRAG), Rgb.BLACK, Map.of()));
-    diagram.addNote(new Note("n", new Rectangle(LEFT, EMPTY / 2, WIDTH, DRAG), Rgb.WHITE, List.of(
+    diagram.addNote(new Note(1, "n", new Rectangle(LEFT, EMPTY / 2, WIDTH, DRAG), Rgb.WHITE, List.of(
         new Note.Link(a.getId(), EdgeLayout.of(Rgb.BLACK)),
         new Note.Link(association.getId(), EdgeLayout.of(Rgb.BLACK)),
         new Note.Link(multi.getId(), EdgeLayout.of(Rgb.BLACK)))));
@@ -1474,6 +1717,8 @@ final class DiagramViewTest {
                                                  (to.x() - from.x()) / length * DRAG));
       bent.add(diagram.getNotes().getFirst().links().get(link).route().points().size());
     }
+    context(robot, view, LinkFigure.middle(noteLine(view, 0)), "menu.bend.add");
+    final int added = diagram.getNotes().getFirst().links().getFirst().route().points().size();
     final Point first = LinkFigure.middle(noteLine(view, 0).subList(0, 2));
     context(robot, view, first, "menu.bend.remove");
     final int straight = diagram.getNotes().getFirst().links().getFirst().route().points().size();
@@ -1487,7 +1732,8 @@ final class DiagramViewTest {
     assertAll(
         () -> assertEquals(List.of(Selected.noteLine(0, 0), Selected.noteLine(0, 1), Selected.noteLine(0, 2)),
                            selected),
-        () -> assertEquals(List.of(ONE_BEND, ONE_BEND, ONE_BEND), bent),
+        () -> assertEquals(List.of(2, 2, 2), bent),
+        () -> assertEquals(ONE_BEND, added),
         () -> assertEquals(2, straight),
         () -> assertEquals(CHOSEN, chosen),
         () -> assertFalse(items.contains(TEXTS.getString("menu.hide"))),

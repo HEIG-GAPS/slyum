@@ -101,4 +101,15 @@ final class MultiplicityTest {
         () -> assertEquals("3..5", new Multiplicity(THREE, FIVE).toString()));
   }
 
+  /**
+   * The usual multiplicities offered by the fields of the cardinalities are, in order, 1, 0..1, 0..* and 1..*
+   * (issue 126 of GitLab).
+   */
+  @Test
+  @DisplayName("Multiplicity: the usual values offered are 1, 0..1, 0..* and 1..*")
+  void testCommon() {
+    assertEquals(java.util.List.of("1", "0..1", "0..*", "1..*"),
+                 Multiplicity.COMMON.stream().map(Multiplicity::toString).toList());
+  }
+
 }

@@ -24,6 +24,7 @@ import ch.heig.sipa.slyum.model.uml.ModelException;
 import ch.heig.sipa.slyum.model.uml.Multi;
 import ch.heig.sipa.slyum.model.uml.Relation;
 import ch.heig.sipa.slyum.model.uml.SimpleEntity;
+import ch.heig.sipa.slyum.model.uml.ViewEntity;
 import ch.heig.sipa.slyum.render.uml.EntityFigure;
 import ch.heig.sipa.slyum.render.uml.LinkFigure;
 
@@ -40,9 +41,10 @@ import java.util.function.Function;
 
 /**
  * The actions of a {@link DiagramView} on its selection, run from the menus, the tool bar and the context menu: the
- * width and the colour, hiding, duplicating and deleting, as Slyum 5.x; the alignment ({@link Align}) and the order of
- * drawing ({@link ZOrder}); the reversal of a relation; a note attached to an element; the flags and the order of a
- * member; the zoom on the selection; the overrides and implementations of a generalization ({@link Overrides}).
+ * width, the compartments shown and the colour, hiding, duplicating and deleting, as Slyum 5.x; the alignment
+ * ({@link Align}) and the order of drawing ({@link ZOrder}); the reversal of a relation; a note attached to an
+ * element; the flags and the order of a member; the zoom on the selection; the overrides and implementations of a
+ * generalization ({@link Overrides}).
  *
  * <p>Each action changes the project of the view, then records itself ({@link DiagramView#recordAction}), so that it
  * is one step of the history; a change refused by the model is explained ({@link DiagramView#refuse}) and records
@@ -104,6 +106,24 @@ public final class SelectionActions {
                   node.bounds().height()))))));
     }
     view.recordAction("action.adjust.width");
+  }
+
+  /**
+   * Shows other compartments of the selected classes and interfaces, as the menu "View" of Slyum 5.x (issue 126 of
+   * GitLab); the other elements of the selection are left as they are.
+   *
+   * @param compartments the attributes and the operations shown, or {@code null} to follow the display of the
+   *     project.
+   */
+  public void showCompartments(final ViewEntity compartments) {
+    final Diagram diagram = view.diagram();
+    for (final Selected selected : view.elements()) {
+      if (view.project().getModel().find(selected.id()).orElse(null) instanceof SimpleEntity) {
+        diagram.node(selected.id()).ifPresent(node -> diagram.putNode(
+            selected.id(), node.withDisplay(node.display().withCompartments(compartments))));
+      }
+    }
+    view.recordAction("action.compartments");
   }
 
   /**
@@ -183,14 +203,15 @@ public final class SelectionActions {
   }
 
   /**
-   * Hides the selected elements from this diagram, they stay in the model and in the other diagrams, and removes the
-   * selected notes; a line is not hidden alone.
+   * Hides the selected elements and notes from this diagram, they stay in the model and in the other diagrams; a line
+   * is not hidden alone.
    */
   public void hideSelection() {
     final List<Selected> selected = List.copyOf(view.selection());
     final List<Selected> elements = view.elements();
     view.selection().clear();
-    removeNotes(selected);
+    selected.stream().filter(item -> item.is(Selected.Kind.NOTE)).map(Selected::note)
+            .sorted(Comparator.reverseOrder()).forEach(view.diagram()::removeNote);
     elements.forEach(item -> view.diagram().hide(item.id()));
     view.recordAction("action.hide");
   }
@@ -208,35 +229,25 @@ public final class SelectionActions {
   }
 
   /**
-   * Deletes the selected elements from the model (and so from every diagram), the selected notes and the selected
-   * lines of notes; the line of an association class is not deleted alone.
+   * Deletes the selected elements from the model, the selected notes and the selected lines of notes from the project
+   * (and so from every diagram); the line of an association class is not deleted alone.
    */
   public void deleteSelection() {
     final Diagram diagram = view.diagram();
     final List<Selected> selected = List.copyOf(view.selection());
     final List<Selected> elements = view.elements();
     view.selection().clear();
-    selected.stream().filter(item -> item.is(Selected.Kind.NOTE_LINE))
-            .sorted(Comparator.comparingInt(Selected::link).reversed()).forEach(item -> {
-              final Note note = diagram.getNotes().get(item.note());
-              final List<Note.Link> links = new ArrayList<>(note.links());
-              links.remove(item.link());
-              diagram.setNote(item.note(), note.withLinks(links));
-            });
-    removeNotes(selected);
-    elements.stream().map(item -> view.project().getModel().find(item.id())).flatMap(Optional::stream)
-            .forEach(view.project().getModel()::remove);
+    final Project project = view.project();
+    final List<Note> notes = diagram.getNotes();
+    final List<Map.Entry<Integer, Integer>> lines = selected.stream().filter(item -> item.is(Selected.Kind.NOTE_LINE))
+        .map(item -> Map.entry(notes.get(item.note()).id(),
+                               notes.get(item.note()).links().get(item.link()).elementId())).toList();
+    lines.forEach(line -> project.detachNote(line.getKey(), line.getValue()));
+    selected.stream().filter(item -> item.is(Selected.Kind.NOTE)).map(item -> notes.get(item.note()).id())
+            .forEach(project::removeNote);
+    elements.stream().map(item -> project.getModel().find(item.id())).flatMap(Optional::stream)
+            .forEach(project.getModel()::remove);
     view.recordAction("action.delete");
-  }
-
-  /**
-   * Removes the selected notes from the diagram, the last one first so that the positions stay valid.
-   *
-   * @param selected the selection.
-   */
-  private void removeNotes(final List<Selected> selected) {
-    selected.stream().filter(item -> item.is(Selected.Kind.NOTE)).map(Selected::note)
-            .sorted(Comparator.reverseOrder()).forEach(view.diagram()::removeNote);
   }
 
   // *******************************************************************************************************************
@@ -333,8 +344,9 @@ public final class SelectionActions {
         .or(() -> view.lineOf(element).map(link -> Rectangle.of(LinkFigure.middle(link.points()), Dimension.EMPTY)))
         .orElse(Rectangle.EMPTY);
     final Rectangle bounds = Rectangle.of(view.snap(new Point(near.maxX() + NOTE_GAP, near.y())), NEW_NOTE);
-    final int index = view.diagram().addNote(new Note(
-        "", bounds, DiagramView.NEW_NOTE_COLOR, List.of(new Note.Link(id, EdgeLayout.of(DiagramView.NEW_LINK_COLOR)))));
+    final List<Note.Link> link = List.of(new Note.Link(id, EdgeLayout.of(DiagramView.NEW_LINK_COLOR)));
+    final int index = view.diagram().addNote(new Note(view.project().nextNoteId(), "", bounds,
+                                                      DiagramView.NEW_NOTE_COLOR, link));
     view.recordAction("action.add.note");
     view.selection().setAll(Selected.note(index));
     view.edit(bounds.center());

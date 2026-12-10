@@ -71,6 +71,10 @@ final class ProjectReader {
   /** The attribute holding the identifier of an element of the model shown or linked. */
   private static final String ELEMENT = "element";
 
+  /** The format version of the document read. */
+  private final int formatVersion;
+  /** The number of notes without identifier read, in a document of version 1, whose identifiers are given in order. */
+  private int unnamedNotes;
   /** The project being built. */
   private final Project project;
   /** The model of the project. */
@@ -80,8 +84,10 @@ final class ProjectReader {
    * Prepares the reading of a project.
    *
    * @param name the name of the project.
+   * @param formatVersion the format version of the document.
    */
-  private ProjectReader(final String name) {
+  private ProjectReader(final String name, final int formatVersion) {
+    this.formatVersion = formatVersion;
     project = new Project(name);
     model = project.getModel();
   }
@@ -102,7 +108,7 @@ final class ProjectReader {
     if (version.length() > MAX_VERSION_DIGITS || Integer.parseInt(version) > ProjectFormat.FORMAT_VERSION) {
       throw new FileFormatException(FormatError.UNSUPPORTED_VERSION);
     }
-    final ProjectReader reader = new ProjectReader(root.attributes().get("name"));
+    final ProjectReader reader = new ProjectReader(root.attributes().get("name"), Integer.parseInt(version));
     try {
       reader.project(root);
     } catch (final IllegalArgumentException | ClassCastException e) {
@@ -302,12 +308,31 @@ final class ProjectReader {
       diagram.putMulti(id, new MultiLayout(bounds(child), color(child), lines));
     }
     for (final XmlNode child : node.children("note")) {
-      diagram.addNote(new Note(child.child("text").orElseThrow().text(), bounds(child), color(child),
+      diagram.addNote(new Note(noteId(child), child.child("text").orElseThrow().text(), bounds(child), color(child),
                                child.children("link").stream()
                                     .map(link -> new Note.Link(find(integer(link, ELEMENT)).getId(), route(link)))
                                     .toList()));
     }
     return diagram;
+  }
+
+  /**
+   * Reads the identifier of a note: its attribute {@code id} from the format version {@value ProjectFormat#NOTE_IDS};
+   * in a document of version 1, where the notes belong to their diagram, the next number from 1, so that each note
+   * is a note of its own.
+   *
+   * @param node the element {@code note}.
+   *
+   * @return the identifier.
+   *
+   * @throws IllegalArgumentException if the identifier is missing from a document of version 2 or later.
+   */
+  private int noteId(final XmlNode node) {
+    if (formatVersion < ProjectFormat.NOTE_IDS) {
+      unnamedNotes++;
+      return unnamedNotes;
+    }
+    return integer(node, "id");
   }
 
   /**

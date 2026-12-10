@@ -1,5 +1,6 @@
 package ch.heig.sipa.slyum.model.project;
 
+import ch.heig.sipa.slyum.geometry.Point;
 import ch.heig.sipa.slyum.geometry.Rectangle;
 import ch.heig.sipa.slyum.geometry.Rgb;
 import ch.heig.sipa.slyum.model.uml.AggregationKind;
@@ -192,7 +193,7 @@ final class ProjectTest {
                                                        EntityDisplay.DEFAULT));
       }
       diagram.putEdge(writes.getId(), EdgeLayout.of(Rgb.BLACK));
-      diagram.addNote(new Note("Note", new Rectangle(SIZE, SIZE, SIZE, SIZE), Rgb.WHITE,
+      diagram.addNote(new Note(1, "Note", new Rectangle(SIZE, SIZE, SIZE, SIZE), Rgb.WHITE,
                                List.of(new Note.Link(writes.getId(), EdgeLayout.of(Rgb.BLACK)),
                                        new Note.Link(author.getId(), EdgeLayout.of(Rgb.BLACK)))));
     }
@@ -202,6 +203,49 @@ final class ProjectTest {
         () -> assertTrue(diagram.getEdges().isEmpty()),
         () -> assertEquals(List.of(author.getId()),
                            diagram.getNotes().getFirst().links().stream().map(Note.Link::elementId).toList()))));
+  }
+
+
+  /**
+   * The copies of a note in the diagrams share its text and its attachments: changing the text, attaching or detaching
+   * an element changes every copy, a copy keeping its own lines; removing it removes every copy (issue #116 of
+   * GitHub).
+   */
+  @Test
+  @DisplayName("Project: the copies of a note in the diagrams share its text and its attachments")
+  void testSharedNotes() {
+    final Project project = new Project("Library");
+    final Diagram first = project.addDiagram(new Diagram("Overview"));
+    final Diagram second = project.addDiagram(new Diagram("Detail"));
+    final Diagram third = project.addDiagram(new Diagram("Other"));
+    final int none = project.nextNoteId();
+    final Note.Link routed = new Note.Link(2, new EdgeLayout(Rgb.BLACK, List.of(new Point(1, 1), new Point(2, 2)),
+                                                             null, List.of(), List.of()));
+    first.addNote(new Note(none, "Note", new Rectangle(0, 0, SIZE, SIZE), Rgb.WHITE, List.of(routed)));
+    second.addNote(new Note(none, "Note", new Rectangle(SIZE, 0, SIZE, SIZE), Rgb.BLACK, List.of()));
+    third.addNote(new Note(none + 1, "Other", new Rectangle(0, 0, SIZE, SIZE), Rgb.WHITE, List.of()));
+    project.setNoteText(none, "Shared");
+    project.attachNote(none, 2, Rgb.WHITE);
+    final List<Note.Link> attached = second.getNotes().getFirst().links();
+    final int next = project.nextNoteId();
+    assertAll(
+        () -> assertEquals(1, none),
+        () -> assertEquals(none + 2, next),
+        () -> assertEquals(List.of("Shared", "Other"), project.getNotes().stream().map(Note::text).toList()),
+        () -> assertEquals(Rgb.WHITE, project.note(none).orElseThrow().color()),
+        () -> assertTrue(project.note(none + 2).isEmpty()),
+        () -> assertEquals("Shared", second.getNotes().getFirst().text()),
+        () -> assertEquals(List.of(routed), first.getNotes().getFirst().links()),
+        () -> assertEquals(List.of(new Note.Link(2, EdgeLayout.of(Rgb.WHITE))), attached),
+        () -> assertEquals("Other", third.getNotes().getFirst().text()));
+    project.detachNote(none, 2);
+    final boolean detached = first.getNotes().getFirst().links().isEmpty()
+                             && second.getNotes().getFirst().links().isEmpty();
+    project.removeNote(none);
+    assertAll(
+        () -> assertTrue(detached),
+        () -> assertTrue(first.getNotes().isEmpty() && second.getNotes().isEmpty()),
+        () -> assertEquals(1, third.getNotes().size()));
   }
 
 }

@@ -1,5 +1,6 @@
 package ch.heig.sipa.slyum.model.project;
 
+import ch.heig.sipa.slyum.geometry.Rgb;
 import ch.heig.sipa.slyum.model.uml.ClassDisplay;
 import ch.heig.sipa.slyum.model.uml.ClassModel;
 import ch.heig.sipa.slyum.model.uml.ModelListener;
@@ -7,9 +8,13 @@ import ch.heig.sipa.slyum.model.uml.UmlElement;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.TreeMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
+import java.util.function.ObjIntConsumer;
 
 /**
  * A project of Slyum: its name, its description, its model and its diagrams.
@@ -17,6 +22,10 @@ import java.util.function.Consumer;
  * <p>Today a project holds one class model of UML 1.4 ({@link ClassModel}) and the class diagrams showing it; the
  * other notations of the roadmap (AGENTS.md §1) will add their models. When an element is removed from the model,
  * every diagram stops showing it.</p>
+ *
+ * <p>The notes belong to the project too (issue #116 of GitHub): each diagram that shows a note holds a copy of it
+ * ({@link Note}), and the project keeps the text and the attachments of the copies of a note equal
+ * ({@link #setNoteText}, {@link #attachNote}, {@link #detachNote}); a note exists as long as a diagram shows it.</p>
  *
  * <p>Every change of the project, of its model or of a diagram is reported to the listeners of the project
  * ({@link #addListener}): the window marks the project as modified, the history records it.</p>
@@ -73,7 +82,10 @@ public final class Project {
        */
       @Override
       public void elementRemoved(final UmlElement element) {
-        diagrams.forEach(diagram -> diagram.hide(element.getId()));
+        diagrams.forEach(diagram -> {
+          diagram.hide(element.getId());
+          diagram.detach(element.getId());
+        });
         changed();
       }
 
@@ -280,6 +292,108 @@ public final class Project {
     }
     diagrams.add(index, diagram);
     changed();
+  }
+
+  // *******************************************************************************************************************
+  // Notes
+  // *******************************************************************************************************************
+
+  /**
+   * Returns the notes of the project: one copy of each note shown by a diagram, the one of the first diagram that
+   * shows it.
+   *
+   * @return the notes, by increasing identifier, unmodifiable.
+   */
+  public List<Note> getNotes() {
+    final Map<Integer, Note> notes = new TreeMap<>();
+    diagrams.forEach(diagram -> diagram.getNotes().forEach(note -> notes.putIfAbsent(note.id(), note)));
+    return List.copyOf(notes.values());
+  }
+
+  /**
+   * Returns a note of the project.
+   *
+   * @param id the identifier of the note.
+   *
+   * @return the copy of the first diagram that shows it, or nothing if no diagram shows it.
+   */
+  public Optional<Note> note(final int id) {
+    return diagrams.stream().flatMap(diagram -> diagram.getNotes().stream()).filter(note -> note.id() == id)
+                   .findFirst();
+  }
+
+  /**
+   * Returns the identifier of a new note.
+   *
+   * @return one more than the greatest identifier of the notes of the diagrams, 1 without note.
+   */
+  public int nextNoteId() {
+    return diagrams.stream().flatMap(diagram -> diagram.getNotes().stream()).mapToInt(Note::id).max().orElse(0) + 1;
+  }
+
+  /**
+   * Changes the text of a note in every diagram that shows it.
+   *
+   * @param id the identifier of the note.
+   * @param text the new text.
+   *
+   * @throws NullPointerException if the text is {@code null}.
+   */
+  public void setNoteText(final int id, final String text) {
+    Objects.requireNonNull(text, "text");
+    eachCopy(id, (diagram, index) -> diagram.setNote(index, diagram.getNotes().get(index).withText(text)));
+  }
+
+  /**
+   * Attaches a note to an element in every diagram that shows the note: each copy gets a straight line to the
+   * element, drawn by the diagrams that show the element too; a copy already attached keeps its line.
+   *
+   * @param id the identifier of the note.
+   * @param elementId the identifier of the element.
+   * @param color the colour of the new lines.
+   */
+  public void attachNote(final int id, final int elementId, final Rgb color) {
+    eachCopy(id, (diagram, index) -> {
+      final Note note = diagram.getNotes().get(index);
+      if (!note.isAttachedTo(elementId)) {
+        final List<Note.Link> links = new ArrayList<>(note.links());
+        links.add(new Note.Link(elementId, EdgeLayout.of(color)));
+        diagram.setNote(index, note.withLinks(links));
+      }
+    });
+  }
+
+  /**
+   * Detaches a note from an element in every diagram that shows the note.
+   *
+   * @param id the identifier of the note.
+   * @param elementId the identifier of the element.
+   */
+  public void detachNote(final int id, final int elementId) {
+    eachCopy(id, (diagram, index) -> {
+      final Note note = diagram.getNotes().get(index);
+      diagram.setNote(index, note.withLinks(note.links().stream().filter(link -> link.elementId() != elementId)
+                                                .toList()));
+    });
+  }
+
+  /**
+   * Removes a note from every diagram that shows it.
+   *
+   * @param id the identifier of the note.
+   */
+  public void removeNote(final int id) {
+    eachCopy(id, Diagram::removeNote);
+  }
+
+  /**
+   * Runs an action on the copy of a note in each diagram that shows it.
+   *
+   * @param id the identifier of the note.
+   * @param action receives a diagram and the position of the note in it.
+   */
+  private void eachCopy(final int id, final ObjIntConsumer<Diagram> action) {
+    diagrams.forEach(diagram -> diagram.indexOfNote(id).ifPresent(index -> action.accept(diagram, index)));
   }
 
   /**

@@ -183,7 +183,7 @@ final class ClassDiagramFiguresTest {
       diagram.putEdge(id, EdgeLayout.of(COLOR));
     }
     final EdgeLayout route = EdgeLayout.of(COLOR);
-    diagram.addNote(new Note("Remember", new Rectangle(FAR, 0, WIDTH, NOTE_HEIGHT), Rgb.WHITE,
+    diagram.addNote(new Note(1, "Remember", new Rectangle(FAR, 0, WIDTH, NOTE_HEIGHT), Rgb.WHITE,
                              List.of(new Note.Link(READER, route), new Note.Link(SALE, route),
                                      new Note.Link(OWNS, route), new Note.Link(HIDDEN, route))));
     return diagram;
@@ -445,7 +445,7 @@ final class ClassDiagramFiguresTest {
         () -> assertEquals("borrows", texts.name()),
         () -> assertEquals(List.of(binary.getFirst().toText(), ""), texts.roles()),
         () -> assertEquals(List.of("1", Multiplicity.ZERO_OR_MORE.toString()), texts.multiplicities()),
-        () -> assertEquals(new LinkFigure.Texts("use", List.of(), List.of()),
+        () -> assertEquals(new LinkFigure.Texts("use", List.of(), List.of(), true),
                            ClassDiagramFigures.texts(new Dependency(DEPENDENCY, first, second))),
         () -> assertEquals(LinkFigure.Texts.NONE,
                            ClassDiagramFigures.texts(new Inheritance(GENERALIZATION, first, second))));

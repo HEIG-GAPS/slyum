@@ -485,6 +485,7 @@ final class ProjectWriter {
     }
     for (final Note note : diagram.getNotes()) {
       xml.writeStartElement("note");
+      xml.writeAttribute("id", String.valueOf(note.id()));
       bounds(note.bounds());
       color(note.color());
       xml.writeStartElement("text");

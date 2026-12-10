@@ -174,8 +174,9 @@ two toolkits never run together.
 ### Pre-releases
 
 As soon as the application starts and opens, edits and saves a project (end of phase 4), pre-releases are published
-on GitHub ([`AGENTS.md`](../AGENTS.md) §7): `slyum-6.0.0-alpha.N` while features of 5.x are missing, then
-`-beta.N` once every feature is there, then `-rc.N`. Each one is tagged on GitLab (protected tag), published by
+on GitHub ([`AGENTS.md`](../AGENTS.md) §7): `slyum-6.0.0-alpha.N` while features of 5.x are missing, up to
+`alpha.4`, the last alpha (decided 2026-12-10); then `-beta.N`, from `beta.1`, which bring the class diagram to a
+100 % conformance with UML 2.5.1; then `-rc.N`; 6.0.0 is released once the class diagram is conformant. Each one is tagged on GitLab (protected tag), published by
 `github_sync`, built by `release.yml` and marked as a pre-release on GitHub, with notes warning that the converted
 `.sly` files no longer open in Slyum 5.x.
 
@@ -231,18 +232,19 @@ on GitHub ([`AGENTS.md`](../AGENTS.md) §7): `slyum-6.0.0-alpha.N` while feature
 ## 7. Roadmap after the migration
 
 Decided by the maintainer on 2026-11-29, MADS added on 2026-12-01, the step "UML 1.4 complete" dropped on
-2026-12-07 for the latest version of UML ([`AGENTS.md`](../AGENTS.md) §1). Each step starts
+2026-12-07 for the latest version of UML, the versions fixed on 2026-12-10 (the entity-relationship diagrams before
+MADS) ([`AGENTS.md`](../AGENTS.md) §1). Each step starts
 with the table of the rules of its notation in [`AGENTS.md`](../AGENTS.md) §2, citing its source of truth; the details
 of each step are specified with the maintainer before it starts.
 
-| Step | Content | Prerequisites |
-|---|---|---|
-| R1 — Projects | Project explorer (models, diagrams), several diagrams per project, a model element shown in several diagrams, diagram of a given type created from the project; started: the diagrams form a flat typed list (decided 2026-12-01), each with its `DiagramType` (notation and kind) saved in the project format and shown as a tag in the tree, the UML 1.4 class diagram being the only type yet | Phases 1–4 (model `model.project`, project format) |
-| R2 — UML 2.5.1 | The latest version of UML, followed by Slyum (decided 2026-12-07): the model `model.uml` brought to UML 2.5.1; the class diagram first, the UML 1.4 class diagrams (`.slyum` and `.sly`) converted when they are opened, without loss, the corrections listed to the user (place of the multiplicity of an attribute, keywords of dependency removed by 2.5.1); then the other structure diagrams (object, package, composite structure, component, deployment, profile) and the behaviour diagrams (use case, activity, state machine, sequence, communication, timing, interaction overview), none of them in UML 1.4 | R1; notations of UML 1.4 to keep, fixed by the maintainer |
-| R3 — Merise | Model `model.merise`: MCD (entities, associations, cardinalities, CIF), MLD and MPD derived from the MCD, treatment models (MCT, MOT); generation of SQL if requested | R1; source of truth fixed |
-| R4 — PowerDesigner import | Importers of the conceptual and physical models of PowerDesigner into a Merise project | R3; formats and versions fixed |
-| R5 — MADS | Model `model.mads`, in the notation of the reference work fixed by the maintainer; its types of diagram added to `DiagramType` | R1; source of truth fixed |
-| R6 — Entity-relationship | Model `model.er`: entities, relationships, attributes, keys, cardinalities, weak entities, in the notation of the reference fixed | R1; source of truth fixed |
+| Step | Content | Prerequisites | Version |
+|---|---|---|---|
+| R1 — Projects | Project explorer (models, diagrams), several diagrams per project, a model element shown in several diagrams, diagram of a given type created from the project; started: the diagrams form a flat typed list (decided 2026-12-01), each with its `DiagramType` (notation and kind) saved in the project format and shown as a tag in the tree, the UML 1.4 class diagram being the only type yet | Phases 1–4 (model `model.project`, project format) | 6.0.0 |
+| R2 — UML 2.5.1 | The latest version of UML, followed by Slyum (decided 2026-12-07): the model `model.uml` brought to UML 2.5.1; the class diagram first, the UML 1.4 class diagrams (`.slyum` and `.sly`) converted when they are opened, without loss, the corrections listed to the user (place of the multiplicity of an attribute, keywords of dependency removed by 2.5.1); then the other structure diagrams (object, package, composite structure, component, deployment, profile) and the behaviour diagrams (use case, activity, state machine, sequence, communication, timing, interaction overview), none of them in UML 1.4 | R1; notations of UML 1.4 to keep, fixed by the maintainer | 6.0.0 (class diagram, the betas), 6.1.0 (the other diagrams) |
+| R3 — Merise | Model `model.merise`: MCD (entities, associations, cardinalities, CIF), MLD and MPD derived from the MCD, treatment models (MCT, MOT); generation of SQL if requested | R1; source of truth fixed | 6.2.0 |
+| R4 — PowerDesigner import | Importers of the conceptual and physical models of PowerDesigner into a Merise project | R3; formats and versions fixed | 6.2.0 |
+| R5 — Entity-relationship | Model `model.er`: entities, relationships, attributes, keys, cardinalities, weak entities, in the notation of the reference fixed | R1; source of truth fixed | 6.3.0 |
+| R6 — MADS | Model `model.mads`, in the notation of the reference work fixed by the maintainer; its types of diagram added to `DiagramType` | R1; source of truth fixed | 6.4.0 |
 
 ---
 
@@ -274,7 +276,7 @@ cited in `changelog.md`: the release workflow closes the open issues cited in th
 | #108 | Notes on several lines | Fixed: a note is edited in a text area (Shortcut+Enter validates) and drawn line by line; formatted text (bold, lists) not planned |
 | #113 | Search of the elements | Done in phase 3: Ctrl+F searches the current diagram, F3 or Ctrl+G the next result ([`DESIGN.md`](../DESIGN.md) §10); the conflict with the shortcut of the PDF export of 5.x disappears |
 | #115 | Automatic width of a classifier | Fixed: the height follows the content, the width grows after an edition when a text no longer fits (never narrowed automatically); "Adjust the width" kept |
-| #116 | Notes shared between diagrams | Roadmap R1 (projects): a note becomes an element of the project that several diagrams may show |
+| #116 | Notes shared between diagrams | Fixed in 6.0.0-alpha.4: a note belongs to the project and may be shown by several diagrams, with the same text and attachments (format version 2); cited in `changelog.md`, to be closed by the release |
 | #117 | Reset the colour of an element | Fixed: context menu "Default colour" |
 | #119 | Removing a class from a view deleted its relations from the project | Fixed by the separation of "Hide from this diagram" (the element stays in the project) and "Delete" (from the project, every diagram); when the element is shown by other diagrams, Delete asks which one is meant (phase 3) |
 | #122 | The constant attributes lost when a file is opened again | Fixed: Slyum 5.x wrote `const="false"` for every attribute (the field of its superclass); the project format saves `constant`, tested by the round trip; the files already damaged by 5.x cannot be recovered |

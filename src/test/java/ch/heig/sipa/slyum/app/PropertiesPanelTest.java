@@ -1,6 +1,9 @@
 package ch.heig.sipa.slyum.app;
 
+import ch.heig.sipa.slyum.geometry.Rectangle;
+import ch.heig.sipa.slyum.geometry.Rgb;
 import ch.heig.sipa.slyum.model.project.Diagram;
+import ch.heig.sipa.slyum.model.project.NodeLayout;
 import ch.heig.sipa.slyum.model.project.Project;
 import ch.heig.sipa.slyum.model.uml.AggregationKind;
 import ch.heig.sipa.slyum.model.uml.Attribute;
@@ -8,12 +11,15 @@ import ch.heig.sipa.slyum.model.uml.Binary;
 import ch.heig.sipa.slyum.model.uml.ClassEntity;
 import ch.heig.sipa.slyum.model.uml.ClassModel;
 import ch.heig.sipa.slyum.model.uml.Dependency;
+import ch.heig.sipa.slyum.model.uml.Entity;
+import ch.heig.sipa.slyum.model.uml.EntityDisplay;
 import ch.heig.sipa.slyum.model.uml.EnumEntity;
 import ch.heig.sipa.slyum.model.uml.EnumValue;
 import ch.heig.sipa.slyum.model.uml.Inheritance;
 import ch.heig.sipa.slyum.model.uml.InterfaceEntity;
 import ch.heig.sipa.slyum.model.uml.Method;
 import ch.heig.sipa.slyum.model.uml.ModelListener;
+import ch.heig.sipa.slyum.model.uml.Multi;
 import ch.heig.sipa.slyum.model.uml.Navigation;
 import ch.heig.sipa.slyum.model.uml.Parameter;
 import ch.heig.sipa.slyum.model.uml.ParametersView;
@@ -48,6 +54,7 @@ import org.testfx.framework.junit5.Start;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -256,6 +263,44 @@ final class PropertiesPanelTest {
   }
 
   /**
+   * The form of a class or an interface shown in a diagram chooses the compartments it shows there, as its context
+   * menu (issue 126 of GitLab): those of the project, or one of the four choices; an enumeration has no such choice.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("The form of a class shown in a diagram chooses its compartments: the project's or one of four")
+  void testCompartments(final FxRobot robot) {
+    final Project project = new Project("P");
+    final ClassModel model = project.getModel();
+    final Diagram diagram = project.addDiagram(new Diagram("Domain"));
+    final ClassEntity a = new ClassEntity(model.nextId(), "A");
+    final EnumEntity e = new EnumEntity(model.nextId(), "E");
+    model.add(a);
+    model.add(e);
+    diagram.putNode(a.getId(), new NodeLayout(new Rectangle(0, 0, 0, 0), Rgb.WHITE, EntityDisplay.DEFAULT));
+    diagram.putNode(e.getId(), new NodeLayout(new Rectangle(0, 0, 0, 0), Rgb.WHITE, EntityDisplay.DEFAULT));
+    final List<Node> form = show(robot, project, List.of(a));
+    @SuppressWarnings("unchecked")
+    final ComboBox<Optional<ViewEntity>> compartments = all(form, ComboBox.class).getLast();
+    final List<String> texts = compartments.getItems().stream().map(compartments.getConverter()::toString).toList();
+    final Optional<ViewEntity> initial = compartments.getValue();
+    robot.interact(() -> compartments.setValue(Optional.of(ViewEntity.ONLY_METHODS)));
+    final Optional<ViewEntity> chosen = diagram.node(a.getId()).orElseThrow().display().compartments();
+    robot.interact(() -> compartments.setValue(Optional.empty()));
+    assertAll(
+        () -> assertEquals(Optional.empty(), initial),
+        () -> assertEquals(List.of("As the project", "Attributes and operations", "Attributes only",
+                                   "Operations only", "Name only"), texts),
+        () -> assertEquals("As the project", compartments.getConverter().toString(null)),
+        () -> assertEquals(Optional.of(ViewEntity.ONLY_METHODS), chosen),
+        () -> assertTrue(diagram.node(a.getId()).orElseThrow().display().useDefault()),
+        () -> assertEquals(Optional.empty(), compartments.getConverter().fromString("Name only")),
+        () -> assertEquals(List.of(), all(show(robot, project, List.of(e)), ComboBox.class)),
+        () -> assertEquals(List.of("action.compartments", "action.compartments"), recorded));
+  }
+
+  /**
    * A choice cleared applies nothing and records nothing: the classifier keeps its visibility.
    *
    * @param robot the TestFX robot.
@@ -307,13 +352,14 @@ final class PropertiesPanelTest {
   }
 
   /**
-   * The form of an association edits its name, kind, navigability, roles and multiplicities; a multiplicity rejected
-   * by the model is shown as an error until it is corrected.
+   * The form of an association edits its name, kind, navigability, roles and cardinalities; a cardinality is chosen
+   * among the usual ones (1, 0..1, 0..*, 1..*) or typed (issue 126 of GitLab), and one rejected by the model is shown
+   * as an error until it is corrected; the loss of the focus applies what is typed, a list cleared changes nothing.
    *
    * @param robot the TestFX robot.
    */
   @Test
-  @DisplayName("Multiplicity: a value rejected by the model is shown as an error until it is corrected")
+  @DisplayName("Multiplicity: a cardinality is chosen or typed; a value rejected is shown as an error until corrected")
   void testBinary(final FxRobot robot) {
     final Project project = new Project("P");
     final ClassModel model = project.getModel();
@@ -326,18 +372,26 @@ final class PropertiesPanelTest {
     final List<Node> form = show(robot, project, List.of(binary));
     final List<TextField> fields = all(form, TextField.class);
     enter(robot, fields.get(1), "owner");
-    final TextField multiplicity = fields.get(2);
-    enter(robot, multiplicity, "5..1");
-    enter(robot, multiplicity, "4..1");
-    final boolean error = multiplicity.getStyleClass().stream().filter("error"::equals).count() == 1
-                          && multiplicity.getTooltip() != null;
-    enter(robot, multiplicity, "1..*");
     @SuppressWarnings("unchecked")
     final List<ComboBox<Object>> boxes = all(form, ComboBox.class).stream().map(box -> (ComboBox<Object>) box)
                                                                   .toList();
+    final ComboBox<Object> first = boxes.get(2);
+    final ComboBox<Object> second = boxes.get(3);
+    final List<Object> offered = List.copyOf(first.getItems());
+    robot.interact(() -> first.setValue(null));
+    robot.interact(() -> first.setValue("5..1"));
+    robot.interact(() -> first.setValue("4..1"));
+    final boolean error = first.getStyleClass().stream().filter("error"::equals).count() == 1
+                          && first.getTooltip() != null;
+    robot.interact(() -> first.setValue("1..*"));
+    robot.interact(() -> {
+      second.requestFocus();
+      second.getEditor().setText("2..5");
+      boxes.getFirst().requestFocus();
+    });
     robot.interact(() -> {
       boxes.getFirst().setValue(AggregationKind.COMPOSITION);
-      boxes.getLast().setValue(Navigation.FIRST_TO_SECOND);
+      boxes.get(1).setValue(Navigation.FIRST_TO_SECOND);
     });
     binary.setName("owns");
     final String title = ((Label) show(robot, project, List.of(binary)).getFirst()).getText();
@@ -345,13 +399,51 @@ final class PropertiesPanelTest {
         () -> assertEquals("Unnamed relation", ((Label) form.getFirst()).getText()),
         () -> assertEquals("owns", title),
         () -> assertEquals("owner", binary.getRoles().getFirst().getName()),
+        () -> assertEquals(List.of("1", "0..1", "0..*", "1..*"), offered),
+        () -> assertTrue(first.isEditable()),
         () -> assertTrue(error),
-        () -> assertFalse(multiplicity.getStyleClass().contains("error")),
+        () -> assertFalse(first.getStyleClass().contains("error")),
         () -> assertEquals("1..*", binary.getRoles().getFirst().getMultiplicity().toString()),
+        () -> assertEquals("2..5", binary.getRoles().getLast().getMultiplicity().toString()),
         () -> assertEquals(AggregationKind.COMPOSITION, binary.getKind()),
         () -> assertEquals(Navigation.FIRST_TO_SECOND, binary.getNavigation()),
-        () -> assertEquals(List.of("action.edit.role", "action.edit.multiplicity", "action.edit.properties",
-                                   "action.edit.properties"), recorded));
+        () -> assertEquals(List.of("action.edit.role", "action.edit.multiplicity", "action.edit.multiplicity",
+                                   "action.edit.properties", "action.edit.properties"), recorded));
+  }
+
+  /**
+   * The form of an n-ary association edits its name and, as Slyum 5.x, the name and the cardinality of the role of
+   * each of its classes (issue 126 of GitLab).
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("N-ary association: its form edits its name, and the role and the cardinality of each class")
+  void testMulti(final FxRobot robot) {
+    final Project project = new Project("P");
+    final ClassModel model = project.getModel();
+    final List<ClassEntity> classes = new ArrayList<>();
+    for (final String name : List.of("A", "B", "C")) {
+      classes.add(model.add(new ClassEntity(model.nextId(), name)));
+    }
+    final Multi multi = model.add(new Multi(model.nextId(), classes.stream().map(Entity.class::cast).toList()));
+    final List<Node> form = show(robot, project, List.of(multi));
+    final List<TextField> fields = all(form, TextField.class);
+    enter(robot, fields.getFirst(), "sale");
+    enter(robot, fields.get(2), "buyer");
+    @SuppressWarnings("unchecked")
+    final ComboBox<Object> third = (ComboBox<Object>) all(form, ComboBox.class).get(2);
+    robot.interact(() -> third.setValue("0..*"));
+    final String title = ((Label) show(robot, project, List.of(multi)).getFirst()).getText();
+    assertAll(
+        () -> assertEquals("Unnamed relation", ((Label) form.getFirst()).getText()),
+        () -> assertEquals("sale", title),
+        () -> assertEquals(1 + classes.size(), fields.size()),
+        () -> assertEquals(classes.size(), all(form, ComboBox.class).size()),
+        () -> assertEquals("sale", multi.getName()),
+        () -> assertEquals("buyer", multi.getRoles().get(1).getName()),
+        () -> assertEquals("0..*", multi.getRoles().get(2).getMultiplicity().toString()),
+        () -> assertEquals(List.of("action.rename", "action.edit.role", "action.edit.multiplicity"), recorded));
   }
 
   /**

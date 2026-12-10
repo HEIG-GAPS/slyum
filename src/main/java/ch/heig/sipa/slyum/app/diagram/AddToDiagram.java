@@ -7,6 +7,7 @@ import ch.heig.sipa.slyum.model.project.Diagram;
 import ch.heig.sipa.slyum.model.project.EdgeLayout;
 import ch.heig.sipa.slyum.model.project.MultiLayout;
 import ch.heig.sipa.slyum.model.project.NodeLayout;
+import ch.heig.sipa.slyum.model.project.Note;
 import ch.heig.sipa.slyum.model.project.Project;
 import ch.heig.sipa.slyum.model.uml.AssociationClass;
 import ch.heig.sipa.slyum.model.uml.ClassModel;
@@ -16,6 +17,7 @@ import ch.heig.sipa.slyum.model.uml.Multi;
 import ch.heig.sipa.slyum.model.uml.Relation;
 import ch.heig.sipa.slyum.model.uml.UmlElement;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -28,9 +30,13 @@ import java.util.Optional;
  * classifiers are all shown is shown too (an n-ary association once all its classifiers are), with the dashed line of
  * an association class whose association and class are both shown.</p>
  *
- * <p><b>Relation</b>: shown only when the diagram shows all its classifiers, with the line of its association class
- * when the class is shown. A link is drawn straight, an n-ary diamond at the centre of its classifiers; its colour is
- * the one it has in another diagram, or that of a new link.</p>
+ * <p><b>Relation</b>: shown only when the diagram shows all its classifiers, with its association classes, which
+ * appear with it (issue 126 of GitLab); a relation created is shown by every diagram that shows its classifiers
+ * ({@link #spread}). A link is drawn straight, an n-ary diamond at the centre of its classifiers; its colour is the
+ * one it has in another diagram, or that of a new link.</p>
+ *
+ * <p><b>Note</b> ({@link #addNote}): a note of the project shown by another diagram, with its lines (issue #116 of
+ * GitHub).</p>
  *
  * <p>Stateless; the diagram is not thread-safe, so a call is confined to its thread.</p>
  */
@@ -44,6 +50,8 @@ public final class AddToDiagram {
   public static final double NEW_WIDTH = 150;
   /** The default colour of a new classifier, as Slyum 5.x (cream). */
   public static final Rgb NEW_COLOR = ViewPreferences.DEFAULT.classColor();
+  /** The distance between an association class shown with its association and its classifiers. */
+  public static final double CLASS_BELOW = 80;
   /** The default colour of a new link, as Slyum 5.x. */
   public static final Rgb NEW_LINK_COLOR = Rgb.parse("#404040");
 
@@ -117,7 +125,7 @@ public final class AddToDiagram {
   }
 
   /**
-   * Shows a relation whose classifiers are shown, and the line of its association class when the class is shown.
+   * Shows a relation whose classifiers are shown, with its association classes ({@link #showAssociationClasses}).
    *
    * @param project the project.
    * @param diagram the diagram.
@@ -130,11 +138,106 @@ public final class AddToDiagram {
       return;
     }
     diagram.putEdge(relation.getId(), EdgeLayout.of(color));
+    showAssociationClasses(project, diagram, relation);
+  }
+
+  /**
+   * Shows the association classes of a binary association shown by a diagram, which appear with it (issue 126 of
+   * GitLab): a class not shown yet is added ({@link #add}) under the middle of the classifiers of the association,
+   * with its own relations; the dashed line of a class shown is added.
+   *
+   * @param project the project.
+   * @param diagram the diagram, which shows the association.
+   * @param relation the association.
+   */
+  private static void showAssociationClasses(final Project project, final Diagram diagram, final Relation relation) {
     project.getModel().elementsOf(AssociationClass.class).stream()
            .filter(associationClass -> associationClass.getAssociation() == relation)
-           .filter(associationClass -> diagram.node(associationClass.getId()).isPresent())
-           .forEach(associationClass -> diagram.putEdge(associationClass.getId(),
-                                                        EdgeLayout.of(linkColor(project, associationClass.getId()))));
+           .forEach(associationClass -> showAssociationClass(project, diagram, associationClass));
+  }
+
+  /**
+   * Shows an association class whose association a diagram shows: the class, added under the middle of the
+   * classifiers of the association when the diagram does not show it, otherwise its dashed line if it is missing.
+   *
+   * @param project the project.
+   * @param diagram the diagram.
+   * @param associationClass the association class.
+   */
+  private static void showAssociationClass(final Project project, final Diagram diagram,
+                                           final AssociationClass associationClass) {
+    final int id = associationClass.getId();
+    if (diagram.node(id).isEmpty()) {
+      add(project, diagram, associationClass, below(diagram, associationClass.getAssociation()), NEW_COLOR);
+      return;
+    }
+    if (diagram.edge(id).isEmpty()) {
+      diagram.putEdge(id, EdgeLayout.of(linkColor(project, id)));
+    }
+  }
+
+
+  /**
+   * Returns the place of an association class added with its association: under the middle of the top left corners
+   * of the classifiers of the association, by {@value #CLASS_BELOW}.
+   *
+   * @param diagram the diagram, which shows the classifiers.
+   * @param relation the association.
+   *
+   * @return the top left corner of the class.
+   */
+  private static Point below(final Diagram diagram, final Relation relation) {
+    final List<Rectangle> ends = relation.getEntities().stream().map(entity -> diagram.node(entity.getId()))
+                                         .flatMap(Optional::stream).map(NodeLayout::bounds).toList();
+    final double x = ends.stream().mapToDouble(Rectangle::x).average().orElse(0);
+    final double y = ends.stream().mapToDouble(Rectangle::y).average().orElse(0);
+    return new Point(x, y + CLASS_BELOW);
+  }
+
+  /**
+   * Shows a relation just created in every diagram of the project that shows all its classifiers (issue 126 of
+   * GitLab), with its association classes; a diagram that shows the relation gets its association classes it does
+   * not show.
+   *
+   * @param project the project.
+   * @param relation the relation, of the model of the project.
+   */
+  public static void spread(final Project project, final Relation relation) {
+    for (final Diagram diagram : project.getDiagrams()) {
+      if (!endsShown(diagram, relation)) {
+        continue;
+      }
+      if (diagram.shows(relation.getId())) {
+        showAssociationClasses(project, diagram, relation);
+      } else {
+        show(project, diagram, relation);
+      }
+    }
+  }
+
+  /**
+   * Shows a note of the project in a diagram that does not show it, as it is in the first diagram that shows it (size,
+   * colour, lines): placed at a point, its lines straight; a line to an element the diagram does not show is drawn
+   * once the element is shown (issue #116 of GitHub).
+   *
+   * @param project the project.
+   * @param diagram the diagram.
+   * @param id the identifier of the note.
+   * @param location the top left corner of the note.
+   *
+   * @return {@link Result#ADDED}, or {@link Result#SHOWN} when the diagram shows the note already.
+   *
+   * @throws java.util.NoSuchElementException if no diagram shows the note.
+   */
+  static Result addNote(final Project project, final Diagram diagram, final int id, final Point location) {
+    if (diagram.indexOfNote(id).isPresent()) {
+      return Result.SHOWN;
+    }
+    final Note note = project.note(id).orElseThrow();
+    diagram.addNote(note.withBounds(Rectangle.of(location, note.bounds().size())).withLinks(
+        note.links().stream().map(link -> new Note.Link(link.elementId(), EdgeLayout.of(link.route().color())))
+            .toList()));
+    return Result.ADDED;
   }
 
   /**

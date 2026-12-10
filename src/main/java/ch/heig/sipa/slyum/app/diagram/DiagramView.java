@@ -15,7 +15,6 @@ import ch.heig.sipa.slyum.model.uml.Attribute;
 import ch.heig.sipa.slyum.model.uml.Binary;
 import ch.heig.sipa.slyum.model.uml.ClassEntity;
 import ch.heig.sipa.slyum.model.uml.ClassModel;
-import ch.heig.sipa.slyum.model.uml.Dependency;
 import ch.heig.sipa.slyum.model.uml.Entity;
 import ch.heig.sipa.slyum.model.uml.EntityDisplay;
 import ch.heig.sipa.slyum.model.uml.EnumEntity;
@@ -25,8 +24,6 @@ import ch.heig.sipa.slyum.model.uml.InterfaceEntity;
 import ch.heig.sipa.slyum.model.uml.Member;
 import ch.heig.sipa.slyum.model.uml.Method;
 import ch.heig.sipa.slyum.model.uml.ModelException;
-import ch.heig.sipa.slyum.model.uml.Multiplicity;
-import ch.heig.sipa.slyum.model.uml.Names;
 import ch.heig.sipa.slyum.model.uml.Relation;
 import ch.heig.sipa.slyum.model.uml.SimpleEntity;
 import ch.heig.sipa.slyum.model.uml.Type;
@@ -68,6 +65,7 @@ import javafx.scene.layout.Pane;
 import javafx.scene.paint.ImagePattern;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -108,10 +106,6 @@ public final class DiagramView extends ScrollPane {
   private static final double MARGIN = 200;
   /** The size of the handle of resizing, and of the grips of the selection, on the screen. */
   private static final double HANDLE = 8;
-  /** The smallest width of the field of edition of a note, in pixels. */
-  public static final double NOTE_EDITOR_WIDTH = 320;
-  /** The smallest height of the field of edition of a note, in pixels. */
-  public static final double NOTE_EDITOR_HEIGHT = 200;
   /** The width of a new classifier, as Slyum 5.x. */
   private static final double NEW_WIDTH = AddToDiagram.NEW_WIDTH;
   /** The size of a new note. */
@@ -144,8 +138,6 @@ public final class DiagramView extends ScrollPane {
   private static final int ENDS = 2;
   /** The prefix of the keys of the names of the actions adding an element. */
   private static final String ACTION_ADD = "action.add.";
-  /** The key of the name of the action renaming an element. */
-  private static final String ACTION_RENAME = "action.rename";
   /**
    * The format of the identifier of an element of the model dragged from the tree of the project, written in decimal:
    * JavaFX turns back into an object only a text dropped, any other content arriving as bytes.
@@ -153,6 +145,8 @@ public final class DiagramView extends ScrollPane {
   public static final DataFormat ELEMENT = new DataFormat("application/x-slyum-element");
   /** The identifier of an element dropped, in decimal, short enough to be an {@code int}. */
   private static final Pattern IDENTIFIER = Pattern.compile("\\d{1,9}");
+  /** The start of the content of a note dragged from the tree of the project ({@link #ELEMENT}), before its id. */
+  public static final String NOTE_PREFIX = "note:";
 
   /** The canvas. */
   private final Canvas canvas = new Canvas();
@@ -196,6 +190,10 @@ public final class DiagramView extends ScrollPane {
   private final MultiEnds multiEnds = new MultiEnds();
   /** The field of inline edition, or {@code null}. */
   private TextInputControl editor;
+  /** The shadow of the classifier that the tool chosen creates. */
+  private final Ghost ghost = new Ghost();
+  /** Chooses what a double-click edits. */
+  private final InlineEdits edits = new InlineEdits(this, this::open);
   /** The open context menu, or {@code null}. */
   private ContextMenu menu;
   /** The gestures on the links and lines: shaping a route, moving a label. */
@@ -264,7 +262,13 @@ public final class DiagramView extends ScrollPane {
     selection.addListener((javafx.collections.ListChangeListener<Selected>) change -> paint());
     currentTool.addListener((observable, before, after) -> {
       canvas.setCursor(after == Tool.CURSOR ? Cursor.DEFAULT : Cursor.CROSSHAIR);
-      if (after != Tool.MULTI && multiEnds.clear()) {
+      final boolean cleared = after != Tool.MULTI && multiEnds.clear();
+      if (ghost.hide() || cleared) {
+        paint();
+      }
+    });
+    canvas.addEventHandler(MouseEvent.MOUSE_EXITED, event -> {
+      if (ghost.hide()) {
         paint();
       }
     });
@@ -415,8 +419,11 @@ public final class DiagramView extends ScrollPane {
     painter.fillRectangle(new Rectangle(0, 0, canvas.getWidth(), canvas.getHeight()));
     paintGrid();
     painter.scale(zoomFactor.get());
+    selection.forEach(selected -> lineOf(selected).ifPresent(
+        link -> LabelBoxes.paint(painter, link, 1 / zoomFactor.get())));
     figures.paint(painter);
     paintSelection(painter);
+    ghost.paint(painter, preferences.classColor(), 1 / zoomFactor.get());
     multiEnds.paint(painter, figures, FxPainter.rgb(javafx.application.Platform.getPreferences().getAccentColor()),
                     SELECTION_WIDTH / zoomFactor.get());
     switch (gesture) {
@@ -528,7 +535,8 @@ public final class DiagramView extends ScrollPane {
   }
 
   /**
-   * Draws the frames of the selection, in the accent colour of the system, and the handles of resizing.
+   * Draws the frames of the selection, in the accent colour of the system, and the handles of resizing; a selected
+   * link shows the handles of its route (the boxes of its labels are drawn under the figures, {@link LabelBoxes}).
    *
    * @param painter the surface.
    */
@@ -687,13 +695,28 @@ public final class DiagramView extends ScrollPane {
     if (tool.isLink()) {
       pressedWithLink();
     } else if (tool == Tool.MULTI) {
-      figures.hit(start).ifPresent(chosen -> multiEnds.toggle(chosen, project.getModel()));
-      paint();
+      pressedWithMulti();
     } else if (tool == Tool.CURSOR) {
       pressedWithCursor(event.isShiftDown() || event.isShortcutDown());
     } else {
       create(start);
     }
+  }
+
+  /**
+   * Answers a click with the tool of the n-ary associations: a click on a class chooses it or leaves it out
+   * ({@link MultiEnds#toggle}); a click on the background ends the tool (issue 126 of GitLab), creating the association
+   * of the classes chosen when there are enough of them, cancelling it otherwise.
+   */
+  private void pressedWithMulti() {
+    final Optional<ClassDiagramFigures.Hit> hit = figures.hit(start);
+    if (hit.isEmpty()) {
+      createMulti();
+      currentTool.set(Tool.CURSOR);
+      return;
+    }
+    multiEnds.toggle(hit.get(), project.getModel());
+    paint();
   }
 
   /**
@@ -720,15 +743,15 @@ public final class DiagramView extends ScrollPane {
   }
 
   /**
-   * Starts a gesture of the cursor at the point pressed, by order of priority: shaping the route of a selected link,
-   * resizing with a handle, a rubber band on the background, or moving the element pressed after selecting it.
+   * Starts a gesture of the cursor at the point pressed, by order of priority: moving a point of the route of a
+   * selected link, resizing with a handle, a rubber band on the background, or, after selecting what is pressed,
+   * moving a label of a link, a segment of a link (as Slyum 5.x, issue 126 of GitLab) or the element.
    *
    * @param extend {@code true} if Shift or Shortcut is down: the selection is extended instead of replaced, and no
-   *     route is shaped.
+   *     route nor label is shaped.
    */
   private void pressedWithCursor(final boolean extend) {
-    final Optional<ClassDiagramFigures.Hit> hit = figures.hit(start);
-    if (!extend && drags.startBend(start, hit.orElse(null), HANDLE / zoomFactor.get())) {
+    if (!extend && drags.startBend(start, HANDLE / zoomFactor.get())) {
       gesture = Gesture.BEND;
       return;
     }
@@ -738,6 +761,7 @@ public final class DiagramView extends ScrollPane {
       gesture = Gesture.RESIZE;
       return;
     }
+    final Optional<ClassDiagramFigures.Hit> hit = hitAt(start);
     if (hit.isEmpty()) {
       if (!extend) {
         selection.clear();
@@ -746,7 +770,13 @@ public final class DiagramView extends ScrollPane {
       return;
     }
     select(selectionOf(hit.get()), extend);
-    gesture = !extend && drags.startLabel(start, hit.get()) ? Gesture.LABEL : Gesture.MOVE;
+    if (extend) {
+      gesture = Gesture.MOVE;
+    } else if (drags.startLabel(start, hit.get())) {
+      gesture = Gesture.LABEL;
+    } else {
+      gesture = drags.startSegment(start, hit.get()) ? Gesture.SEGMENT : Gesture.MOVE;
+    }
   }
 
   /**
@@ -797,6 +827,7 @@ public final class DiagramView extends ScrollPane {
       }
       case RESIZE -> resizeSelection(snap(point));
       case BEND -> drags.moveBend(snap(point));
+      case SEGMENT -> drags.moveSegment(point);
       case LABEL -> drags.moveLabel(point);
       case RUBBER, LINK -> paint();
       default -> {
@@ -822,7 +853,7 @@ public final class DiagramView extends ScrollPane {
     switch (ended) {
       case MOVE -> endMove();
       case RESIZE -> recorder.accept("action.resize");
-      case BEND -> drags.endBend();
+      case BEND, SEGMENT -> drags.endRoute();
       case LABEL -> drags.endLabel();
       case RUBBER -> selectIn(Rectangle.between(start, current));
       case LINK -> endLink();
@@ -865,6 +896,9 @@ public final class DiagramView extends ScrollPane {
       current = point(event);
       paint();
       return;
+    }
+    if (ghost.follow(currentTool.get(), snap(point(event)))) {
+      paint();
     }
     if (currentTool.get() != Tool.CURSOR) {
       return;
@@ -945,6 +979,18 @@ public final class DiagramView extends ScrollPane {
   // *******************************************************************************************************************
 
   /**
+   * Returns what is at a point for the cursor: an empty label of a selected link (a slot, {@link LabelBoxes}), then
+   * what the figures find there.
+   *
+   * @param point the point, in the diagram.
+   *
+   * @return the hit, or nothing.
+   */
+  private Optional<ClassDiagramFigures.Hit> hitAt(final Point point) {
+    return LabelBoxes.slotAt(selection, this::lineOf, point).or(() -> figures.hit(point));
+  }
+
+  /**
    * Returns the selection of a hit.
    *
    * @param hit the hit.
@@ -1016,11 +1062,47 @@ public final class DiagramView extends ScrollPane {
    * @param id the identifier of the element.
    */
   public void reveal(final int id) {
-    if (!diagram.shows(id)) {
-      return;
+    if (diagram.shows(id)) {
+      revealSelected(Selected.element(id));
     }
-    selection.setAll(Selected.element(id));
-    boundsOf(Selected.element(id)).ifPresent(bounds -> centerOn(bounds, false));
+  }
+
+  /**
+   * Selects a note of the project, if the diagram shows it, and centres the diagram on it.
+   *
+   * @param id the identifier of the note.
+   */
+  public void revealNote(final int id) {
+    diagram.indexOfNote(id).ifPresent(index -> revealSelected(Selected.note(index)));
+  }
+
+  /**
+   * Selects something the diagram shows and centres the diagram on it.
+   *
+   * @param selected what is selected.
+   */
+  private void revealSelected(final Selected selected) {
+    selection.setAll(selected);
+    boundsOf(selected).ifPresent(bounds -> centerOn(bounds, false));
+  }
+
+  /**
+   * Returns the shadow of the classifier that the tool chosen creates ({@link Ghost}).
+   *
+   * @return its rectangle in the diagram, or nothing when it is hidden.
+   */
+  Optional<Rectangle> ghost() {
+    return ghost.bounds();
+  }
+
+  /**
+   * Returns the notes selected.
+   *
+   * @return the notes, in the order of the selection.
+   */
+  public List<Note> selectedNotes() {
+    return selection.stream().filter(selected -> selected.is(Selected.Kind.NOTE))
+                    .map(selected -> diagram.getNotes().get(selected.note())).toList();
   }
 
   /**
@@ -1036,19 +1118,40 @@ public final class DiagramView extends ScrollPane {
   }
 
   /**
-   * Adds an element of the model that this diagram does not show ({@link AddToDiagram}) near the top left corner of
-   * the visible part of the diagram, records it and selects it; selects it when the diagram shows it already.
+   * Adds an element of the model or a note of the project that this diagram does not show ({@link AddToDiagram}) near
+   * the top left corner of the visible part of the diagram, records it and selects it; selects it when the diagram
+   * shows it already.
    *
-   * @param element a classifier or a relation of the model.
+   * @param element a classifier, a relation of the model, or a {@link Note} of the project.
    *
    * @return what happened.
    */
-  public AddToDiagram.Result addExisting(final UmlElement element) {
-    return addExisting(element, new Point(
+  public AddToDiagram.Result addExisting(final Object element) {
+    final Point corner = new Point(
         (getHvalue() * Math.max(0, canvas.getWidth() - getViewportBounds().getWidth())) / zoomFactor.get()
         + ADD_OFFSET,
         (getVvalue() * Math.max(0, canvas.getHeight() - getViewportBounds().getHeight())) / zoomFactor.get()
-        + ADD_OFFSET));
+        + ADD_OFFSET);
+    return element instanceof Note note ? addExisting(note, corner) : addExisting((UmlElement) element, corner);
+  }
+
+  /**
+   * Shows a note of the project in this diagram at a point, snapped to the grid ({@link AddToDiagram#addNote}),
+   * records it and selects it; selects it when the diagram shows it already.
+   *
+   * @param note a note of the project.
+   * @param at the top left corner of the note.
+   *
+   * @return what happened.
+   */
+  public AddToDiagram.Result addExisting(final Note note, final Point at) {
+    final AddToDiagram.Result result = AddToDiagram.addNote(project, diagram, note.id(), snap(at));
+    if (result == AddToDiagram.Result.ADDED) {
+      recorder.accept("action.add.existing");
+      refresh();
+    }
+    revealNote(note.id());
+    return result;
   }
 
   /**
@@ -1074,12 +1177,18 @@ public final class DiagramView extends ScrollPane {
   /**
    * Adds the element dropped from the tree of the project at a point.
    *
-   * @param content the content dropped: the identifier of an element of the model, in decimal.
+   * @param content the content dropped: the identifier of an element of the model, in decimal, or that of a note
+   *     after {@value #NOTE_PREFIX}.
    * @param point the point of the drop, in the diagram.
    *
    * @return {@code true} if the element is added; {@code false} for another content or an unknown element.
    */
   boolean drop(final Object content, final Point point) {
+    if (content instanceof String text && text.startsWith(NOTE_PREFIX)
+        && IDENTIFIER.matcher(text.substring(NOTE_PREFIX.length())).matches()) {
+      return project.note(Integer.parseInt(text.substring(NOTE_PREFIX.length())))
+                    .map(note -> addExisting(note, point) == AddToDiagram.Result.ADDED).orElse(false);
+    }
     return content instanceof String text && IDENTIFIER.matcher(text).matches()
         && project.getModel().find(Integer.parseInt(text)).map(
             element -> addExisting(element, point) == AddToDiagram.Result.ADDED).orElse(false);
@@ -1120,7 +1229,8 @@ public final class DiagramView extends ScrollPane {
 
   /**
    * Moves a selected element: a classifier (remembered as moved, for its links) or the diamond of an n-ary
-   * association, whose lines are drawn again from scratch; a relation has no position of its own.
+   * association, whose lines are routed again, their labels kept where the user left them (issue 126 of GitLab); a
+   * relation has no position of its own.
    *
    * @param id the identifier of the element.
    * @param dx the horizontal offset.
@@ -1136,7 +1246,9 @@ public final class DiagramView extends ScrollPane {
     }
     diagram.multi(id).ifPresent(multi -> {
       final Rectangle bounds = figures.diamonds().getOrDefault(id, multi.bounds());
-      diagram.putMulti(id, multi.withBounds(bounds.translate(dx, dy)).withLines(Map.of()));
+      final Map<Integer, EdgeLayout> lines = new LinkedHashMap<>(multi.lines());
+      lines.replaceAll((entity, line) -> line.withPoints(List.of()));
+      diagram.putMulti(id, multi.withBounds(bounds.translate(dx, dy)).withLines(lines));
     });
   }
 
@@ -1289,7 +1401,8 @@ public final class DiagramView extends ScrollPane {
     final Tool used = currentTool.get();
     currentTool.set(Tool.CURSOR);
     if (used == Tool.NOTE) {
-      final int index = diagram.addNote(new Note("", Rectangle.of(location, NEW_NOTE), NEW_NOTE_COLOR, List.of()));
+      final int index = diagram.addNote(new Note(project.nextNoteId(), "", Rectangle.of(location, NEW_NOTE),
+                                                 NEW_NOTE_COLOR, List.of()));
       recorder.accept("action.add.note");
       refresh();
       selection.setAll(Selected.note(index));
@@ -1364,6 +1477,7 @@ public final class DiagramView extends ScrollPane {
       if (relation instanceof Inheritance inheritance && preferences.autoRoute()) {
         autopath(inheritance);
       }
+      AddToDiagram.spread(project, relation);
       recorder.accept(ACTION_ADD + used.name().toLowerCase(java.util.Locale.ROOT));
       selection.setAll(Selected.element(relation.getId()));
       refresh();
@@ -1376,8 +1490,8 @@ public final class DiagramView extends ScrollPane {
   /**
    * Makes a class the association class of a binary association, with the tool of the association classes, the drag
    * going from the class to the association or the other way round (alpha 2 feedback): the class keeps its place,
-   * its members and its relations ({@link ClassModel#attach}), its dashed line is added to every diagram showing both,
-   * and it is selected.
+   * its members and its relations ({@link ClassModel#attach}), it appears with its dashed line in every diagram showing
+   * the association ({@link AddToDiagram#spread}), and it is selected.
    *
    * @param from the element where the drag started, or {@code null}.
    * @param to the element where the drag ended, or {@code null}.
@@ -1396,9 +1510,7 @@ public final class DiagramView extends ScrollPane {
       return false;
     }
     final AssociationClass attached = project.getModel().attach(entity.get(), association.get());
-    project.getDiagrams().stream().filter(shown -> shown.shows(attached.getId())
-                                                   && shown.shows(association.get().getId()))
-           .forEach(shown -> shown.putEdge(attached.getId(), EdgeLayout.of(NEW_LINK_COLOR)));
+    AddToDiagram.spread(project, association.get());
     recorder.accept("action.attach");
     selection.setAll(Selected.element(attached.getId()));
     refresh();
@@ -1439,6 +1551,7 @@ public final class DiagramView extends ScrollPane {
    */
   private void createMulti() {
     multiEnds.create(project.getModel(), diagram, NEW_LINK_COLOR).ifPresent(multi -> {
+      AddToDiagram.spread(project, multi);
       currentTool.set(Tool.CURSOR);
       recorder.accept("action.add.multi");
       selection.setAll(Selected.element(multi.getId()));
@@ -1447,7 +1560,8 @@ public final class DiagramView extends ScrollPane {
   }
 
   /**
-   * Attaches the note where the drag started to an element.
+   * Attaches the note where the drag started to an element, in every diagram that shows the note
+   * ({@link Project#attachNote}).
    *
    * @param hit the element under the end of the drag.
    */
@@ -1456,11 +1570,7 @@ public final class DiagramView extends ScrollPane {
     if (linkSource > NOTE_SOURCE || target < 0) {
       return;
     }
-    final int index = NOTE_SOURCE - linkSource;
-    final Note note = diagram.getNotes().get(index);
-    final List<Note.Link> links = new ArrayList<>(note.links());
-    links.add(new Note.Link(target, EdgeLayout.of(NEW_LINK_COLOR)));
-    diagram.setNote(index, note.withLinks(links));
+    project.attachNote(diagram.getNotes().get(NOTE_SOURCE - linkSource).id(), target, NEW_LINK_COLOR);
     recorder.accept("action.add.note_link");
     refresh();
   }
@@ -1503,105 +1613,12 @@ public final class DiagramView extends ScrollPane {
   // *******************************************************************************************************************
 
   /**
-   * Opens the inline edition of what is at a point: the name or a member of a classifier, a label of a link, a note.
+   * Opens the inline edition of what is at a point ({@link InlineEdits}).
    *
    * @param point the point.
    */
-  @SuppressWarnings("java:S6878")
   void edit(final Point point) {
-    final Optional<ClassDiagramFigures.Hit> hit = figures.hit(point);
-    if (hit.isEmpty()) {
-      return;
-    }
-    switch (hit.get()) {
-      case ClassDiagramFigures.EntityHit entity ->
-          entity.line().filter(found -> found.index() != EntityFigure.STEREOTYPE)
-                .ifPresent(found -> editEntityLine(entity.id(), found));
-      case ClassDiagramFigures.LinkHit link -> editLink(link);
-      case ClassDiagramFigures.NoteHit note -> editNote(note.index());
-      default -> {
-        // The diamond and the line of a note have no text.
-      }
-    }
-  }
-
-  /**
-   * Opens the edition of a line of a classifier.
-   *
-   * @param id the identifier of the classifier.
-   * @param line the line.
-   */
-  private void editEntityLine(final int id, final EntityFigure.Line line) {
-    final Entity entity = (Entity) project.getModel().find(id).orElseThrow();
-    if (line.index() == EntityFigure.NAME) {
-      open(new TextField(entity.getName()), line.bounds(), text -> entity.setName(Names.sanitize(text)),
-           ACTION_RENAME);
-      return;
-    }
-    final Member member = entity.getMembers().get(line.index());
-    switch (member) {
-      case Attribute attribute -> open(new TextField(attribute.toText().replace(" {const}", "")), line.bounds(),
-                                       attribute::setText, "action.edit.attribute");
-      case Method method -> open(new TextField(method.toText(ch.heig.sipa.slyum.model.uml.ParametersView.DEFAULT,
-                                                             true)), line.bounds(), method::setText,
-                                 "action.edit.method");
-      case EnumValue value -> open(new TextField(value.getValue()), line.bounds(),
-                                   text -> value.setValue(Names.sanitize(text)), "action.edit.value");
-    }
-  }
-
-  /**
-   * Opens the edition of a label of a link: the name of an association or of a dependency, a role, a multiplicity.
-   * Only the binary associations and the dependencies have labels (see {@link ClassDiagramFigures}), and a link of
-   * the figures is always an element of the model.
-   *
-   * @param link the link and its label.
-   */
-  private void editLink(final ClassDiagramFigures.LinkHit link) {
-    if (link.label().isEmpty()) {
-      return;
-    }
-    final LinkFigure.Label label = link.label().get();
-    final UmlElement element = project.getModel().find(link.id()).orElseThrow();
-    if (element instanceof Binary binary) {
-      editBinaryLabel(binary, label);
-      return;
-    }
-    final Dependency dependency = (Dependency) element;
-    open(new TextField(dependency.getLabel()), label.bounds(), dependency::setLabel, ACTION_RENAME);
-  }
-
-  /**
-   * Opens the edition of a label of a binary association: its name, the name of a role, or a multiplicity.
-   *
-   * @param binary the association.
-   * @param label the label, with the end of its role or multiplicity.
-   */
-  private void editBinaryLabel(final Binary binary, final LinkFigure.Label label) {
-    switch (label.kind()) {
-      case NAME -> open(new TextField(binary.getName()), label.bounds(), binary::setName, ACTION_RENAME);
-      case ROLE -> open(new TextField(binary.getRoles().get(label.end()).getName()), label.bounds(),
-                        text -> binary.getRoles().get(label.end()).setName(Names.sanitize(text)), "action.edit.role");
-      default -> open(new TextField(binary.getRoles().get(label.end()).getMultiplicity().toString()), label.bounds(),
-                      text -> binary.getRoles().get(label.end()).setMultiplicity(Multiplicity.parse(text)),
-                      "action.edit.multiplicity");
-    }
-  }
-
-  /**
-   * Opens the edition of the text of a note, on several lines, over the note: at least {@value #NOTE_EDITOR_WIDTH} by
-   * {@value #NOTE_EDITOR_HEIGHT} pixels, so that the text stays readable whatever the size of the note.
-   *
-   * @param index the position of the note.
-   */
-  private void editNote(final int index) {
-    final Note note = diagram.getNotes().get(index);
-    final TextArea area = new TextArea(note.text());
-    area.setWrapText(true);
-    open(area, figures.notes().get(index).bounds(),
-         text -> diagram.setNote(index, diagram.getNotes().get(index).withText(text)), "action.edit.note");
-    area.setPrefWidth(Math.max(area.getPrefWidth(), NOTE_EDITOR_WIDTH));
-    area.setPrefHeight(Math.max(area.getPrefHeight(), NOTE_EDITOR_HEIGHT));
+    hitAt(point).ifPresent(edits::edit);
   }
 
   /**
@@ -1798,13 +1815,13 @@ public final class DiagramView extends ScrollPane {
    */
   private void editSelected(final Selected selected) {
     if (selected.is(Selected.Kind.NOTE)) {
-      editNote(selected.note());
+      edits.editNote(selected.note());
       return;
     }
     final EntityFigure entity = figures.entities().get(selected.id());
     if (selected.is(Selected.Kind.ELEMENT) && entity != null) {
       entity.lines().stream().filter(line -> line.index() == EntityFigure.NAME).findFirst()
-            .ifPresent(line -> editEntityLine(selected.id(), line));
+            .ifPresent(line -> edits.editEntityLine(selected.id(), line));
     }
   }
 

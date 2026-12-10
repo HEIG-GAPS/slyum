@@ -22,12 +22,16 @@ codebase. All rules below are **mandatory** unless explicitly overridden by a hu
      in UML 1.4;
   4. **Merise**: conceptual, logical and physical data models (MCD, MLD, MPD) and the treatment models, with the
      **import of PowerDesigner** projects;
-  5. **MADS** (after Merise), its reference work to be fixed by the maintainer;
-  6. **Entity-relationship** diagrams;
+  5. **Entity-relationship** diagrams;
+  6. **MADS** (after Merise and the entity-relationship diagrams), its reference work to be fixed by the maintainer;
   7. an **MCP server** (`slyum --mcp`, standard input and output only) so that an AI agent can drive Slyum to produce
      diagrams (plan, §10).
 
-  The roadmap and its order are in the plan (§7 of the plan). The features are specified by the maintainer — **do not
+  The **versions** (decided by the maintainer, 2026-12-10): 6.0.0-alpha.4 is the last alpha; the betas
+  (6.0.0-beta.N, from beta.1) bring the class diagram to a **100 % conformance with UML 2.5.1**; **6.0.0** is released
+  once it is conformant; **6.1.0** brings every diagram of UML 2.5.1; **6.2.0** is about Merise (with the import of
+  PowerDesigner); **6.3.0** about the entity-relationship diagrams; **6.4.0** about MADS, once its definition is
+  fixed. The roadmap and its order are in the plan (§7 of the plan). The features are specified by the maintainer — **do not
   invent features** that have not been requested, and do not implement a notation before its source of truth (§2) is
   fixed.
 - **Compatibility of the projects** (decided by the maintainer, 2026-11-29): the old files must be **easy to take
@@ -379,7 +383,7 @@ later".
   and checks it against the `SHA256SUMS` of the release.
 - The tags of the releases are named `slyum-<version>` (default of the `maven-release-plugin`), as for the releases
   of the Swing version, whose update check reads the version after `slyum-`.
-- **Pre-releases** (decided by the maintainer, 2026-11-29): during the migration, pre-releases are published on
+- **Pre-releases** (decided by the maintainer, 2026-11-29): until 6.0.0, pre-releases are published on
   GitHub with the tags `slyum-X.Y.Z-alpha.N`, `slyum-X.Y.Z-beta.N` and `slyum-X.Y.Z-rc.N` (version of `pom.xml`
   `X.Y.Z-alpha.N`…, section `## [X.Y.Z-alpha.N] - date` of `changelog.md`): the release workflow publishes them as
   pre-releases of GitHub, with the installers named after the full version. The "latest release" of GitHub ignores

@@ -293,6 +293,9 @@
                             </xs:complexType>
                         </xs:element>
                     </xs:sequence>
+                    <!-- The identifier of the note in the project, shared by its copies in the diagrams; required
+                         from the format version 2, absent from the version 1. -->
+                    <xs:attribute name="id" type="xs:positiveInteger"/>
                     <xs:attributeGroup ref="bounds"/>
                     <xs:attribute name="color" type="color" use="required"/>
                 </xs:complexType>
