@@ -543,7 +543,7 @@ are:
 |-----|--------|
 | The sources of the Swing version remain in `legacy/` (not built), as a reference of the features of Slyum 5 | Removed once the migration is done |
 | Coverage below 100 %: only `SystemPrinter` and `SystemPrinterJob`, the adapters of the printing of JavaFX, are not run by the tests (decided by the maintainer, 2026-12-09): `PrinterJob` exists only for a real printer, which would print, and its classes are final; their logic is in `Printing`, tested; the threshold is the coverage measured with them | A test printer, if JavaFX offers one |
-| Packaging not yet built nor smoke-tested on every target; no JavaFX for Windows on ARM | First run of `.github/workflows/release.yml` on the targets of §7; a decision for Windows on ARM |
+| No installer for Windows on ARM: JavaFX publishes no `win-aarch64` artifact, the job is commented out in `.github/workflows/release.yml` (the other targets of §7 are built and smoke-tested since 6.0.0-alpha.3) | A decision of the maintainer: another JavaFX distribution, or the target dropped |
 | Signing and notarization not set up | Decision of the maintainer |
 | The main window, the tree and the properties panel are built in Java, not in FXML (their menus depend on the system) | FXML views for the forms and the dialogs that are not trivial |
 
