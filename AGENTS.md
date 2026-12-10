@@ -111,7 +111,7 @@ silently choosing one.
 | Notation | Source of truth | Status |
 |----------|-----------------|--------|
 | UML 1.4 | OMG *Unified Modeling Language Specification*, version 1.4 (formal/01-09-67), chapter 3 "UML Notation Guide" | Class diagram implemented, to be converted to UML 2.5.1 when it is opened once UML 2.5.1 is implemented; no other diagram in UML 1.4 |
-| UML 2.5.1 | OMG *Unified Modeling Language*, version 2.5.1 (formal/17-12-05) | To do: the latest version of UML, followed by Slyum (notation `uml`); notations of UML 1.4 to keep, decision pending |
+| UML 2.5.1 | OMG *Unified Modeling Language*, version 2.5.1 (formal/17-12-05) | To do: the latest version of UML, followed by Slyum (notation `uml`); rules of the class diagram in §2.2, supported completely; no notation of UML 1.4 kept (decided 2026-12-10) |
 | Merise | Reference work to be fixed by the maintainer | To do; decision pending |
 | PowerDesigner import | Formats of the files of PowerDesigner (`.mcd`, `.mld`, `.mpd`, `.pdm`, XML form) | To do; versions supported to be fixed by the maintainer |
 | MADS | Reference work to be fixed by the maintainer | To do; decision pending |
@@ -142,6 +142,67 @@ Section "Static Structure Diagrams" of the specification. The rules relevant to 
 | Dependency | Dashed line with an open arrow towards the supplier. | `Dependency`. |
 | Inner class | Line with a circled cross (anchor) at the end of the enclosing class. | `InnerClass`. |
 | Note | Rectangle with a folded corner, attached by a dashed line. | `Note` (`model.project`), `NoteFigure`. |
+
+### 2.2 UML 2.5.1 — class diagram
+
+Clauses 7 "Common Structure", 9 "Classification", 10 "Simple Classifiers", 11 "Structured Classifiers" and 22 "Standard
+Profile" of the specification; the names in `code` are its constraints (OCL). The betas of 6.0.0 bring the class diagram
+to these rules (§1). The rules relevant to the code are:
+
+| Element | Notation (UML 2.5.1) | Impact on the code |
+|---------|----------------------|--------------------|
+| Class | Rectangle with the compartments name, attributes, operations, each of them may be suppressed (§11.4.4); an abstract class has its name in *italics* or the property `{abstract}` under its name (§9.2.4). | `ClassEntity`, `EntityFigure`, `ViewEntity`: unchanged. |
+| Interface | Rectangle with the keyword «interface» (§10.4.4); every feature of an interface is public (§10.5.5.5, `visibility`). | `InterfaceEntity`, `EntityFigure`; `CONCRETE_METHOD_IN_INTERFACE` kept; the constraint `visibility` is not checked: the visibility of the members of an interface depends on the programming language (Java allows private methods; decided by the maintainer, 2026-12-10). |
+| Enumeration | Rectangle with the keyword «enumeration»; its literals, one per line, in a compartment named “literals” below the operations compartment; the attributes and operations compartments may be suppressed, and typically are (§10.2.4). | `EnumEntity`, `EnumValue`, `EntityFigure`: the literals stay under the name, as in Slyum 5.x (decided by the maintainer, 2026-12-10). |
+| Attribute | `[visibility] ['/'] name [':' type] ['[' multiplicity ']'] ['=' default] ['{' modifier, … '}']`, the modifiers `readOnly`, `ordered`, `unordered`, `unique`, `nonunique`, `seq`, `id`, `redefines`, `subsets`, `union` (§9.5.4); without multiplicity, the multiplicity is 1; a static attribute is <u>underlined</u>, a read-only one has `{readOnly}` (§9.4.4). | `Attribute`, `Type`, `Multiplicity`: the multiplicity of an attribute is written after its type, in brackets (§7.5.4); the property `{const}` of Slyum is `{readOnly}` (decided by the maintainer, 2026-12-10). |
+| Operation | `[visibility] name '(' [parameter, …] ')' [':' [return type] ['[' multiplicity ']'] ['{' property, … '}']]`, the properties `query`, `ordered`, `unordered`, `unique`, `nonunique`, `seq`, `redefines` and a constraint (§9.6.4); without return type, nothing follows the colon, which may be omitted; a static operation is <u>underlined</u> (§9.4.4); a constructor is an operation with the stereotype «Create» whose single return parameter has the type of its class (§11.4.4, §22.3). UML 2.5.1 defines no notation of an abstract operation (only `isAbstract`, §9.9) and no constraint forbidding an abstract operation in a concrete class. | `Method`; the return type `void`, the constructors and the *italics* of an abstract operation are converted (below); an abstract operation is shown with `{abstract}` after it (decided by the maintainer, 2026-12-10); `ABSTRACT_METHOD_IN_CONCRETE_CLASS` is a rule of Slyum. |
+| Parameter | `[direction] name ':' type ['[' multiplicity ']'] ['=' default] ['{' property, … '}']`, the direction `in` (by default when omitted), `out`, `inout` (§9.4.4). | `Parameter`. |
+| Visibility | `+` public, `-` private, `#` protected, `~` package (§9.5.4, §9.6.4; `VisibilityKind`, §7.4). | `Visibility`: unchanged. |
+| Multiplicity | `lower..upper`, `*` for an unlimited upper bound, `n` for `n..n`, `*` for `0..*`; in brackets in a text (attribute, parameter), without brackets at the end of an association; `lower ≥ 0`, `upper ≥ lower` (§7.5.4; `lower_ge_0`, `upper_ge_lower`, §7.8). | `Multiplicity`: unchanged. |
+| Association | Solid line between two classifiers (binary) or a hollow diamond joining several classifiers (n-ary), with its name, the role names, multiplicities and properties at the ends (§11.5.4); an open arrowhead shows a navigable end, a small cross a non-navigable one; a tool may choose, for a whole diagram, to show every arrow and cross, none of them, or no cross and the arrows of the one-way associations only, the two-way navigability then drawn without arrow (§11.5.4). | `Binary`, `Multi`, `Role`, `Navigation`, `LinkFigure`: the drawing of Slyum 5.x is the third option; the crosses, if wanted, fixed by the maintainer. |
+| Aggregation / composition | Hollow diamond (shared aggregation) or filled diamond (composition) at the end of the whole, smaller than the diamond of an n-ary association (§11.5.4); only a binary association is an aggregation, one of its ends only (`binary_associations`, §11.8.1); the end of the whole of a composition has an upper bound of at most 1 (`multiplicity_of_composite`, §9.9). | `Binary` with `AggregationKind`; a composition whose whole has an upper bound above 1 is a new validation error. |
+| Association class | Class attached by a dashed line to the line or the diamond of its association, one element with one name, shown on the path, in the class or both (§11.5.4); no end of its association is the association class itself or one of its specializations (`cannot_be_defined`, §11.8.2.4). | `AssociationClass`, `ASSOCIATION_CLASS_CYCLE` kept; an end that specializes the association class is a new validation error. |
+| Generalization | Solid line with a hollow triangle towards the general classifier (§9.2.4); the generalizations are acyclic (`no_cycles_in_generalization`) and a classifier specializes only a classifier of a compatible kind (`specialize_type`, §9.9.4.8): a class a class, an interface an interface. | `Inheritance`, `ClassModel.inherits`; `INHERITANCE_CYCLE`, `INTERFACE_INHERITS_CLASS` kept. |
+| Interface realization | Dashed line with a hollow triangle from the class towards the interface (realization, §7.7.4), or the interface as a ball (lollipop) attached to the class by a solid line (§10.4.4). | `Inheritance` whose parent is an `InterfaceEntity` and whose child is not: unchanged (decided 2026-12-03); the lollipop is not drawn. |
+| Dependency | Dashed line with an open arrow from the client towards the supplier, with an optional keyword and name (§7.7.4); the usage is «use», the abstraction «abstraction» or one of its stereotypes («Derive», «Refine», «Trace»), a usage may have a stereotype «Call», «Create», «Instantiate», «Send», «Responsibility» (standard profile, §22.3); a realization is a dashed line with a hollow triangle (§7.7.4). | `Dependency`: its free label becomes a kind and a name; a keyword of UML 1.4 that UML 2.5.1 no longer defines (e.g. «friend») is converted (below). |
+| Nested classifier | A line with a circled plus (⊕) at the end of the enclosing class: the notation of the members of a package (§12.2.4), that a tool may also use for the nested classifiers of a class (§7.4.4). | `InnerClass`: unchanged. |
+| Comment and constraint | Comment: rectangle with the upper right corner bent, attached to its elements by dashed lines (§7.2.4); constraint: text in braces `{…}`, near its element, in a note symbol or on a dashed line between two elements (§7.6.4). | `Note` (`model.project`), `NoteFigure`: unchanged. |
+
+The class diagram of UML 2.5.1 is supported completely (decided by the maintainer, 2026-12-10): every modifier of a
+property, of an operation and of a parameter, and the elements that Slyum does not draw yet (templates, §7.3 and §9.3;
+active class, a vertical bar on each side, §11.4.4; qualifiers, §11.5.4; derived attributes and associations;
+generalization sets and powertypes, §9.7; data types and primitive types, §10.2; signals and receptions, §10.3; ports,
+§11.3; ownership of an end, the dot, §11.5.4; the crosses of the non-navigable ends, as an option of the diagram). No
+notation of UML 1.4 is kept: Slyum follows UML 2.5.1. Each element gets its row in the table above before it is
+implemented, following [`doc/uml-class-diagram-plan.md`](doc/uml-class-diagram-plan.md).
+
+**Conversion of a UML 1.4 class diagram** (§2, rules for the domain), each correction listed to the user:
+
+| UML 1.4 (Slyum 5.x) | UML 2.5.1 | Status |
+|---------------------|-----------|--------|
+| Multiplicity of an attribute | After its type, in brackets | Decided (plan, R2) |
+| Dimensions of an array in a type (`int[]`, `Student[3]`) | Kept in the type for a primitive type, a type not shown in the diagram or an array of arrays; otherwise a multiplicity (`Student[]` → `Student [*]`, `Student[3]` → `Student [3]`) | Decided (2026-12-10) |
+| Keyword of a dependency | Kind of dependency, or its name (table below) | Decided (plan, R2; table, 2026-12-10) |
+| `{const}` | `{readOnly}` | Decided (2026-12-10) |
+| Return type `void` | No return type, nothing after the parentheses (`+ print()`) | Decided (2026-12-10) |
+| Constructor | Operation with the stereotype «Create», returning its class | Decided (2026-12-10) |
+| Abstract operation in *italics* | `{abstract}` | Decided (2026-12-10) |
+
+The label of a dependency of Slyum 5.x is free: compared without its guillemets and without case, a keyword of UML 1.4
+(Appendix A and §3.51.2 of its specification) gives the kind of the dependency in UML 2.5.1; any other text becomes the
+name of the dependency, an empty label a dependency without keyword (decided by the maintainer, 2026-12-10):
+
+| UML 1.4 | Metaclass in UML 1.4 | UML 2.5.1 |
+|---------|----------------------|-----------|
+| «use» | Usage | «use» (Usage, §7.7.4) |
+| «call», «create», «instantiate», «send» | Usage | «Call», «Create», «Instantiate», «Send» (Usage, §22.3) |
+| «derive», «refine», «trace» | Abstraction | «Derive», «Refine», «Trace» (Abstraction, §22.3) |
+| «realize» | Abstraction | Realization: dashed line with a hollow triangle, without keyword (§7.7.4) |
+| «access», «friend», «import» | Permission | Dependency named `access`, `friend`, `import` (no Permission in UML 2.5.1; «access» and «import» are imports of namespaces) |
+| «bind» | Binding | Dependency named `bind` (a template binding in UML 2.5.1; Slyum has no template) |
+| «instanceOf» | Dependency | Dependency named `instanceOf` (the classifier of an instance specification in UML 2.5.1) |
+| «become», «copy» | Flow | Dependency named `become`, `copy` (no Flow in UML 2.5.1) |
+| «document», «executable», «file», «library», «source», «table» | Abstraction | Dependency named by the keyword (stereotypes of artifacts in UML 2.5.1, none of a dependency) |
 
 **Agent rules for the domain**:
 
