@@ -1,10 +1,11 @@
 package ch.heig.sipa.slyum.model.uml;
 
+import java.util.List;
 import java.util.Objects;
 
 /**
  * An end of an association: the classifier at this end, the name of its role, its visibility and its multiplicity
- * (§2.1 of AGENTS.md).
+ * (§2.2 of AGENTS.md).
  *
  * <p>The changes of a role are reported as changes of its association.</p>
  *
@@ -70,7 +71,9 @@ public final class Role {
    *     hold the classifier, with {@link ValidationError#DUPLICATE_ELEMENT} if the association is a
    *     multi-association of which the classifier is already another end, with
    *     {@link ValidationError#ASSOCIATION_CLASS_CYCLE} if an association class of the association would be reached
-   *     from the classifier ({@link AssociationClass#reaches}); the role is then unchanged.
+   *     from the classifier ({@link AssociationClass#reaches}), with
+   *     {@link ValidationError#ASSOCIATION_CLASS_SPECIALIZED_END} if the classifier specializes an association class
+   *     of the association; the role is then unchanged.
    * @throws NullPointerException if the classifier is {@code null}.
    */
   public void setEntity(final Entity newEntity) {
@@ -95,10 +98,17 @@ public final class Role {
     if (owner instanceof Multi && owner.roleOf(newEntity).filter(role -> role != this).isPresent()) {
       throw new ModelException(ValidationError.DUPLICATE_ELEMENT);
     }
-    if (owner.getModel() != null && owner.getModel().elementsOf(AssociationClass.class).stream()
-        .filter(associationClass -> associationClass.getAssociation() == owner)
-        .anyMatch(associationClass -> AssociationClass.reaches(newEntity, associationClass))) {
+    final ClassModel model = owner.getModel();
+    if (model == null) {
+      return;
+    }
+    final List<AssociationClass> classes = model.elementsOf(AssociationClass.class).stream()
+        .filter(associationClass -> associationClass.getAssociation() == owner).toList();
+    if (classes.stream().anyMatch(associationClass -> AssociationClass.reaches(newEntity, associationClass))) {
       throw new ModelException(ValidationError.ASSOCIATION_CLASS_CYCLE);
+    }
+    if (classes.stream().anyMatch(associationClass -> model.specializes(newEntity, associationClass))) {
+      throw new ModelException(ValidationError.ASSOCIATION_CLASS_SPECIALIZED_END);
     }
   }
 
@@ -168,10 +178,17 @@ public final class Role {
    *
    * @param newMultiplicity the multiplicity.
    *
+   * @throws ModelException with {@link ValidationError#COMPOSITE_MULTIPLICITY} if this role is the whole (the first
+   *                        end) of a composition and the upper bound is above one; the role is then unchanged.
    * @throws NullPointerException if the multiplicity is {@code null}.
    */
   public void setMultiplicity(final Multiplicity newMultiplicity) {
-    multiplicity = Objects.requireNonNull(newMultiplicity, "multiplicity");
+    Objects.requireNonNull(newMultiplicity, "multiplicity");
+    if (association instanceof Binary binary && binary.getKind() == AggregationKind.COMPOSITION
+        && binary.getFirst() == this && !Binary.wholeAllowed(newMultiplicity)) {
+      throw new ModelException(ValidationError.COMPOSITE_MULTIPLICITY);
+    }
+    multiplicity = newMultiplicity;
     changed();
   }
 

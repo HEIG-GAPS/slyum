@@ -23,19 +23,20 @@ final class InterfaceEntityTest {
   private static final int COPY_ID = 9;
 
   /**
-   * An interface is a class with the stereotype «interface».
+   * An interface is a classifier with the keyword «interface» (UML 2.5.1, §10.4.4).
    */
   @Test
-  @DisplayName("Interface: an interface has the stereotype «interface»")
+  @DisplayName("Interface: an interface has the keyword «interface»")
   void testStereotype() {
     assertEquals("interface", new InterfaceEntity(1, "Runnable").getStereotype());
   }
 
   /**
-   * An interface is always abstract.
+   * An interface is always abstract, its name in roman as in the figures of UML 2.5.1 (decided by the maintainer on
+   * 2026-12-11).
    */
   @Test
-  @DisplayName("Interface: an interface is always abstract")
+  @DisplayName("Interface: an interface is always abstract, its name in roman")
   void testAlwaysAbstract() {
     final InterfaceEntity entity = new InterfaceEntity(1, "Runnable");
     final boolean before = entity.isAbstract();
@@ -43,7 +44,7 @@ final class InterfaceEntityTest {
     assertAll(
         () -> assertTrue(before),
         () -> assertTrue(entity.isAbstract()),
-        () -> assertTrue(entity.isNameItalic()));
+        () -> assertFalse(entity.isNameItalic()));
   }
 
   /**

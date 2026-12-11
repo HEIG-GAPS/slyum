@@ -23,14 +23,14 @@ final class EnumEntityTest {
   private static final int COPY_ID = 9;
 
   /**
-   * An enumeration has the stereotype «enum» and its name never in italics.
+   * An enumeration has the keyword «enumeration» (UML 2.5.1, §10.2.4) and its name never in italics.
    */
   @Test
-  @DisplayName("Enumeration: an enumeration has the stereotype «enum» and its name upright")
+  @DisplayName("Enumeration: an enumeration has the keyword «enumeration» and its name upright")
   void testStereotype() {
     final EnumEntity entity = new EnumEntity(1, "Colour");
     assertAll(
-        () -> assertEquals("enum", entity.getStereotype()),
+        () -> assertEquals("enumeration", entity.getStereotype()),
         () -> assertFalse(entity.isNameItalic()),
         () -> assertEquals(List.of(), entity.getMembers()));
   }

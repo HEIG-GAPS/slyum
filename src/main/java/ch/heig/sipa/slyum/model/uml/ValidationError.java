@@ -25,20 +25,33 @@ public enum ValidationError {
 
   /**
    * An association class would be an end of its own association, directly or through the association of another
-   * association class (UML 1.4, AssociationClass: "an AssociationClass cannot be defined between itself and something
-   * else").
+   * association class (UML 2.5.1, §11.8.2.4, AssociationClass {@code cannot_be_defined}: "An AssociationClass cannot
+   * be defined between itself and something else").
    */
   ASSOCIATION_CLASS_CYCLE,
 
   /**
+   * An end of the association of an association class would specialize the association class (UML 2.5.1, §11.8.2.4,
+   * AssociationClass {@code cannot_be_defined}: no end type has the association class among its parents).
+   */
+  ASSOCIATION_CLASS_SPECIALIZED_END,
+
+  /**
+   * The whole of a composition would have an upper bound above one (UML 2.5.1, §9.9.17, Property
+   * {@code multiplicity_of_composite}: "A multiplicity on the composing end of a composite aggregation must not have
+   * an upper bound greater than 1").
+   */
+  COMPOSITE_MULTIPLICITY,
+
+  /**
    * An association would have a second association class, or an association class would be attached to a second
-   * association (UML 1.4, AssociationClass: an association class is one association, with the features of a class).
+   * association (UML 2.5.1, §11.5.3: an association class is one association, with the features of a class).
    */
   ASSOCIATION_CLASS_TAKEN,
 
   /**
-   * A classifier would inherit from itself, directly or through other generalizations (UML 1.4, GeneralizableElement:
-   * "circular inheritance is not allowed").
+   * A classifier would inherit from itself, directly or through other generalizations (UML 2.5.1, §9.9.4.8,
+   * Classifier {@code no_cycles_in_generalization}: "Generalization hierarchies must be directed and acyclical").
    */
   INHERITANCE_CYCLE,
 

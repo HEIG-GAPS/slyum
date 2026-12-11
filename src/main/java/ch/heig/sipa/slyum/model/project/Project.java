@@ -19,7 +19,7 @@ import java.util.function.ObjIntConsumer;
 /**
  * A project of Slyum: its name, its description, its model and its diagrams.
  *
- * <p>Today a project holds one class model of UML 1.4 ({@link ClassModel}) and the class diagrams showing it; the
+ * <p>Today a project holds one class model of UML 2.5.1 ({@link ClassModel}) and the class diagrams showing it; the
  * other notations of the roadmap (AGENTS.md §1) will add their models. When an element is removed from the model,
  * every diagram stops showing it.</p>
  *

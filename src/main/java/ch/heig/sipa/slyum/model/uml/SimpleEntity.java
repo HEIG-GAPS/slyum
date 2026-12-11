@@ -90,12 +90,12 @@ public abstract sealed class SimpleEntity extends Entity permits ClassEntity, In
   }
 
   /**
-   * Returns the name in italics: the name of an abstract classifier.
+   * Returns the name in italics: the name of an abstract class (UML 2.5.1, §9.2.4).
    *
    * @return {@code true} if the classifier is abstract.
    */
   @Override
-  public final boolean isNameItalic() {
+  public boolean isNameItalic() {
     return isAbstract();
   }
 

@@ -23,7 +23,7 @@ import java.util.function.Consumer;
  *
  * <p>The diagrams form a flat list, in the order of the project, whatever their notation (decided by the maintainer,
  * 2026-12-01): each one shows its type as a tag after its name, in the secondary text style (e.g. "Domain
- * [UML 1.4 · classes]"), and its accessible text names the type in full.</p>
+ * [UML · classes]"), and its accessible text names the type in full.</p>
  *
  * <p>A click on a diagram (or Enter) opens or shows its tab; a double-click, F2 or its context menu renames it, its
  * context menu deletes it, and the context menu of the group of the diagrams adds one (issue 126 of GitLab,
@@ -89,7 +89,7 @@ final class ProjectTree extends TreeView<Object> {
    *
    * @param type the type.
    *
-   * @return the notation and the kind of diagram, e.g. {@code [UML 1.4 · classes]}.
+   * @return the notation and the kind of diagram, e.g. {@code [UML · classes]}.
    */
   String tag(final DiagramType type) {
     return messages.get("tree.diagram.tag", messages.get("notation." + type.notation().id()),
@@ -101,7 +101,7 @@ final class ProjectTree extends TreeView<Object> {
    *
    * @param diagram the diagram.
    *
-   * @return the text read by the screen readers, e.g. {@code Domain, class diagram, UML 1.4}.
+   * @return the text read by the screen readers, e.g. {@code Domain, class diagram, UML}.
    */
   String accessibleText(final Diagram diagram) {
     final DiagramType type = diagram.getType();

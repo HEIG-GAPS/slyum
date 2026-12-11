@@ -4,7 +4,7 @@ import java.util.Objects;
 
 /**
  * An attribute of a class or of an interface: {@code visibility name : type = default value}; an attribute of class
- * scope (static) is underlined in the diagram (§2.1 of AGENTS.md).
+ * scope (static) is underlined in the diagram (§2.2 of AGENTS.md).
  *
  * <p>The text of an attribute can be typed directly in the diagram ({@link #setText(String)}), as in Slyum 5.x:
  * {@code -name : String}, the visibility and the type being optional.</p>
@@ -208,36 +208,42 @@ public final class Attribute extends Member {
   }
 
   /**
-   * Returns the attribute in the UML notation, as Slyum 5.x shows it: with its type, without default value, with the
-   * property {@code {const}} of a constant.
+   * Returns the attribute in the UML 2.5.1 notation (§9.5.4): with its type, without default value, with the property
+   * {@code {readOnly}} of a constant (decided by the maintainer on 2026-12-10).
    *
-   * @return e.g. {@code - name : String} or {@code + MAX : int {const}}.
+   * @return e.g. {@code - name : String} or {@code + MAX : int {readOnly}}.
    */
   public String toText() {
-    return text(" " + TYPE_SEPARATOR + " " + type);
+    return toEditText() + properties();
   }
 
   /**
-   * Returns the attribute in the UML notation without its type, as a diagram that hides the types shows it: without
-   * default value, with the property {@code {const}} of a constant.
+   * Returns the attribute in the UML 2.5.1 notation without its type, as a diagram that hides the types shows it:
+   * without default value, with the property {@code {readOnly}} of a constant.
    *
-   * @return e.g. {@code - name} or {@code + MAX {const}}.
+   * @return e.g. {@code - name} or {@code + MAX {readOnly}}.
    */
   public String toTextWithoutType() {
-    return text("");
+    return visibility.symbol() + " " + name + properties();
   }
 
   /**
-   * Builds the text of the attribute: its visibility, its name, the given text of its type and the property
-   * {@code {const}} of a constant.
+   * Returns the text of the attribute edited in the diagram: the parts read by {@link #setText(String)}, its
+   * visibility, its name and its type, without its properties.
    *
-   * @param typeText the text of the type with its separator, or an empty text to hide it.
-   *
-   * @return the text of the attribute.
+   * @return e.g. {@code + MAX : int}.
    */
-  private String text(final String typeText) {
-    final String constantText = constant ? " {const}" : "";
-    return visibility.symbol() + " " + name + typeText + constantText;
+  public String toEditText() {
+    return visibility.symbol() + " " + name + " " + TYPE_SEPARATOR + " " + type;
+  }
+
+  /**
+   * Returns the properties of the attribute shown after it.
+   *
+   * @return {@code " {readOnly}"} for a constant, an empty text otherwise.
+   */
+  private String properties() {
+    return constant ? " {readOnly}" : "";
   }
 
 }

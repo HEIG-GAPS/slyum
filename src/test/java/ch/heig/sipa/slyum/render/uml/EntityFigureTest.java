@@ -133,10 +133,11 @@ final class EntityFigureTest {
   }
 
   /**
-   * A static member is underlined, an abstract operation in italics; the others are not.
+   * A static member is underlined; an abstract operation is followed by {@code {abstract}}, upright: UML 2.5.1 has no
+   * italics for an operation (decided by the maintainer on 2026-12-10).
    */
   @Test
-  @DisplayName("Classifier: static members are underlined, abstract operations in italics")
+  @DisplayName("Classifier: static members are underlined, abstract operations upright with {abstract}")
   void testMembers() {
     final EntityFigure figure = layout(book(), NODE);
     final EntityFigure.Line attribute = figure.lines().get(1);
@@ -145,7 +146,8 @@ final class EntityFigureTest {
         () -> assertTrue(attribute.underline()),
         () -> assertFalse(attribute.font().italic()),
         () -> assertFalse(method.underline()),
-        () -> assertTrue(method.font().italic()),
+        () -> assertFalse(method.font().italic()),
+        () -> assertTrue(method.text().endsWith(Method.ABSTRACT)),
         () -> assertFalse(method.font().bold()));
   }
 
@@ -162,15 +164,17 @@ final class EntityFigureTest {
   }
 
   /**
-   * An interface shows its stereotype above its name, in a smaller font.
+   * An interface shows its keyword in guillemets above its name (UML 2.5.1, §9.2.4), in a smaller font; its name is
+   * upright.
    */
   @Test
-  @DisplayName("Classifier: an interface shows << interface >> above its name, in a smaller font")
+  @DisplayName("Classifier: an interface shows «interface» above its upright name, in a smaller font")
   void testStereotype() {
     final EntityFigure figure = layout(new InterfaceEntity(1, "Readable"), NODE);
     final EntityFigure.Line stereotype = figure.lines().getFirst();
     assertAll(
-        () -> assertEquals("<< interface >>", stereotype.text()),
+        () -> assertEquals("«interface»", stereotype.text()),
+        () -> assertFalse(figure.lines().get(1).font().italic()),
         () -> assertEquals(EntityFigure.STEREOTYPE, stereotype.index()),
         () -> assertEquals(STEREOTYPE_SIZE, stereotype.font().size()),
         () -> assertEquals(TOP + EntityFigure.TOP_MARGIN, stereotype.bounds().y()),
@@ -245,7 +249,7 @@ final class EntityFigureTest {
     final EntityFigure hidden = layout(status, NODE.withDisplay(new EntityDisplay(true, true, true,
                                                                                   EntityDisplay.EnumValues.HIDE)));
     assertAll(
-        () -> assertEquals("<< enum >>", shown.lines().getFirst().text()),
+        () -> assertEquals("«enumeration»", shown.lines().getFirst().text()),
         () -> assertEquals(List.of("NEW", "SOLD"), shown.lines().subList(2, shown.lines().size()).stream()
                                                         .map(EntityFigure.Line::text).toList()),
         () -> assertEquals(1, shown.lines().getLast().index()),

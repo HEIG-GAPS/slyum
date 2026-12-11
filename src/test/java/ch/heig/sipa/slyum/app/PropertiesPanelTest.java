@@ -20,6 +20,7 @@ import ch.heig.sipa.slyum.model.uml.InterfaceEntity;
 import ch.heig.sipa.slyum.model.uml.Method;
 import ch.heig.sipa.slyum.model.uml.ModelListener;
 import ch.heig.sipa.slyum.model.uml.Multi;
+import ch.heig.sipa.slyum.model.uml.Multiplicity;
 import ch.heig.sipa.slyum.model.uml.Navigation;
 import ch.heig.sipa.slyum.model.uml.Parameter;
 import ch.heig.sipa.slyum.model.uml.ParametersView;
@@ -383,7 +384,7 @@ final class PropertiesPanelTest {
     robot.interact(() -> first.setValue("4..1"));
     final boolean error = first.getStyleClass().stream().filter("error"::equals).count() == 1
                           && first.getTooltip() != null;
-    robot.interact(() -> first.setValue("1..*"));
+    robot.interact(() -> first.setValue("0..1"));
     robot.interact(() -> {
       second.requestFocus();
       second.getEditor().setText("2..5");
@@ -403,12 +404,49 @@ final class PropertiesPanelTest {
         () -> assertTrue(first.isEditable()),
         () -> assertTrue(error),
         () -> assertFalse(first.getStyleClass().contains("error")),
-        () -> assertEquals("1..*", binary.getRoles().getFirst().getMultiplicity().toString()),
+        () -> assertEquals("0..1", binary.getRoles().getFirst().getMultiplicity().toString()),
         () -> assertEquals("2..5", binary.getRoles().getLast().getMultiplicity().toString()),
         () -> assertEquals(AggregationKind.COMPOSITION, binary.getKind()),
         () -> assertEquals(Navigation.FIRST_TO_SECOND, binary.getNavigation()),
         () -> assertEquals(List.of("action.edit.role", "action.edit.multiplicity", "action.edit.multiplicity",
                                    "action.edit.properties", "action.edit.properties"), recorded));
+  }
+
+  /**
+   * A kind rejected by the model, a composition whose whole has a cardinality above 1 (UML 2.5.1,
+   * {@code multiplicity_of_composite}), brings the list back to the previous kind, shown as an error with its reason
+   * until a kind is accepted; nothing is recorded for the refusal.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Composition: a kind rejected by the model is shown as an error and the previous kind kept")
+  void testKindRejected(final FxRobot robot) {
+    final Project project = new Project("P");
+    final ClassModel model = project.getModel();
+    final ClassEntity a = model.add(new ClassEntity(model.nextId(), "A"));
+    final ClassEntity b = model.add(new ClassEntity(model.nextId(), "B"));
+    final Binary binary = model.add(new Binary(model.nextId(), AggregationKind.NONE, a, b));
+    binary.getFirst().setMultiplicity(Multiplicity.ZERO_OR_MORE);
+    final List<Node> form = show(robot, project, List.of(binary));
+    @SuppressWarnings("unchecked")
+    final ComboBox<Object> kind = (ComboBox<Object>) all(form, ComboBox.class).getFirst();
+    robot.interact(() -> kind.setValue(AggregationKind.COMPOSITION));
+    final Object shown = kind.getValue();
+    final boolean error = kind.getStyleClass().contains("error") && kind.getTooltip() != null;
+    final List<String> refused = List.copyOf(recorded);
+    robot.interact(() -> kind.setValue(AggregationKind.COMPOSITION));
+    final boolean once = kind.getStyleClass().stream().filter("error"::equals).count() == 1;
+    robot.interact(() -> kind.setValue(AggregationKind.AGGREGATION));
+    assertAll(
+        () -> assertEquals(AggregationKind.NONE, shown),
+        () -> assertTrue(error),
+        () -> assertTrue(once),
+        () -> assertEquals(List.of(), refused),
+        () -> assertEquals(AggregationKind.AGGREGATION, binary.getKind()),
+        () -> assertFalse(kind.getStyleClass().contains("error")),
+        () -> assertNull(kind.getTooltip()),
+        () -> assertEquals(List.of("action.edit.properties"), recorded));
   }
 
   /**

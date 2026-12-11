@@ -3,8 +3,8 @@ package ch.heig.sipa.slyum.model.uml;
 import java.util.List;
 
 /**
- * The multiplicity of an end of an association, in the UML 1.4 notation (§2.1 of AGENTS.md): {@code lower..upper},
- * {@code *} for an unlimited upper bound, a single number when both bounds are equal.
+ * The multiplicity of an end of an association, in the UML 2.5.1 notation (§7.5.4, §2.2 of AGENTS.md):
+ * {@code lower..upper}, {@code *} for an unlimited upper bound, a single number when both bounds are equal.
  *
  * <p><b>Algorithm</b> of {@link #parse(String)}: the text is cut at its first {@code ..}; each part is a bound, a
  * number of one to nine ASCII digits or {@code *}, surrounded by ASCII white spaces. The text is read in linear time,

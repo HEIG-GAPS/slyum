@@ -23,7 +23,7 @@ import java.util.Optional;
  */
 public enum DiagramType {
 
-  /** The class diagram of UML ("Static Structure Diagrams" of the UML Notation Guide of UML 1.4 today). */
+  /** The class diagram of UML (clauses 7, 9, 10 and 11 of UML 2.5.1). */
   UML_CLASS(Notation.UML, "class");
 
   /** The type of a diagram created without a type, and of the diagrams of the files without type (Slyum 5.x). */

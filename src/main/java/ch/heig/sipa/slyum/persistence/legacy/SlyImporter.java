@@ -70,8 +70,10 @@ import java.util.regex.Pattern;
  * associations left (an end being an association class); the generalizations and inner classes; the dependencies;
  * then each view becomes a UML class diagram ({@link DiagramType#UML_CLASS}). A name that is not valid is
  * corrected ({@link Names#sanitize(String)}), a type that is not valid replaced, an element that refers to a missing
- * element or breaks a rule of UML left out; each correction is reported by a {@link Notice}. A file without view gets
- * a class diagram showing every classifier on a grid.</p>
+ * element or breaks a rule of UML left out (a generalization that makes an end of the association of an association
+ * class specialize it, UML 2.5.1 {@code cannot_be_defined}), a composition whose whole has an upper bound above one
+ * made a shared aggregation ({@code multiplicity_of_composite}); each correction is reported by a {@link Notice}. A
+ * file without view gets a class diagram showing every classifier on a grid.</p>
  *
  * <p>Stateless, safe for concurrent use: each import works on its own objects.</p>
  */
@@ -379,6 +381,9 @@ public final class SlyImporter {
       final var association = "MULTI".equals(node.attribute("aggregation").orElse("")) || entities.size() > 2
                               ? new Multi(id, entities) : binary(node, id, entities);
       association.setName(node.attribute("name").orElse(""));
+      if (association instanceof Binary binary) {
+        correctComposition(binary, roles.getFirst());
+      }
       for (int index = 0; index < roles.size(); index++) {
         role(association.getRoles().get(index), roles.get(index));
       }
@@ -409,6 +414,23 @@ public final class SlyImporter {
     final Binary binary = new Binary(id, kind, entities.get(0), entities.get(1));
     binary.setNavigation(navigation(node.attribute("direction").orElse("")));
     return binary;
+  }
+
+  /**
+   * Makes a composition whose whole has an upper bound above one a shared aggregation, which UML 2.5.1 allows
+   * ({@code multiplicity_of_composite}), and reports it.
+   *
+   * @param binary the binary association, its roles not filled yet.
+   * @param whole the element {@code role} of its first end, the whole.
+   */
+  private void correctComposition(final Binary binary, final XmlNode whole) {
+    final int upper = whole.child("multiplicity").map(multiplicity -> integer(multiplicity, "max", 1)).orElse(1);
+    if (binary.getKind() != AggregationKind.COMPOSITION || upper <= 1) {
+      return;
+    }
+    binary.setKind(AggregationKind.AGGREGATION);
+    notices.add(new Notice(Notice.Kind.COMPOSITION_CORRECTED, binary.getFirst().getEntity().getName() + " – "
+                                                              + binary.getSecond().getEntity().getName()));
   }
 
   /**

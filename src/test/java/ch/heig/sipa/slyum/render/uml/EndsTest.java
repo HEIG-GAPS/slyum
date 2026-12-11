@@ -20,6 +20,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 final class EndsTest {
 
+  /** The length of the diamond of an aggregation (decided by the maintainer on 2026-12-11). */
+  private static final double AGGREGATION_LENGTH = 16;
+  /** The width of the diamond of an aggregation. */
+  private static final double AGGREGATION_WIDTH = 10;
+  /** The size of the diamond of an n-ary association placed automatically. */
+  private static final double NARY_SIZE = 30;
   /** The abscissa of the tip of the segment. */
   private static final double TIP_X = 100;
   /** The tip of the segment, on the classifier. */
@@ -98,6 +104,19 @@ final class EndsTest {
         () -> assertEquals(diamond, points(painter, RecordingPainter.FILL_POLYGON)),
         () -> assertEquals(BACKGROUND, painter.calls(RecordingPainter.FILL_POLYGON).getFirst().fill()),
         () -> assertEquals(diamond, points(painter, RecordingPainter.STROKE_POLYGON)));
+  }
+
+  /**
+   * The diamond of an aggregation or of a composition, 16 by 10, is noticeably smaller than the diamond of an n-ary
+   * association placed automatically, 30 by 30 (UML 2.5.1, §11.5.4, decided by the maintainer on 2026-12-11).
+   */
+  @Test
+  @DisplayName("Aggregation: its diamond is smaller than the diamond of an n-ary association")
+  void testDiamondSmallerThanNary() {
+    assertAll(
+        () -> assertEquals(AGGREGATION_LENGTH, 2 * Ends.DIAMOND_HALF_LENGTH),
+        () -> assertEquals(AGGREGATION_WIDTH, 2 * Ends.DIAMOND_HALF_WIDTH),
+        () -> assertEquals(NARY_SIZE, ClassDiagramFigures.DIAMOND));
   }
 
   /**

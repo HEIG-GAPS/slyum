@@ -60,7 +60,7 @@ public abstract sealed class Entity extends UmlElement permits SimpleEntity, Enu
   public abstract String getStereotype();
 
   /**
-   * Tells whether the name is shown in italics: the name of an abstract classifier (§2.1 of AGENTS.md).
+   * Tells whether the name is shown in italics: the name of an abstract classifier (§2.2 of AGENTS.md).
    *
    * @return {@code true} if the classifier is abstract.
    */

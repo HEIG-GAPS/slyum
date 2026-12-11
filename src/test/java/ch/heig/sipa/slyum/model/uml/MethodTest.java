@@ -182,7 +182,8 @@ final class MethodTest {
   }
 
   /**
-   * The text {@code visibility name(parameters) : type} is parsed; the missing parts keep their value.
+   * The text {@code visibility name(parameters) : type} is parsed; the missing parts keep their value, but the return
+   * type once the parentheses are typed: without type after them, the operation has no result (UML 2.5.1, §9.6.4).
    */
   @Test
   @DisplayName("Feature: the text visibility name(parameters) : type of an operation is parsed")
@@ -205,11 +206,19 @@ final class MethodTest {
         () -> assertEquals(Visibility.PROTECTED, method.getVisibility()),
         () -> assertEquals("halt", method.getName()),
         () -> assertEquals(List.of(), method.getParameters()),
-        () -> assertEquals(STRING, method.getReturnType()));
+        () -> assertEquals(Type.VOID, method.getReturnType()));
+    method.setText("go() : String");
+    method.setText("go() :");
+    final Type empty = method.getReturnType();
+    method.setText("go() : String");
+    method.setText("go() : void");
+    assertAll(
+        () -> assertEquals(Type.VOID, empty),
+        () -> assertEquals(Type.VOID, method.getReturnType()));
   }
 
   /**
-   * A text without closing parenthesis takes the parameters up to its end, without return type.
+   * A text without closing parenthesis takes the parameters up to its end, the operation then without result.
    */
   @Test
   @DisplayName("Feature: an operation without closing parenthesis takes its parameters up to the end")
@@ -221,7 +230,7 @@ final class MethodTest {
     assertAll(
         () -> assertEquals("go", method.getName()),
         () -> assertEquals(List.of(A), method.getParameters()),
-        () -> assertEquals(INT, method.getReturnType()),
+        () -> assertEquals(Type.VOID, method.getReturnType()),
         () -> assertEquals("go)", reversed.getName()),
         () -> assertEquals(List.of(A), reversed.getParameters()));
   }
@@ -251,7 +260,6 @@ final class MethodTest {
         () -> assertThrows(ModelException.class, () -> method.setText("(a : int)")),
         () -> assertThrows(ModelException.class, () -> method.setText("go(a)")),
         () -> assertThrows(ModelException.class, () -> method.setText("go(a b : int)")),
-        () -> assertThrows(ModelException.class, () -> method.setText("go() :")),
         () -> assertEquals("run", method.getName()),
         () -> assertEquals(INT, method.getReturnType()),
         () -> assertEquals(List.of(), method.getParameters()),
@@ -259,21 +267,76 @@ final class MethodTest {
   }
 
   /**
-   * The text of an operation shows its parameters as asked, and its return type unless it is a constructor.
+   * The text of an operation shows its parameters as asked, and its return type.
    */
   @Test
   @DisplayName("Feature: an operation is shown as visibility name(parameters) : return type")
   void testToText() {
     final Method method = new Method("go", STRING, Visibility.PUBLIC);
     method.setParameters(List.of(A, B));
-    final Method constructor = Method.constructor("Person", Visibility.PUBLIC);
     assertAll(
-        () -> assertEquals("+ go (a : int, b : String) : String", method.toText(ParametersView.DEFAULT, true)),
-        () -> assertEquals("+ go (a : int, b : String)", method.toText(ParametersView.TYPE_AND_NAME, false)),
-        () -> assertEquals("+ go (a, b)", method.toText(ParametersView.NAME, false)),
-        () -> assertEquals("+ go (int, String)", method.toText(ParametersView.TYPE, false)),
-        () -> assertEquals("+ go ()", method.toText(ParametersView.NOTHING, false)),
-        () -> assertEquals("+ Person ()", constructor.toText(ParametersView.DEFAULT, true)));
+        () -> assertEquals("+ go (a : int, b : String) : String", method.toText(ParametersView.DEFAULT)),
+        () -> assertEquals("+ go (a : int, b : String)", method.toTextWithoutType(ParametersView.TYPE_AND_NAME)),
+        () -> assertEquals("+ go (a, b)", method.toTextWithoutType(ParametersView.NAME)),
+        () -> assertEquals("+ go (int, String)", method.toTextWithoutType(ParametersView.TYPE)),
+        () -> assertEquals("+ go ()", method.toTextWithoutType(ParametersView.NOTHING)),
+        () -> assertEquals("+ go (a : int, b : String) : String", method.toEditText()));
+  }
+
+  /**
+   * An operation without result shows nothing after its parentheses (UML 2.5.1, §9.6.4): the type {@code void} of
+   * UML 1.4 is not shown.
+   */
+  @Test
+  @DisplayName("Operation: an operation without result shows nothing after its parentheses")
+  void testToTextWithoutResult() {
+    final Method method = new Method("print", Type.VOID, Visibility.PUBLIC);
+    assertAll(
+        () -> assertEquals("+ print ()", method.toText(ParametersView.DEFAULT)),
+        () -> assertEquals("+ print ()", method.toEditText()));
+  }
+
+  /**
+   * A constructor is an operation with the stereotype «Create» returning its class (UML 2.5.1, §11.4.4, §22.3); the
+   * class is hidden with the types, and unknown before the constructor is added to it. Its text edited has neither
+   * the keyword nor the result.
+   */
+  @Test
+  @DisplayName("Operation: a constructor is shown with «Create», returning its class")
+  void testToTextConstructor() {
+    final Method constructor = Method.constructor("Person", Visibility.PUBLIC);
+    constructor.setParameters(List.of(A));
+    final String alone = constructor.toText(ParametersView.DEFAULT);
+    final ClassEntity person = new ClassEntity(1, "Person");
+    person.addMethod(constructor);
+    assertAll(
+        () -> assertEquals("«Create» + Person (a : int)", alone),
+        () -> assertEquals("«Create» + Person (a : int) : Person", constructor.toText(ParametersView.DEFAULT)),
+        () -> assertEquals("«Create» + Person (a : int)", constructor.toTextWithoutType(ParametersView.DEFAULT)),
+        () -> assertEquals("+ Person (a : int)", constructor.toEditText()));
+  }
+
+  /**
+   * An abstract operation of a class is followed by {@code {abstract}} (decided by the maintainer on 2026-12-10); an
+   * operation of an interface, always abstract, is not (decided on 2026-12-11).
+   */
+  @Test
+  @DisplayName("Operation: an abstract operation is shown with {abstract}, but in an interface")
+  void testToTextAbstract() {
+    final ClassEntity shape = new ClassEntity(1, "Shape");
+    shape.setAbstract(true);
+    final Method area = new Method("area", new Type("double"), Visibility.PUBLIC);
+    shape.addMethod(area);
+    area.setAbstract(true);
+    final InterfaceEntity runnable = new InterfaceEntity(2, "Runnable");
+    final Method run = new Method("run", Type.VOID, Visibility.PUBLIC);
+    runnable.addMethod(run);
+    assertAll(
+        () -> assertEquals("+ area () : double {abstract}", area.toText(ParametersView.DEFAULT)),
+        () -> assertEquals("+ area () {abstract}", area.toTextWithoutType(ParametersView.DEFAULT)),
+        () -> assertEquals("+ area () : double", area.toEditText()),
+        () -> assertTrue(run.isAbstract()),
+        () -> assertEquals("+ run ()", run.toText(ParametersView.DEFAULT)));
   }
 
   /**

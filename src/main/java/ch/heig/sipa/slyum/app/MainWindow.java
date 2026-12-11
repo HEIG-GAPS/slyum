@@ -20,7 +20,6 @@ import ch.heig.sipa.slyum.model.project.Project;
 import ch.heig.sipa.slyum.model.project.ZOrder;
 import ch.heig.sipa.slyum.model.uml.Method;
 import ch.heig.sipa.slyum.model.uml.ModelException;
-import ch.heig.sipa.slyum.model.uml.ParametersView;
 import ch.heig.sipa.slyum.model.uml.UmlElement;
 import ch.heig.sipa.slyum.persistence.ProjectFormat;
 import ch.heig.sipa.slyum.persistence.Drawing;
@@ -131,6 +130,15 @@ final class MainWindow {
   private static final String CAPTION = "caption";
 
   /**
+   * A button of the tool bar showing the icon of a command, drawn again when the appearance changes.
+   *
+   * @param button the button.
+   * @param key the key of the text of the command, which has an icon.
+   */
+  private record IconButton(ButtonBase button, String key) {
+  }
+
+  /**
    * A project read from its file, with the content of the file, kept to tell a real change of the file by another
    * program from a mere change of its time.
    *
@@ -198,6 +206,10 @@ final class MainWindow {
   private Settings settings;
   /** The theme of the window. */
   private Theme theme;
+  /** The veil of the area of the diagrams while a project is opened or converted. */
+  private final LoadingOverlay loading = new LoadingOverlay();
+  /** The buttons of the tool bar showing the icon of a command. */
+  private final List<IconButton> iconButtons = new ArrayList<>();
   /** The project open. */
   private Session session;
   /** The file of the project as the window last read or wrote it. */
@@ -271,7 +283,7 @@ final class MainWindow {
     final BorderPane root = new BorderPane();
     final VBox diagrams = new VBox(tabs);
     VBox.setVgrow(tabs, Priority.ALWAYS);
-    panels = new SidePanels(tree, diagrams, properties, settings.panels());
+    panels = new SidePanels(tree, loading.over(diagrams), properties, settings.panels());
     final MenuBar menus = menus();
     menus.setUseSystemMenuBar(context.system() == AppContext.OsKind.MAC);
     root.setTop(new VBox(menus, toolBar()));
@@ -281,6 +293,7 @@ final class MainWindow {
     final Scene scene = new Scene(root);
     nativeKeys(scene);
     theme = new Theme(scene);
+    theme.setOnChange(this::refreshToolBarIcons);
     theme.setMode(settings.theme());
     scene.setOnDragOver(event -> {
       if (event.getDragboard().hasFiles()) {
@@ -692,23 +705,45 @@ final class MainWindow {
     final Menu menu = new Menu(messages.get(key), null, items);
     menu.setId(key);
     menu.setMnemonicParsing(true);
-    Icons.of(key).ifPresent(menu::setGraphic);
-    if (context.system() == AppContext.OsKind.MAC) {
-      menu.setOnShowing(event -> refreshIcons(menu));
-    }
+    Icons.of(key, menusAppearance()).ifPresent(menu::setGraphic);
+    menu.setOnShowing(event -> refreshIcons(menu));
     return menu;
   }
 
   /**
-   * Gives the items of a menu new views of their icons, just before the menu opens: the menu bar of macOS copies the
-   * pixels of an icon when its graphic changes, and showed no icon at the first opening of the menus otherwise.
+   * Gives the items of a menu new views of their icons, for the current appearance of the menus, just before the menu
+   * opens: the menu bar of macOS copies the pixels of an icon when its graphic changes, and showed no icon at the first
+   * opening of the menus otherwise; the appearance may have changed since the menu was last open.
    *
    * @param menu the menu opening.
    */
-  private static void refreshIcons(final Menu menu) {
+  private void refreshIcons(final Menu menu) {
+    final Icons.Appearance appearance = menusAppearance();
     for (final MenuItem item : menu.getItems()) {
-      Optional.ofNullable(item.getId()).flatMap(Icons::of).ifPresent(item::setGraphic);
+      Optional.ofNullable(item.getId()).flatMap(id -> Icons.of(id, appearance)).ifPresent(item::setGraphic);
     }
+  }
+
+  /**
+   * Returns the appearance of the menus: the menu bar of macOS follows the appearance of the
+   * system, whatever the choice of the user; the menus drawn by JavaFX follow the appearance of the window.
+   *
+   * @return the appearance of their icons; the light one while the menus are built, before the window has its theme:
+   *         the icons are drawn again when a menu opens.
+   */
+  private Icons.Appearance menusAppearance() {
+    if (theme == null) {
+      return Icons.Appearance.LIGHT;
+    }
+    return context.system() == AppContext.OsKind.MAC ? theme.systemAppearance() : theme.appearance();
+  }
+
+  /**
+   * Draws again the icons of the tool bar for the appearance of the window, after it changed.
+   */
+  private void refreshToolBarIcons() {
+    final Icons.Appearance appearance = theme.appearance();
+    iconButtons.forEach(icon -> Icons.of(icon.key(), appearance).ifPresent(icon.button()::setGraphic));
   }
 
   /**
@@ -724,7 +759,7 @@ final class MainWindow {
     final MenuItem item = new MenuItem(messages.get(key));
     item.setId(key);
     item.setMnemonicParsing(true);
-    Icons.of(key).ifPresent(item::setGraphic);
+    Icons.of(key, menusAppearance()).ifPresent(item::setGraphic);
     if (accelerator != null) {
       item.setAccelerator(KeyCombination.valueOf(accelerator));
     }
@@ -891,7 +926,8 @@ final class MainWindow {
    * @param key the key of the text of the command, which has an icon.
    * @param tooltip the text of the tooltip.
    */
-  private static void decorate(final ButtonBase button, final String key, final String tooltip) {
+  private void decorate(final ButtonBase button, final String key, final String tooltip) {
+    iconButtons.add(new IconButton(button, key));
     Icons.of(key).ifPresent(button::setGraphic);
     button.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
     button.setTooltip(new Tooltip(tooltip));
@@ -1320,6 +1356,7 @@ final class MainWindow {
       convert(file);
       return;
     }
+    loading.show(messages.get("loading.open", file.getFileName().toString()));
     worker.submit(() -> {
       final Project project = ProjectFormat.open(file);
       return new Opened(project, KnownFile.contentOf(file));
@@ -1327,7 +1364,7 @@ final class MainWindow {
       setSession(new Session(opened.project(), file, null));
       known.known(file, opened.content());
       remember(file);
-    });
+    }, loading::hide);
   }
 
   /**
@@ -1342,6 +1379,7 @@ final class MainWindow {
     }
     final LegacyConversion conversion = new LegacyConversion(context.folders().backups());
     final String diagramName = messages.get(DEFAULT_DIAGRAM);
+    loading.show(messages.get("loading.convert", file.getFileName().toString()));
     worker.submit(() -> {
       final SlyImporter.Result result = SlyImporter.read(file, diagramName);
       final Path copy = conversion.backup(file);
@@ -1349,11 +1387,12 @@ final class MainWindow {
     }, done -> {
       final SlyImporter.Result result = (SlyImporter.Result) done[0];
       setSession(new Session(result.project(), null, file));
+      loading.hide();
       notice("convert.done", ((Path) done[1]).getFileName().toString());
       if (!result.notices().isEmpty()) {
         dialogs.information("convert.notices", describe(result.notices()));
       }
-    });
+    }, loading::hide);
   }
 
   /**
@@ -1846,7 +1885,7 @@ final class MainWindow {
       final Method method = candidate.method();
       final CheckBox box = new CheckBox(messages.get(
           method.isAbstract() ? "overrides.item.abstract" : "overrides.item", candidate.owner().getName(),
-          method.toText(ParametersView.TYPE_AND_NAME, true)));
+          method.toEditText()));
       box.setSelected(candidate.present());
       box.setUserData(method);
       boxes.add(box);

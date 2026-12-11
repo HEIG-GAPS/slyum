@@ -17,7 +17,7 @@ public enum Notation {
 
   /**
    * UML, followed in its latest version (decided by the maintainer, 2026-12-07), today OMG UML 2.5.1, formal/17-12-05:
-   * the class diagram is implemented, still in the notation of UML 1.4 (OMG formal/01-09-67) until its conversion.
+   * the class diagram is implemented.
    */
   UML("uml"),
 

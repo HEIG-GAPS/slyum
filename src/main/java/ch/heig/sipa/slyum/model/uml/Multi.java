@@ -4,7 +4,7 @@ import java.util.Collection;
 
 /**
  * An n-ary association: a diamond joining at least three classifiers, each by a line holding its role
- * (§2.1 of AGENTS.md).
+ * (§2.2 of AGENTS.md).
  *
  * <p>Rule: at least {@value #MIN_ENDS} ends, and a classifier is joined once at most.</p>
  *

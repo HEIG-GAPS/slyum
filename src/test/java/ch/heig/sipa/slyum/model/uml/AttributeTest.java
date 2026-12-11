@@ -161,16 +161,20 @@ final class AttributeTest {
   }
 
   /**
-   * The text of an attribute is {@code visibility name : type}, with {@code {const}} for a constant.
+   * The text of an attribute is {@code visibility name : type}, with {@code {readOnly}} for a constant (UML 2.5.1,
+   * §9.5.4, decided by the maintainer on 2026-12-10); its text edited has no property.
    */
   @Test
-  @DisplayName("Feature: an attribute is shown as visibility name : type, {const} for a constant")
+  @DisplayName("Attribute: an attribute is shown as visibility name : type, {readOnly} for a constant")
   void testToText() {
     final Attribute attribute = new Attribute("count", INT);
     assertEquals("- count : int", attribute.toText());
     assertEquals("- count", attribute.toTextWithoutType());
     attribute.setConstant(true);
-    assertEquals("- count : int {const}", attribute.toText());
+    assertAll(
+        () -> assertEquals("- count : int {readOnly}", attribute.toText()),
+        () -> assertEquals("- count {readOnly}", attribute.toTextWithoutType()),
+        () -> assertEquals("- count : int", attribute.toEditText()));
   }
 
 }

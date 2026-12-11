@@ -4,6 +4,8 @@ import ch.heig.sipa.slyum.model.project.Diagram;
 import ch.heig.sipa.slyum.model.project.DiagramType;
 import ch.heig.sipa.slyum.model.project.Note;
 import ch.heig.sipa.slyum.model.project.Project;
+import ch.heig.sipa.slyum.model.uml.AggregationKind;
+import ch.heig.sipa.slyum.model.uml.Binary;
 import ch.heig.sipa.slyum.model.uml.ClassEntity;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -216,6 +218,55 @@ final class ProjectReaderTest {
     final XmlNode root = new XmlNode("project", Map.of("formatVersion", "1", "name", "P"), "", List.of(display));
     assertEquals(FormatError.NOT_A_PROJECT,
                  assertThrows(FileFormatException.class, () -> ProjectReader.read(root)).getError());
+  }
+
+  /**
+   * A document of an alpha breaking a rule of UML 2.5.1 that the alphas did not check is corrected, never rejected
+   * (decided by the maintainer on 2026-12-11): a composition whose whole has an upper bound above one becomes a shared
+   * aggregation, the other ones stay compositions; a generalization that makes an end of the association of an
+   * association class specialize it is left out, with its links in the diagrams.
+   *
+   * @throws IOException if the document cannot be read.
+   */
+  @Test
+  @DisplayName("Conversion: an alpha breaking a rule of UML 2.5.1 is corrected when it is read")
+  void testUml251Corrections() throws IOException {
+    final String binary = "<binary id=\"%d\" name=\"\" kind=\"COMPOSITION\" navigation=\"BIDIRECTIONAL\">"
+                          + "<role entity=\"1\" name=\"\" visibility=\"PRIVATE\" lower=\"0\" upper=\"%s\"/>"
+                          + "<role entity=\"2\" name=\"\" visibility=\"PRIVATE\" lower=\"0\" upper=\"*\"/></binary>";
+    final String model = CLASSES + binary.formatted(2 + 1, "*") + binary.formatted(2 + 2, "1")
+                          + "<associationClass id=\"5\" name=\"Job\" visibility=\"PUBLIC\" abstract=\"0\""
+                          + " association=\"3\"/>"
+                          + "<inheritance id=\"6\" child=\"1\" parent=\"5\"/>"
+                          + "<inheritance id=\"7\" child=\"5\" parent=\"2\"/>";
+    final String link = "<%s element=\"%d\" color=\"#000000\"/>";
+    final String diagram = "<diagram name=\"D\" open=\"true\" grid=\"10\">" + link.formatted("edge", 2 + 2 + 2)
+                           + link.formatted("edge", 2 + 2 + 2 + 1)
+                           + "<note id=\"1\" x=\"0\" y=\"0\" width=\"60\" height=\"40\" color=\"#ffffcc\">"
+                           + "<text>N</text>" + link.formatted("link", 2 + 2 + 2) + link.formatted("link", 1)
+                           + "</note></diagram>";
+    final Project project = read(Archives.project(model, diagram));
+    final Diagram read = project.getDiagrams().getFirst();
+    assertAll(
+        () -> assertEquals(AggregationKind.AGGREGATION, ((Binary) project.getModel().find(2 + 1).orElseThrow())
+            .getKind()),
+        () -> assertEquals(AggregationKind.COMPOSITION, ((Binary) project.getModel().find(2 + 2).orElseThrow())
+            .getKind()),
+        () -> assertTrue(project.getModel().find(2 + 2 + 2).isEmpty()),
+        () -> assertTrue(project.getModel().find(2 + 2 + 2 + 1).isPresent()),
+        () -> assertTrue(read.edge(2 + 2 + 2).isEmpty()),
+        () -> assertTrue(read.edge(2 + 2 + 2 + 1).isPresent()),
+        () -> assertEquals(List.of(1), read.getNotes().getFirst().links().stream().map(Note.Link::elementId).toList()));
+  }
+
+  /**
+   * A generalization breaking another rule of the model is not a project.
+   */
+  @Test
+  @DisplayName("Reader: a circular generalization is not a project")
+  void testInheritanceCycle() {
+    assertEquals(FormatError.NOT_A_PROJECT, error(CLASSES + "<inheritance id=\"3\" child=\"1\" parent=\"2\"/>"
+                                                  + "<inheritance id=\"4\" child=\"2\" parent=\"1\"/>", ""));
   }
 
   /**

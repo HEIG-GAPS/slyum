@@ -95,19 +95,41 @@ final class Worker {
    * @param done receives the result, on the JavaFX Application Thread.
    */
   <T> void submit(final Operation<T> operation, final Consumer<T> done) {
+    submit(operation, done, () -> { });
+  }
+
+  /**
+   * Submits an operation; its result is handed to the JavaFX Application Thread, or its error to the error receiver,
+   * then a last action runs on the JavaFX Application Thread in both cases, e.g. hiding the state "loading".
+   *
+   * @param <T> the type of the result.
+   * @param operation the operation, run on the background thread.
+   * @param done receives the result, on the JavaFX Application Thread.
+   * @param after runs on the JavaFX Application Thread once the result or the error is handled, even if handling it
+   *              fails.
+   */
+  <T> void submit(final Operation<T> operation, final Consumer<T> done, final Runnable after) {
     Platform.runLater(() -> pending.set(pending.get() + 1));
     executor.execute(() -> {
       try {
         final T result = operation.run();
         Platform.runLater(() -> {
           pending.set(pending.get() - 1);
-          done.accept(result);
+          try {
+            done.accept(result);
+          } finally {
+            after.run();
+          }
         });
       } catch (final IOException | RuntimeException e) {
         LOGGER.log(Level.WARNING, "An operation on the files failed: {0}", e.getClass().getSimpleName());
         Platform.runLater(() -> {
           pending.set(pending.get() - 1);
-          errors.accept(e);
+          try {
+            errors.accept(e);
+          } finally {
+            after.run();
+          }
         });
       }
     });

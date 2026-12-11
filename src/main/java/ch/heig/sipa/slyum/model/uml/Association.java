@@ -7,7 +7,7 @@ import java.util.Optional;
 
 /**
  * An association: a binary association between two classifiers, or an n-ary association joining several classifiers
- * through a diamond (§2.1 of AGENTS.md). It has a name and one {@link Role} per end.
+ * through a diamond (§2.2 of AGENTS.md). It has a name and one {@link Role} per end.
  *
  * <p>Not thread-safe, as its model.</p>
  */

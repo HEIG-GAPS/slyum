@@ -1,5 +1,6 @@
 package ch.heig.sipa.slyum.app;
 
+import ch.heig.sipa.slyum.app.icons.Icons;
 import ch.heig.sipa.slyum.persistence.Settings;
 import javafx.application.ColorScheme;
 import javafx.application.Platform;
@@ -14,7 +15,9 @@ import java.util.Objects;
 /**
  * The appearance of a window (DESIGN.md §2.4, §3): Modena adjusted by the looked-up colours of {@code light.css} or
  * {@code dark.css}, then {@code base.css} and {@code diagram.css}; the light or dark appearance follows the system
- * unless the user chose one, and the accent of the system colours the selection and the focus.
+ * unless the user chose one, and the accent of the system colours the selection and the focus. The root of the scene
+ * has the style class {@value Icons#DARK_STYLE_CLASS} in the dark appearance, so that the icons drawn for it are chosen
+ * ({@link Icons#appearanceOf}), and a listener is told of each change ({@link #setOnChange}).
  *
  * <p>Confined to the JavaFX Application Thread.</p>
  */
@@ -39,6 +42,8 @@ final class Theme {
   private final ObservableValue<Color> accent;
   /** The choice of the user. */
   private Settings.Theme mode = Settings.Theme.SYSTEM;
+  /** Runs after each change of the appearance. */
+  private Runnable onChange = () -> { };
 
   /**
    * Styles a scene with the preferences of the system.
@@ -76,6 +81,15 @@ final class Theme {
   }
 
   /**
+   * Sets what runs after each change of the appearance, e.g. the icons of the tool bar drawn again.
+   *
+   * @param newOnChange the action.
+   */
+  void setOnChange(final Runnable newOnChange) {
+    onChange = Objects.requireNonNull(newOnChange, "onChange");
+  }
+
+  /**
    * Tells whether the dark appearance is applied.
    *
    * @return {@code true} for the dark appearance.
@@ -89,14 +103,38 @@ final class Theme {
   }
 
   /**
+   * Returns the appearance applied, for the icons.
+   *
+   * @return the dark or the light appearance, as {@link #isDark()}.
+   */
+  Icons.Appearance appearance() {
+    return isDark() ? Icons.Appearance.DARK : Icons.Appearance.LIGHT;
+  }
+
+  /**
+   * Returns the appearance of the system, whatever the choice of the user: the menu bar of macOS follows it.
+   *
+   * @return the dark appearance if the colour scheme of the system is dark, the light one otherwise.
+   */
+  Icons.Appearance systemAppearance() {
+    return scheme.getValue() == ColorScheme.DARK ? Icons.Appearance.DARK : Icons.Appearance.LIGHT;
+  }
+
+  /**
    * Applies the style sheets and the accent.
    */
   private void apply() {
-    scene.getStylesheets().setAll(stylesheets(isDark()));
+    final boolean dark = isDark();
+    scene.getStylesheets().setAll(stylesheets(dark));
+    scene.getRoot().getStyleClass().remove(Icons.DARK_STYLE_CLASS);
+    if (dark) {
+      scene.getRoot().getStyleClass().add(Icons.DARK_STYLE_CLASS);
+    }
     final Color color = accent.getValue();
     if (color != null) {
       scene.getRoot().setStyle("-c-accent: " + css(color) + ";");
     }
+    onChange.run();
   }
 
   /**

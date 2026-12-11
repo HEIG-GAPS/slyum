@@ -8,13 +8,14 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * An association class: a class attached to a binary association by a dashed line (§2.1 of AGENTS.md).
+ * An association class: a class attached to a binary association by a dashed line (§2.2 of AGENTS.md).
  *
- * <p>Rule (UML 1.4, AssociationClass: "an AssociationClass cannot be defined between itself and something else"):
- * an association class is never an end of its own association, directly nor through the association of another
- * association class (C, association class of A–B, may be an end of D–C whose association class is E, but E may not be
- * an end of A–B). The association is an element of the model of its own; removing it removes the association class
- * ({@link ClassModel#remove(UmlElement)}).</p>
+ * <p>Rules (UML 2.5.1, §11.8.2.4, AssociationClass {@code cannot_be_defined}: "An AssociationClass cannot be defined
+ * between itself and something else"): an association class is never an end of its own association, directly nor
+ * through the association of another association class (C, association class of A–B, may be an end of D–C whose
+ * association class is E, but E may not be an end of A–B, decided by the maintainer on 2026-12-04); no end of its
+ * association specializes it. The association is an element of the model of its own; removing it removes the
+ * association class ({@link ClassModel#remove(UmlElement)}).</p>
  *
  * <p>Not thread-safe, as its model.</p>
  */
@@ -80,14 +81,19 @@ public final class AssociationClass extends ClassEntity {
    *
    * @throws ModelException with {@link ValidationError#ASSOCIATION_CLASS_CYCLE} if this class would be reached from
    *                        an end of the association ({@link #reaches}), with
-   *                        {@link ValidationError#UNKNOWN_ELEMENT} if the class is in a model that does not hold the
-   *                        association; the class is then unchanged.
+   *                        {@link ValidationError#ASSOCIATION_CLASS_SPECIALIZED_END} if an end of the association
+   *                        specializes this class, with {@link ValidationError#UNKNOWN_ELEMENT} if the class is in a
+   *                        model that does not hold the association; the class is then unchanged.
    * @throws NullPointerException if the association is {@code null}.
    */
   public void setAssociation(final Binary newAssociation) {
     checkKnown(newAssociation);
     if (newAssociation.getEntities().stream().anyMatch(end -> reaches(end, this))) {
       throw new ModelException(ValidationError.ASSOCIATION_CLASS_CYCLE);
+    }
+    final ClassModel model = getModel();
+    if (model != null && newAssociation.getEntities().stream().anyMatch(end -> model.specializes(end, this))) {
+      throw new ModelException(ValidationError.ASSOCIATION_CLASS_SPECIALIZED_END);
     }
     association = newAssociation;
     changed();

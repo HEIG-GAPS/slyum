@@ -131,6 +131,17 @@ final class SlyImporterTest {
   }
 
   /**
+   * Returns the corrections of an import, without the creation of a diagram for a file without view.
+   *
+   * @param result the result of the import.
+   *
+   * @return the other notices, in order.
+   */
+  private static List<Notice> corrections(final SlyImporter.Result result) {
+    return result.notices().stream().filter(notice -> notice.kind() != Notice.Kind.LAYOUT_CREATED).toList();
+  }
+
+  /**
    * The project, its description and its display are read from {@code diagramElements}.
    *
    * @throws Exception if the file cannot be read.
@@ -165,7 +176,8 @@ final class SlyImporterTest {
         () -> assertTrue(max.isStatic() && max.isConstant()),
         () -> assertEquals(MAX_VALUE, max.getDefaultValue()),
         () -> assertTrue(constructor.isConstructor()),
-        () -> assertEquals("+ Customer (name : String)", constructor.toText(ParametersView.DEFAULT, true)),
+        () -> assertEquals("«Create» + Customer (name : String) : Customer",
+                           constructor.toText(ParametersView.DEFAULT)),
         () -> assertEquals(ParametersView.TYPE_AND_NAME, customer.getMethods().get(1).getParametersView()),
         () -> assertInstanceOf(InterfaceEntity.class, model.find(PAYABLE).orElseThrow()),
         () -> assertEquals(List.of("NEW", "PAID"), ((EnumEntity) model.find(STATUS).orElseThrow()).getValues()
@@ -205,7 +217,7 @@ final class SlyImporterTest {
    * @throws Exception if the file cannot be read.
    */
   @Test
-  @DisplayName("Format 5.x: the views become UML 1.4 class diagrams with their nodes, links, n-ary associations, notes")
+  @DisplayName("Format 5.x: the views become UML class diagrams with their nodes, links, n-ary associations, notes")
   void testViews() throws Exception {
     final List<Diagram> diagrams = import5x().project().getDiagrams();
     final Diagram overview = diagrams.getFirst();
@@ -320,7 +332,7 @@ final class SlyImporterTest {
    * @throws IOException if the document cannot be imported.
    */
   @Test
-  @DisplayName("Import: a file without view gets a UML 1.4 class diagram showing every element")
+  @DisplayName("Import: a file without view gets a UML class diagram showing every element")
   void testLayout() throws IOException {
     final Project project = importText("""
         <classDiagram name="Old">
@@ -473,6 +485,67 @@ final class SlyImporterTest {
         () -> assertEquals(List.of("3", "4", "5", "8", "6", "7"),
                            result.notices().stream().filter(notice -> notice.kind() == Notice.Kind.ELEMENT_SKIPPED)
                                  .map(Notice::subject).toList()));
+  }
+
+  /**
+   * A composition whose whole has an upper bound above one becomes a shared aggregation, with a notice (UML 2.5.1,
+   * {@code multiplicity_of_composite}, decided by the maintainer on 2026-12-11); a composition whose whole has an upper
+   * bound of one, or without multiplicity, stays a composition.
+   *
+   * @throws IOException if the document cannot be imported.
+   */
+  @Test
+  @DisplayName("Conversion: a composition whose whole has an upper bound above one becomes an aggregation")
+  void testCompositionCorrected() throws IOException {
+    final SlyImporter.Result result = importText("""
+        <classDiagram>
+          <entity id="1" name="Order"/><entity id="2" name="Line"/>
+          <association id="3" aggregation="COMPOSE">
+            <role componentId="1"><multiplicity><min>0</min><max>2147483647</max></multiplicity></role>
+            <role componentId="2"><multiplicity><min>1</min><max>2147483647</max></multiplicity></role>
+          </association>
+          <association id="4" aggregation="COMPOSE">
+            <role componentId="1"><multiplicity><min>1</min><max>1</max></multiplicity></role>
+            <role componentId="2"/>
+          </association>
+          <association id="5" aggregation="COMPOSE"><role componentId="1"/><role componentId="2"/></association>
+        </classDiagram>
+        """);
+    final ClassModel model = result.project().getModel();
+    final Binary corrected = (Binary) model.find(2 + 1).orElseThrow();
+    assertAll(
+        () -> assertEquals(AggregationKind.AGGREGATION, corrected.getKind()),
+        () -> assertEquals(Multiplicity.ZERO_OR_MORE, corrected.getFirst().getMultiplicity()),
+        () -> assertEquals(Multiplicity.ONE_OR_MORE, corrected.getSecond().getMultiplicity()),
+        () -> assertEquals(AggregationKind.COMPOSITION, ((Binary) model.find(2 + 2).orElseThrow()).getKind()),
+        () -> assertEquals(AggregationKind.COMPOSITION, ((Binary) model.find(2 + 2 + 1).orElseThrow()).getKind()),
+        () -> assertEquals(List.of(new Notice(Notice.Kind.COMPOSITION_CORRECTED, "Order – Line")),
+                           corrections(result)));
+  }
+
+  /**
+   * A generalization that makes an end of the association of an association class specialize it is left out, with a
+   * notice (UML 2.5.1, {@code cannot_be_defined}, decided by the maintainer on 2026-12-11); the association class is
+   * kept.
+   *
+   * @throws IOException if the document cannot be imported.
+   */
+  @Test
+  @DisplayName("Conversion: a generalization of an end towards its association class is left out")
+  void testSpecializedEndSkipped() throws IOException {
+    final SlyImporter.Result result = importText("""
+        <classDiagram>
+          <entity id="1" name="Person"/><entity id="2" name="Company"/>
+          <entity id="4" name="Job" entityType="ASSOCIATION_CLASS"><associationClassID>3</associationClassID></entity>
+          <association id="3" aggregation="NONE"><role componentId="1"/><role componentId="2"/></association>
+          <inheritance id="5"><child>1</child><parent>4</parent></inheritance>
+        </classDiagram>
+        """);
+    final ClassModel model = result.project().getModel();
+    assertAll(
+        () -> assertInstanceOf(AssociationClass.class, model.find(2 + 2).orElseThrow()),
+        () -> assertTrue(model.find(2 + 2 + 1).isEmpty()),
+        () -> assertEquals(List.of(new Notice(Notice.Kind.ELEMENT_SKIPPED, "5")), corrections(result)));
   }
 
   /**

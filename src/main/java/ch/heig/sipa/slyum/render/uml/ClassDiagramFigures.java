@@ -50,11 +50,11 @@ import java.util.Set;
  * <p><b>Order of drawing</b> (and reverse order of the hit test, but for the lines of the notes, found last): the
  * links, the classifiers, the diamonds of the n-ary associations, the lines of the notes, the notes.</p>
  *
- * <p><b>Notation of the links</b> (§2.1 of AGENTS.md): an association is a solid line, with an arrow at a navigable end
- * and a diamond at the aggregate (first end) of an aggregation or a composition; a generalization a solid line with a
- * triangle at the parent, dashed for a realization (a class towards an interface); an inner class a solid line with
- * an anchor at the enclosing classifier; a dependency a dashed line with an arrow at the supplier; the line of an
- * association class and of a note is dashed.</p>
+ * <p><b>Notation of the links</b> (UML 2.5.1, §2.2 of AGENTS.md): an association is a solid line, with an arrow at a
+ * navigable end and a diamond at the aggregate (first end) of an aggregation or a composition; a generalization a
+ * solid line with a triangle at the parent, dashed for a realization (a class towards an interface); an inner class a
+ * solid line with a circled plus at the enclosing classifier; a dependency a dashed line with an arrow at the
+ * supplier; the line of an association class and of a note is dashed.</p>
  *
  * <p><b>Dashes</b>: as Slyum 5.x, long dashes for the dependencies and the realizations, medium for the line of an
  * association class, short for the lines of the notes ({@link LineStyle}).</p>
@@ -68,7 +68,7 @@ import java.util.Set;
 public final class ClassDiagramFigures {
 
   /** The size of a diamond of an n-ary association placed automatically. */
-  public static final double DIAMOND = 20;
+  public static final double DIAMOND = 30;
   /** The factor of the half of a size. */
   private static final double HALF = 0.5;
 
@@ -431,7 +431,7 @@ public final class ClassDiagramFigures {
 
   /**
    * Returns the style of the line of a relation: long dashes for a dependency and for a realization (a generalization
-   * of a class towards an interface, "dashed generalization arrow" of UML 1.4), solid otherwise, a generalization
+   * of a class towards an interface, UML 2.5.1, §7.7.4), solid otherwise, a generalization
    * between two interfaces included.
    *
    * @param relation the relation.

@@ -4,7 +4,7 @@ import java.util.Objects;
 
 /**
  * A dependency: a dashed line with an open arrow from the client towards the supplier, with a label
- * (§2.1 of AGENTS.md).
+ * (§2.2 of AGENTS.md).
  *
  * <p>Not thread-safe, as its model.</p>
  */

@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
@@ -75,6 +76,29 @@ final class WorkerTest {
       throw new IOException("disk full");
     }, value -> received.complete(null));
     assertInstanceOf(IOException.class, received.get(WAIT, TimeUnit.SECONDS));
+    worker.finish(WAIT);
+  }
+
+  /**
+   * The last action of an operation runs on the JavaFX Application Thread after its result, and after its error.
+   *
+   * @throws Exception never.
+   */
+  @Test
+  @DisplayName("The last action of an operation runs after its result or its error")
+  void testAfter() throws Exception {
+    final List<String> steps = new CopyOnWriteArrayList<>();
+    final CompletableFuture<Boolean> afterResult = new CompletableFuture<>();
+    final CompletableFuture<Boolean> afterError = new CompletableFuture<>();
+    final Worker worker = new Worker(error -> steps.add("error"));
+    worker.submit(() -> "done", steps::add, () -> afterResult.complete(Platform.isFxApplicationThread()));
+    worker.submit(() -> {
+      throw new IOException("disk full");
+    }, value -> steps.add("never"), () -> afterError.complete(Platform.isFxApplicationThread()));
+    assertAll(
+        () -> assertTrue(afterResult.get(WAIT, TimeUnit.SECONDS)),
+        () -> assertTrue(afterError.get(WAIT, TimeUnit.SECONDS)),
+        () -> assertEquals(List.of("done", "error"), steps));
     worker.finish(WAIT);
   }
 

@@ -4,7 +4,7 @@ import java.util.Objects;
 
 /**
  * An inner classifier: a line with a circled cross (anchor) at the end of the enclosing classifier
- * (§2.1 of AGENTS.md).
+ * (§2.2 of AGENTS.md).
  *
  * <p>Not thread-safe, as its model.</p>
  */

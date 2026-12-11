@@ -19,7 +19,7 @@ import java.util.Map;
  * <p>The font of the diagrams (Ubuntu, {@code ch/heig/sipa/slyum/render/fonts/}) is loaded once, with its four
  * faces ({@link #loadBundledFont()}): regular, bold, italic and bold italic. JavaFX does not slant nor embolden a
  * font, so that a face that is not loaded is drawn regular: the name of an abstract class, in bold italics, needs
- * the bold italic face (AGENTS.md §2.1). A family that is not installed falls back to the font of the system. The
+ * the bold italic face (AGENTS.md §2.2). A family that is not installed falls back to the font of the system. The
  * fonts are cached by {@link FontSpec}.</p>
  *
  * <p>Confined to the JavaFX Application Thread, as the {@link Text} node it measures with.</p>

@@ -1,7 +1,8 @@
 # Slyum
 
 Slyum is a desktop editor of modelling diagrams, designed for teaching. It keeps only the useful elements, its
-interface is quick to learn and its diagrams are pleasant to read. Today it edits the **class diagrams of UML 1.4**.
+interface is quick to learn and its diagrams are pleasant to read. Today it edits the **class diagrams of UML**,
+drawn in the notation of UML 2.5.1, the latest version of UML.
 
 Slyum is developed at the HEIG-VD and published under the [MIT licence](LICENSE).
 
@@ -30,11 +31,12 @@ automatic update.
 
 ## Features
 
-- **Class diagrams of UML 1.4**: classes, interfaces, enumerations, association classes; attributes, operations and
-  literals, with their visibility, type, class scope and abstraction; binary and n-ary associations with their roles,
-  cardinalities (multiplicities) and navigability, aggregations, compositions, generalizations, dependencies, inner
-  classes; notes attached to the elements, their text wrapped at their width and written with a simple subset of
-  Markdown: `**bold**`, `*italic*` or `_italic_`, `` `code` `` and bullet lists (lines starting with `- ` or `* `).
+- **Class diagrams of UML 2.5.1**: classes, interfaces, enumerations, association classes; attributes, operations,
+  constructors («Create») and literals, with their visibility, type, class scope, abstraction (`{abstract}`) and
+  read-only property (`{readOnly}`); binary and n-ary associations with their roles, cardinalities (multiplicities)
+  and navigability, aggregations, compositions, generalizations, dependencies, inner classes; notes attached to the
+  elements, their text wrapped at their width and written with a simple subset of Markdown: `**bold**`, `*italic*` or
+  `_italic_`, `` `code` `` and bullet lists (lines starting with `- ` or `* `).
 - **Projects**: a project holds one model and several diagrams (views) of it; an element can be hidden from a diagram
   without being deleted from the model, and a classifier is added to a diagram from the tree (context menu or drag),
   with its relations to the classifiers shown; a relation appears by itself in every diagram that shows its
@@ -144,7 +146,7 @@ depend on the model, never the opposite.
 
 | Package | Role |
 |---------|------|
-| `model` | The project (diagrams, layout of the elements, notes) and the UML 1.4 class model; no JavaFX |
+| `model` | The project (diagrams, layout of the elements, notes) and the UML class model; no JavaFX |
 | `history` | Undo and redo |
 | `geometry` | Points, rectangles, colours |
 | `render` | The drawing surface (`Painter`) and the figures of the diagrams, shared by the screen and the exports (SVG, EPS, PDF, PNG) |

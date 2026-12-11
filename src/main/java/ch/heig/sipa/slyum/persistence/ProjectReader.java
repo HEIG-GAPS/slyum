@@ -27,6 +27,7 @@ import ch.heig.sipa.slyum.model.uml.Inheritance;
 import ch.heig.sipa.slyum.model.uml.InnerClass;
 import ch.heig.sipa.slyum.model.uml.InterfaceEntity;
 import ch.heig.sipa.slyum.model.uml.Method;
+import ch.heig.sipa.slyum.model.uml.ModelException;
 import ch.heig.sipa.slyum.model.uml.Multi;
 import ch.heig.sipa.slyum.model.uml.Multiplicity;
 import ch.heig.sipa.slyum.model.uml.Navigation;
@@ -36,12 +37,15 @@ import ch.heig.sipa.slyum.model.uml.Role;
 import ch.heig.sipa.slyum.model.uml.SimpleEntity;
 import ch.heig.sipa.slyum.model.uml.Type;
 import ch.heig.sipa.slyum.model.uml.UmlElement;
+import ch.heig.sipa.slyum.model.uml.ValidationError;
 import ch.heig.sipa.slyum.model.uml.ViewEntity;
 import ch.heig.sipa.slyum.model.uml.Visibility;
 
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -50,6 +54,12 @@ import java.util.regex.Pattern;
  * the model remain to be checked, by the model itself.
  *
  * <p>Each element of the model is added as it is read: the writer puts it after the elements it refers to.</p>
+ *
+ * <p><b>Rules of UML 2.5.1</b> that the alphas did not check (§2.2 of AGENTS.md, decided by the maintainer on
+ * 2026-12-11): a composition whose whole has an upper bound above one ({@code multiplicity_of_composite}) is read as a
+ * shared aggregation; a generalization that makes an end of the association of an association class specialize it
+ * ({@code cannot_be_defined}) is left out, with its links in the diagrams. The format version 3 will list these
+ * corrections to the user.</p>
  *
  * <p>Stateless, safe for concurrent use.</p>
  */
@@ -79,6 +89,8 @@ final class ProjectReader {
   private final Project project;
   /** The model of the project. */
   private final ClassModel model;
+  /** The identifiers of the elements left out, whose links in the diagrams are left out too. */
+  private final Set<Integer> removed = new HashSet<>();
 
   /**
    * Prepares the reading of a project.
@@ -131,10 +143,29 @@ final class ProjectReader {
                                         ParametersView.valueOf(attribute(display, "parameters")),
                                         bool(display, "enumValues"), bool(display, "types")));
     for (final XmlNode element : root.child("model").orElseThrow().children()) {
-      model.add(element(element));
+      add(element(element));
     }
     for (final XmlNode diagram : root.children("diagram")) {
       project.addDiagram(diagram(diagram));
+    }
+  }
+
+  /**
+   * Adds an element to the model, or leaves it out if it is a generalization that makes an end of the association of
+   * an association class specialize it (UML 2.5.1, {@code cannot_be_defined}).
+   *
+   * @param element the element read.
+   *
+   * @throws ModelException if the element breaks another rule of the model.
+   */
+  private void add(final UmlElement element) {
+    try {
+      model.add(element);
+    } catch (final ModelException e) {
+      if (e.getError() != ValidationError.ASSOCIATION_CLASS_SPECIALIZED_END) {
+        throw e;
+      }
+      removed.add(element.getId());
     }
   }
 
@@ -234,7 +265,8 @@ final class ProjectReader {
   }
 
   /**
-   * Fills the name and the roles of an association.
+   * Fills the name and the roles of an association; a composition whose whole (its first end) has an upper bound above
+   * one becomes a shared aggregation (UML 2.5.1, {@code multiplicity_of_composite}).
    *
    * @param association the association.
    * @param node its element.
@@ -244,6 +276,10 @@ final class ProjectReader {
   private static Association roles(final Association association, final XmlNode node) {
     association.setName(attribute(node, "name"));
     final List<XmlNode> roles = node.children("role");
+    if (association instanceof Binary binary && binary.getKind() == AggregationKind.COMPOSITION
+        && bound(roles.getFirst(), "upper") > 1) {
+      binary.setKind(AggregationKind.AGGREGATION);
+    }
     for (int index = 0; index < roles.size(); index++) {
       final XmlNode element = roles.get(index);
       final Role role = association.getRoles().get(index);
@@ -291,6 +327,9 @@ final class ProjectReader {
     }
     for (final XmlNode child : node.children("edge")) {
       final int id = integer(child, ELEMENT);
+      if (removed.contains(id)) {
+        continue;
+      }
       find(id);
       diagram.putEdge(id, route(child));
     }
@@ -310,6 +349,7 @@ final class ProjectReader {
     for (final XmlNode child : node.children("note")) {
       diagram.addNote(new Note(noteId(child), child.child("text").orElseThrow().text(), bounds(child), color(child),
                                child.children("link").stream()
+                                    .filter(link -> !removed.contains(integer(link, ELEMENT)))
                                     .map(link -> new Note.Link(find(integer(link, ELEMENT)).getId(), route(link)))
                                     .toList()));
     }

@@ -11,6 +11,7 @@ import ch.heig.sipa.slyum.model.uml.EnumEntity;
 import ch.heig.sipa.slyum.model.uml.EnumValue;
 import ch.heig.sipa.slyum.model.uml.Member;
 import ch.heig.sipa.slyum.model.uml.Method;
+import ch.heig.sipa.slyum.model.uml.ParametersView;
 import ch.heig.sipa.slyum.model.uml.SimpleEntity;
 import ch.heig.sipa.slyum.render.FontSpec;
 import ch.heig.sipa.slyum.render.LineStyle;
@@ -22,10 +23,10 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * The figure of a classifier in a class diagram (§2.1 of AGENTS.md), laid out as Slyum 5.x: a rectangle with the
- * stereotype ({@code << interface >>}) and the name centred at the top (in italics if abstract), then one compartment
- * per kind of member shown, each opened by a separator line; a static member is underlined, an abstract operation in
- * italics.
+ * The figure of a classifier in a class diagram, in the UML 2.5.1 notation (§2.2 of AGENTS.md) laid out as Slyum 5.x:
+ * a rectangle with the keyword in guillemets ({@code «interface»}, §9.2.4) and the name centred at the top (in italics
+ * for an abstract class), then one compartment per kind of member shown, each opened by a separator line; a static
+ * member is underlined, an abstract operation followed by {@code {abstract}} ({@link Method#toText}).
  *
  * <p><b>Layout</b> ({@link #layout}): the width is the one of the layout of the node (its preferred width if it is
  * zero); the height follows the content: a margin of {@value #TOP_MARGIN}, the stereotype, a margin, the name, then for
@@ -197,7 +198,7 @@ public final class EntityFigure {
     final List<Text> texts = new ArrayList<>();
     final FontSpec font = style.font();
     if (!entity.getStereotype().isEmpty()) {
-      texts.add(new Text("<< " + entity.getStereotype() + " >>", style.stereotypeFont(), false, STEREOTYPE, false));
+      texts.add(new Text(keyword(entity.getStereotype()), style.stereotypeFont(), false, STEREOTYPE, false));
     }
     texts.add(new Text(entity.getName(), font.withBold(true).withItalic(entity.isNameItalic()), false, NAME, false));
     if (entity instanceof SimpleEntity simple) {
@@ -206,6 +207,17 @@ public final class EntityFigure {
       addValues(texts, (EnumEntity) entity, node, display, font);
     }
     return texts;
+  }
+
+  /**
+   * Returns a keyword in the UML 2.5.1 notation: between guillemets (§7.2.4, §9.2.4).
+   *
+   * @param keyword the keyword, e.g. {@code interface}.
+   *
+   * @return e.g. {@code «interface»}.
+   */
+  public static String keyword(final String keyword) {
+    return "«" + keyword + "»";
   }
 
   /**
@@ -230,8 +242,9 @@ public final class EntityFigure {
     if (node.display().showsMethods(display)) {
       texts.add(Text.COMPARTMENT_BREAK);
       for (final Method method : entity.getMethods()) {
-        texts.add(new Text(method.toText(display.parametersOf(method), display.types()),
-                           font.withItalic(method.isAbstract()), method.isStatic(), members.indexOf(method), false));
+        final ParametersView view = display.parametersOf(method);
+        final String text = display.types() ? method.toText(view) : method.toTextWithoutType(view);
+        texts.add(new Text(text, font, method.isStatic(), members.indexOf(method), false));
       }
     }
   }

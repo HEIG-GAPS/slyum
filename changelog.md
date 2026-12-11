@@ -4,6 +4,30 @@ All notable changes of Slyum are recorded here. The section of a version is the 
 
 ## [Unreleased]
 
+- **Class diagram drawn in UML 2.5.1**: the keywords are written between guillemets («interface»), an enumeration
+  shows «enumeration», a read-only attribute `{readOnly}` instead of `{const}`, an abstract operation `{abstract}`
+  after it instead of italics, an operation without result nothing after its parentheses instead of `: void`, a
+  constructor the keyword «Create» and its class as result (`«Create» + Person (name : String) : Person`); the name of
+  an interface is upright and its operations, always abstract, are not marked `{abstract}`. The column "Constant" of
+  the attributes is named "Read-only". The project files keep their format.
+- **Diamonds**: the diamond of an aggregation or of a composition is smaller (16 × 10) than the one of an n-ary
+  association, now 30 × 30 when it is created, as UML 2.5.1 asks.
+- **Rules of UML 2.5.1**: the whole of a composition has a cardinality of at most 1, and no end of the association of
+  an association class specializes it; a change that breaks them is refused with its reason, a kind of association
+  refused bringing the list of the properties back to the previous kind. A file of Slyum 5 or of an alpha that breaks
+  them still opens: such a composition becomes an aggregation, such a generalization is left out, each correction
+  listed for a file of Slyum 5.
+- **Operation typed in the diagram**: an operation typed with its parentheses and without type after them has no
+  result.
+- **Icons in the dark appearance**: the icons of the menus, of the context menu of the diagram and of the tool bar are
+  drawn for the dark appearance, their black lines light and their colours lightened, so that they stay visible on a
+  dark menu, under the translucency of the menus of macOS too; the menu bar of macOS follows the appearance of the
+  system.
+- **Texts shortened**: a label, a check box or a radio button of the settings or of the properties too narrow for its
+  text shows its whole text in a tooltip, without widening the panel.
+- **Loading**: while a project is opened or a file of Slyum 5 converted, the area of the diagrams shows a progress
+  indicator with the name of the file.
+
 ## [6.0.0-alpha.4] - 2026-12-10
 
 Fourth and last alpha of Slyum 6, for testing: it is not offered to the users of Slyum 5. The next pre-releases, the

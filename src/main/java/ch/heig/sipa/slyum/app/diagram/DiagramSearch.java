@@ -184,7 +184,7 @@ public final class DiagramSearch {
     return switch (entity) {
       case SimpleEntity simple -> Stream.concat(
           simple.getAttributes().stream().map(Attribute::toText),
-          simple.getMethods().stream().map(method -> method.toText(ParametersView.DEFAULT, true)));
+          simple.getMethods().stream().map(method -> method.toText(ParametersView.DEFAULT)));
       case EnumEntity enumeration -> enumeration.getValues().stream().map(EnumValue::getValue);
     };
   }

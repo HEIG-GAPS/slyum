@@ -1,7 +1,7 @@
 package ch.heig.sipa.slyum.model.uml;
 
 /**
- * The navigability of a binary association, shown by an arrow (§2.1 of AGENTS.md).
+ * The navigability of a binary association, shown by an arrow (§2.2 of AGENTS.md).
  *
  * <p>The names of the constants are saved in the files ({@code direction="FIRST_TO_SECOND"}): they never change.</p>
  *

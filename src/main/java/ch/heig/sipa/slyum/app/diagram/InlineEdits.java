@@ -13,7 +13,6 @@ import ch.heig.sipa.slyum.model.uml.Method;
 import ch.heig.sipa.slyum.model.uml.Multi;
 import ch.heig.sipa.slyum.model.uml.Multiplicity;
 import ch.heig.sipa.slyum.model.uml.Names;
-import ch.heig.sipa.slyum.model.uml.ParametersView;
 import ch.heig.sipa.slyum.model.uml.Role;
 import ch.heig.sipa.slyum.model.uml.UmlElement;
 import ch.heig.sipa.slyum.render.uml.ClassDiagramFigures;
@@ -118,10 +117,10 @@ final class InlineEdits {
     }
     final Member member = entity.getMembers().get(line.index());
     switch (member) {
-      case Attribute attribute -> opener.open(new TextField(attribute.toText().replace(" {const}", "")),
-                                              line.bounds(), attribute::setText, "action.edit.attribute");
-      case Method method -> opener.open(new TextField(method.toText(ParametersView.DEFAULT, true)), line.bounds(),
-                                        method::setText, "action.edit.method");
+      case Attribute attribute -> opener.open(new TextField(attribute.toEditText()), line.bounds(),
+                                              attribute::setText, "action.edit.attribute");
+      case Method method -> opener.open(new TextField(method.toEditText()), line.bounds(), method::setText,
+                                        "action.edit.method");
       case EnumValue value -> opener.open(new TextField(value.getValue()), line.bounds(),
                                           text -> value.setValue(Names.sanitize(text)), "action.edit.value");
     }

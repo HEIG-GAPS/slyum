@@ -12,7 +12,7 @@ import java.util.List;
 
 /**
  * The figure of a note: a rectangle with its top right corner folded, holding its text on several lines
- * (§2.1 of AGENTS.md).
+ * (§2.2 of AGENTS.md).
  *
  * <p><b>Algorithm</b> ({@link #layout}), as Slyum 5.x: the text keeps the lines broken by the user, and each of them is
  * wrapped at the width of the note, word by word; a word wider than the note is cut where it reaches the border. The

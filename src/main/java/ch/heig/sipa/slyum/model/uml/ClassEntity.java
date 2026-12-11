@@ -1,7 +1,7 @@
 package ch.heig.sipa.slyum.model.uml;
 
 /**
- * A class: a rectangle with its name, its attributes and its operations (§2.1 of AGENTS.md).
+ * A class: a rectangle with its name, its attributes and its operations (§2.2 of AGENTS.md).
  *
  * <p>Not thread-safe, as its model.</p>
  */

@@ -311,7 +311,7 @@ final class DiagramMenu {
    */
   private MenuItem item(final String key, final Runnable action) {
     final MenuItem item = new MenuItem(text(key));
-    Icons.of(key).ifPresent(item::setGraphic);
+    Icons.of(key, Icons.appearanceOf(view.getScene())).ifPresent(item::setGraphic);
     item.setOnAction(event -> action.run());
     return item;
   }

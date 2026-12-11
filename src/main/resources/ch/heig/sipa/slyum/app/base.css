@@ -17,6 +17,18 @@
     -fx-show-delay: 500ms;
 }
 
+/* The veil of the area of the diagrams while a project is opened or converted (LoadingOverlay). */
+.loading {
+    -fx-background-color: -c-bg;
+    -fx-alignment: center;
+    -fx-spacing: 12;
+    -fx-padding: 24;
+}
+
+.loading .label {
+    -fx-text-fill: -c-text-2;
+}
+
 .caption {
     -fx-font-size: 0.85em;
     -fx-text-fill: -c-text-2;

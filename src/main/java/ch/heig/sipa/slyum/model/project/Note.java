@@ -8,7 +8,7 @@ import java.util.Objects;
 
 /**
  * A note shown by a diagram: a rectangle with a folded corner holding a free text, attached to elements by dashed
- * lines (§2.1 of AGENTS.md).
+ * lines (§2.2 of AGENTS.md).
  *
  * <p>A note belongs to the project and may be shown by several diagrams (issue #116 of GitHub): each diagram holds its
  * own copy, with its place, its colour and the routes of its lines, and the copies of a note share its identifier,

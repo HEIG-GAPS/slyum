@@ -1,6 +1,7 @@
 package ch.heig.sipa.slyum.app;
 
 import ch.heig.sipa.slyum.app.diagram.DiagramView;
+import ch.heig.sipa.slyum.app.icons.Icons;
 import ch.heig.sipa.slyum.app.diagram.Selected;
 import ch.heig.sipa.slyum.app.diagram.Tool;
 import ch.heig.sipa.slyum.geometry.Rectangle;
@@ -31,6 +32,7 @@ import ch.heig.sipa.slyum.update.Version;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonBase;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.ColorPicker;
@@ -50,6 +52,8 @@ import javafx.scene.control.TreeCell;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 import javafx.scene.Node;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
 import javafx.scene.input.KeyCombination;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
@@ -450,6 +454,93 @@ final class MainWindowTest {
         () -> assertEquals(LEGACY, Files.readString(legacy, StandardCharsets.UTF_8)),
         () -> assertEquals(List.of("Some elements were corrected"), natives.headers()),
         () -> assertEquals(List.of("my_class"), classifiers(robot)));
+  }
+
+  /**
+   * While a project is converted or opened, a veil over the diagrams names the file (DESIGN.md, loading states); it is
+   * hidden once the project is shown, and after a file that cannot be opened.
+   *
+   * @param robot the TestFX robot.
+   *
+   * @throws Exception if a file is not opened in time.
+   */
+  @Test
+  @DisplayName("Loading: a veil names the file while it is converted or opened, hidden afterwards")
+  void testLoading(final FxRobot robot) throws Exception {
+    window(robot, AppContext.OsKind.LINUX);
+    final VBox veil = robot.lookup("#" + LoadingOverlay.ID).queryAs(VBox.class);
+    final boolean hiddenAtStart = !veil.isVisible();
+    final Path legacy = Files.writeString(folder.resolve("Old.sly"), LEGACY, StandardCharsets.UTF_8);
+    natives.choose(legacy.toFile()).answer(true);
+    UiSupport.menu(robot, "menu.file.open");
+    UiSupport.await(() -> !classifiers(robot).isEmpty() && !veil.isVisible());
+    final String converting = veil.getAccessibleText();
+    final Path converted = folder.resolve("Old.slyum");
+    natives.choose(converted.toFile());
+    UiSupport.menu(robot, "menu.file.saveAs");
+    UiSupport.await(() -> Files.isRegularFile(converted));
+    UiSupport.menu(robot, "menu.file.new");
+    natives.choose(converted.toFile());
+    UiSupport.menu(robot, "menu.file.open");
+    UiSupport.await(() -> !classifiers(robot).isEmpty() && !veil.isVisible());
+    final String opening = veil.getAccessibleText();
+    final Path broken = Files.writeString(folder.resolve("Broken.slyum"), "not a project", StandardCharsets.UTF_8);
+    final int notices = natives.notices().size();
+    UiSupport.menu(robot, "menu.file.new");
+    natives.choose(broken.toFile());
+    UiSupport.menu(robot, "menu.file.open");
+    UiSupport.await(() -> natives.notices().size() > notices);
+    assertAll(
+        () -> assertTrue(hiddenAtStart),
+        () -> assertEquals("Converting “Old.sly”…", converting),
+        () -> assertEquals("Opening “Old.slyum”…", opening),
+        () -> assertEquals("Opening “Broken.slyum”…", veil.getAccessibleText()),
+        () -> assertFalse(veil.isVisible()));
+  }
+
+  /**
+   * In the dark appearance, the buttons of the tool bar and the items of a menu, once it opens, show the icons drawn
+   * for it; the menu bar of macOS follows the appearance of the system instead (light in the tests).
+   *
+   * @param robot the TestFX robot.
+   *
+   * @throws IOException if the settings cannot be written.
+   */
+  @Test
+  @DisplayName("Dark appearance: the tool bar and the menus show the icons drawn for it")
+  void testDarkIcons(final FxRobot robot) throws IOException {
+    new SettingsStore(folder.resolve("settings")).save(Settings.DEFAULT.withTheme(Settings.Theme.DARK));
+    window(robot, AppContext.OsKind.LINUX);
+    final ButtonBase undo = robot.lookup(node -> "toolbar.menu.edit.undo".equals(node.getId()))
+                                 .queryAs(ButtonBase.class);
+    final MenuItem item = UiSupport.menuItem(robot, "menu.edit.undo");
+    final Image before = ((ImageView) item.getGraphic()).getImage();
+    robot.interact(() -> item.getParentMenu().getOnShowing().handle(null));
+    assertAll(
+        () -> assertSame(Icons.of("menu.edit.undo", Icons.Appearance.DARK).orElseThrow().getImage(),
+                         ((ImageView) undo.getGraphic()).getImage()),
+        () -> assertSame(Icons.of("menu.edit.undo", Icons.Appearance.LIGHT).orElseThrow().getImage(), before),
+        () -> assertSame(Icons.of("menu.edit.undo", Icons.Appearance.DARK).orElseThrow().getImage(),
+                         ((ImageView) item.getGraphic()).getImage()));
+  }
+
+  /**
+   * The menu bar of macOS follows the appearance of the system, whatever the choice of the user: the items of a menu
+   * opening show the icons of the light appearance in the tests.
+   *
+   * @param robot the TestFX robot.
+   *
+   * @throws IOException if the settings cannot be written.
+   */
+  @Test
+  @DisplayName("Dark appearance: the menu bar of macOS follows the appearance of the system")
+  void testDarkIconsMac(final FxRobot robot) throws IOException {
+    new SettingsStore(folder.resolve("settings")).save(Settings.DEFAULT.withTheme(Settings.Theme.DARK));
+    window(robot, AppContext.OsKind.MAC);
+    final MenuItem item = UiSupport.menuItem(robot, "menu.edit.undo");
+    robot.interact(() -> item.getParentMenu().getOnShowing().handle(null));
+    assertSame(Icons.of("menu.edit.undo", Icons.Appearance.LIGHT).orElseThrow().getImage(),
+               ((ImageView) item.getGraphic()).getImage());
   }
 
   /**
@@ -1795,7 +1886,7 @@ final class MainWindowTest {
     final UmlElement child = ProjectFormat.open(folder.resolve("Overrides.slyum")).getModel().find(b.getId())
                                           .orElseThrow();
     assertAll(
-        () -> assertEquals(List.of("+ area () : void — A, abstract: to implement", "+ move () : void — A"), boxes),
+        () -> assertEquals(List.of("+ area () — A, abstract: to implement", "+ move () — A"), boxes),
         () -> assertEquals(List.of("area", "move"),
                            ((ClassEntity) child).getMethods().stream().map(Method::getName).toList()),
         () -> assertEquals(List.of("Nothing to redefine"), natives.headers()));

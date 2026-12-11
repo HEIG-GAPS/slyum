@@ -30,6 +30,12 @@ public record Notice(Kind kind, String subject) {
     /** An element refers to an element missing from the file, or breaks a rule of UML: it is left out. */
     ELEMENT_SKIPPED,
 
+    /**
+     * A composition whose whole has an upper bound above one becomes a shared aggregation (UML 2.5.1, §9.9.17,
+     * {@code multiplicity_of_composite}).
+     */
+    COMPOSITION_CORRECTED,
+
     /** The file has no view: a diagram showing every classifier is created. */
     LAYOUT_CREATED
 

@@ -130,6 +130,7 @@ final class SettingsForm {
     loader.setController(form);
     Unchecked.io(loader::load);
     form.show(settings);
+    TruncatedTexts.installAll(form.root);
     return form;
   }
 

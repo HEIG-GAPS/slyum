@@ -3,16 +3,17 @@ package ch.heig.sipa.slyum.model.uml;
 import java.util.Objects;
 
 /**
- * An interface: a classifier with the stereotype «interface» (§2.1 of AGENTS.md).
+ * An interface: a classifier with the keyword «interface» (UML 2.5.1, §10.4.4, §2.2 of AGENTS.md).
  *
  * <p>Rules (as Slyum 5.x): an interface is always abstract; its attributes are of class scope (static) and its
- * operations abstract, set when they are added.</p>
+ * operations abstract, set when they are added. As in the figures of the specification, its name is in roman and its
+ * operations are not marked {@code {abstract}}: «interface» says it (decided by the maintainer on 2026-12-11).</p>
  *
  * <p>Not thread-safe, as its model.</p>
  */
 public final class InterfaceEntity extends SimpleEntity {
 
-  /** The stereotype of an interface. */
+  /** The keyword of an interface (UML 2.5.1, §10.4.4). */
   public static final String STEREOTYPE = "interface";
 
   /**
@@ -30,13 +31,23 @@ public final class InterfaceEntity extends SimpleEntity {
   }
 
   /**
-   * Returns the stereotype of an interface.
+   * Returns the keyword of an interface.
    *
    * @return {@value #STEREOTYPE}.
    */
   @Override
   public String getStereotype() {
     return STEREOTYPE;
+  }
+
+  /**
+   * Returns the name in roman: the keyword «interface» says that an interface is abstract.
+   *
+   * @return {@code false}.
+   */
+  @Override
+  public boolean isNameItalic() {
+    return false;
   }
 
   /**

@@ -10,6 +10,7 @@ import ch.heig.sipa.slyum.model.uml.ClassDisplay;
 import ch.heig.sipa.slyum.model.uml.Dependency;
 import ch.heig.sipa.slyum.model.uml.Entity;
 import ch.heig.sipa.slyum.model.uml.InterfaceEntity;
+import ch.heig.sipa.slyum.model.uml.ModelException;
 import ch.heig.sipa.slyum.model.uml.Multi;
 import ch.heig.sipa.slyum.model.uml.Multiplicity;
 import ch.heig.sipa.slyum.model.uml.Names;
@@ -26,11 +27,13 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.GridPane;
 import javafx.util.StringConverter;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 /**
@@ -294,6 +297,7 @@ final class PropertiesPanel extends ScrollPane {
   private void title(final String text) {
     final Label label = new Label(text);
     label.getStyleClass().add("panel-title");
+    TruncatedTexts.install(label);
     addWide(label);
   }
 
@@ -305,6 +309,7 @@ final class PropertiesPanel extends ScrollPane {
   private void header(final String text) {
     final Label label = new Label(text);
     label.getStyleClass().add("group-header");
+    TruncatedTexts.install(label);
     addWide(label);
   }
 
@@ -334,7 +339,10 @@ final class PropertiesPanel extends ScrollPane {
 
   /**
    * Adds a choice among the constants of an enumeration, applied at once; the property of the box notifies only a
-   * real change, and a choice cleared (no value) applies nothing.
+   * real change, and a choice cleared (no value) applies nothing. A choice rejected by the model (e.g. a composition
+   * whose whole has a cardinality above 1) brings the box back to the previous choice, with the style class
+   * {@value EditFields#ERROR} and a tooltip giving the reason (never a colour alone, DESIGN.md §7), which stay until a
+   * choice is accepted.
    *
    * @param key the key of its label.
    * @param values the choices.
@@ -349,11 +357,26 @@ final class PropertiesPanel extends ScrollPane {
     box.getItems().setAll(values);
     box.setValue(value);
     box.setConverter(converter(messages, textPrefix));
+    final AtomicBoolean restoring = new AtomicBoolean();
     box.valueProperty().addListener((observable, before, after) -> {
-      if (after != null) {
-        apply.accept(after);
-        recordAction.accept("action.edit.properties");
+      if (after == null || restoring.get()) {
+        return;
       }
+      try {
+        apply.accept(after);
+      } catch (final ModelException e) {
+        if (!box.getStyleClass().contains(EditFields.ERROR)) {
+          box.getStyleClass().add(EditFields.ERROR);
+        }
+        box.setTooltip(new Tooltip(messages.error(e)));
+        restoring.set(true);
+        box.setValue(before);
+        restoring.set(false);
+        return;
+      }
+      box.getStyleClass().remove(EditFields.ERROR);
+      box.setTooltip(null);
+      recordAction.accept("action.edit.properties");
     });
     add(key, box);
   }
@@ -406,6 +429,7 @@ final class PropertiesPanel extends ScrollPane {
    */
   private void check(final String key, final boolean value, final Consumer<Boolean> apply) {
     final CheckBox box = new CheckBox(messages.get(key));
+    TruncatedTexts.install(box);
     box.setSelected(value);
     box.selectedProperty().addListener((observable, before, after) -> {
       apply.accept(after);
@@ -424,6 +448,7 @@ final class PropertiesPanel extends ScrollPane {
   private void add(final String key, final Node control) {
     final Label label = new Label(messages.get(key));
     label.setLabelFor(control);
+    TruncatedTexts.install(label);
     form.add(label, 0, row);
     form.add(control, 1, row);
     row++;

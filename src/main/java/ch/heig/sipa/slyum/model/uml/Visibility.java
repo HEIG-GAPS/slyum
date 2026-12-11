@@ -4,7 +4,7 @@ import java.util.Arrays;
 import java.util.Optional;
 
 /**
- * The visibility of a feature or of a classifier, with its symbol in the UML 1.4 notation (§2.1 of AGENTS.md):
+ * The visibility of a feature or of a classifier, with its symbol in the UML 2.5.1 notation (§7.4, §2.2 of AGENTS.md):
  * {@code +} public, {@code #} protected, {@code -} private, {@code ~} package.
  *
  * <p>The names of the constants are saved in the files ({@code visibility="PRIVATE"}): they never change.</p>

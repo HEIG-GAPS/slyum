@@ -6,17 +6,26 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 
 /**
- * An operation of a class or of an interface, or a constructor: {@code visibility name (parameters) : return type};
- * an operation of class scope (static) is underlined, an abstract operation in italics (§2.1 of AGENTS.md).
+ * An operation of a class or of an interface, or a constructor, in the UML 2.5.1 notation (§9.6.4, §2.2 of AGENTS.md):
+ * {@code visibility name (parameters) : return type}, nothing after the parentheses for an operation without result
+ * (the type {@link Type#VOID} of the format); an operation of class scope (static) is underlined, an abstract operation
+ * of a class is followed by {@code {abstract}} (decided by the maintainer on 2026-12-10), the operations of an
+ * interface being abstract without saying it; a constructor is an operation with the stereotype «Create» returning
+ * its class (§11.4.4, §22.3).
  *
  * <p>Rules (as Slyum 5.x): only an abstract classifier can have an abstract operation; a constructor is neither
- * static nor abstract and has no return type. The text of an operation can be typed directly in the diagram
- * ({@link #setText(String)}): {@code +name(a : int, b : String) : void}, every part being optional but the name.</p>
+ * static nor abstract and has no return type of its own. The text of an operation can be typed directly in the
+ * diagram ({@link #setText(String)}): {@code +name(a : int, b : String) : String}, every part being optional but the
+ * name.</p>
  *
  * <p>Not thread-safe, as its model.</p>
  */
 public final class Method extends Member {
 
+  /** The keyword of a constructor, the stereotype «Create» of the standard profile (UML 2.5.1, §22.3). */
+  public static final String CREATE = "«Create»";
+  /** The property of an abstract operation (decided by the maintainer on 2026-12-10). */
+  public static final String ABSTRACT = "{abstract}";
   /** The separator of a name and its type. */
   private static final String TYPE_SEPARATOR = ":";
   /** The separator of the parameters. */
@@ -287,7 +296,8 @@ public final class Method extends Member {
   /**
    * Changes the visibility, the name, the parameters and the return type from a text typed in the diagram:
    * {@code [visibility] name [( [name : type [, name : type]...] ) [: type]]}. The parts not typed keep their value;
-   * the parameters typed replace the parameters when the parentheses are typed.
+   * the parameters typed replace the parameters when the parentheses are typed, and the operation then has no result
+   * if no type follows them ({@link Type#VOID}).
    *
    * @param text the text typed.
    *
@@ -313,9 +323,8 @@ public final class Method extends Member {
       final int end = close > open ? close : rest.length();
       newParameters = parseParameters(rest.substring(open + 1, end));
       final String after = close > open ? rest.substring(close + 1).strip() : "";
-      if (after.startsWith(TYPE_SEPARATOR)) {
-        newType = new Type(after.substring(1).strip());
-      }
+      final String typed = after.startsWith(TYPE_SEPARATOR) ? after.substring(1).strip() : "";
+      newType = typed.isEmpty() ? Type.VOID : new Type(typed);
     }
     name = newName;
     visibility = newVisibility;
@@ -356,23 +365,83 @@ public final class Method extends Member {
   }
 
   /**
-   * Returns the operation in the UML notation, as Slyum 5.x shows it: {@code + name (a : int) : void}.
+   * Returns the operation in the UML 2.5.1 notation (§9.6.4), with its return type (for a constructor, its class):
+   * {@code «Create» + Person (name : String) : Person} for a constructor, {@code + area () : double {abstract}} for an
+   * abstract operation of a class, {@code + print ()} for an operation without result.
    *
    * @param view how the parameters are shown; {@link ParametersView#DEFAULT} shows names and types.
-   * @param withReturnType {@code true} to show the return type (never shown for a constructor).
    *
    * @return the text of the operation.
    */
-  public String toText(final ParametersView view, final boolean withReturnType) {
+  public String toText(final ParametersView view) {
+    return text(view, resultText());
+  }
+
+  /**
+   * Returns the operation in the UML 2.5.1 notation without its return type, as a diagram that hides the types shows
+   * it: {@code «Create» + Person (name : String)}, {@code + area () {abstract}}.
+   *
+   * @param view how the parameters are shown; {@link ParametersView#DEFAULT} shows names and types.
+   *
+   * @return the text of the operation.
+   */
+  public String toTextWithoutType(final ParametersView view) {
+    return text(view, "");
+  }
+
+  /**
+   * Builds the text of the operation: the keyword of a constructor, its signature, the given result and the property
+   * of an abstract operation of a class.
+   *
+   * @param view how the parameters are shown.
+   * @param result the result with its separator, or an empty text to hide it.
+   *
+   * @return the text of the operation.
+   */
+  private String text(final ParametersView view, final String result) {
+    final String keyword = constructor ? (CREATE + " ") : "";
+    final String properties = (isAbstract && !(getOwner() instanceof InterfaceEntity)) ? (" " + ABSTRACT) : "";
+    return keyword + signature(view) + result + properties;
+  }
+
+  /**
+   * Returns the text of the operation edited in the diagram: the parts read by {@link #setText(String)}, without the
+   * keyword of a constructor nor the properties.
+   *
+   * @return e.g. {@code + go (a : int) : String}, {@code + print ()} for an operation without result.
+   */
+  public String toEditText() {
+    return signature(ParametersView.DEFAULT) + (constructor ? "" : resultText());
+  }
+
+  /**
+   * Returns the visibility, the name and the parameters of the operation.
+   *
+   * @param view how the parameters are shown; {@link ParametersView#DEFAULT} shows names and types.
+   *
+   * @return e.g. {@code + go (a : int)}.
+   */
+  private String signature(final ParametersView view) {
     final String shown = parameters.stream().map(parameter -> switch (view) {
       case NAME -> parameter.name();
       case TYPE -> parameter.type().toString();
       case NOTHING -> "";
       case DEFAULT, TYPE_AND_NAME -> parameter.toString();
     }).collect(Collectors.joining(", "));
-    final String signature = visibility.symbol() + " " + name + " (" + (view == ParametersView.NOTHING ? "" : shown)
-                             + ")";
-    return (withReturnType && !constructor) ? (signature + " " + TYPE_SEPARATOR + " " + returnType) : signature;
+    return visibility.symbol() + " " + name + " (" + (view == ParametersView.NOTHING ? "" : shown) + ")";
+  }
+
+  /**
+   * Returns the result of the operation with its separator: the return type, the class of a constructor.
+   *
+   * @return e.g. {@code " : String"}; an empty text for an operation without result ({@link Type#VOID}) or a
+   *         constructor not attached to a classifier yet.
+   */
+  private String resultText() {
+    if (constructor) {
+      return getOwner() == null ? "" : (" " + TYPE_SEPARATOR + " " + getOwner().getName());
+    }
+    return Type.VOID.equals(returnType) ? "" : (" " + TYPE_SEPARATOR + " " + returnType);
   }
 
 }

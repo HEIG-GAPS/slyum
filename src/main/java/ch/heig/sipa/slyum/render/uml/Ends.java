@@ -10,9 +10,10 @@ import ch.heig.sipa.slyum.render.Painter;
 import java.util.List;
 
 /**
- * The ends of the links of a class diagram, in the UML 1.4 notation (§2.1 of AGENTS.md) and with the sizes of Slyum
- * 5.x: the hollow triangle of a generalization, the diamonds of an aggregation and of a composition, the open arrow of
- * a navigability and of a dependency, the circled cross of an inner class.
+ * The ends of the links of a class diagram, in the UML 2.5.1 notation (§2.2 of AGENTS.md): the hollow triangle of a
+ * generalization, the diamonds of an aggregation and of a composition, noticeably smaller than the diamond of an n-ary
+ * association (§11.5.4), the open arrow of a navigability and of a dependency, the circled plus of a nested
+ * classifier (§7.4.4, §12.2.4).
  *
  * <p>Each end is drawn at the last point of a segment, oriented along the segment: {@code from} gives the direction,
  * {@code tip} the point on the classifier.</p>
@@ -36,7 +37,7 @@ public enum Ends {
   /** An open arrow: a navigable end, the supplier of a dependency. */
   ARROW,
 
-  /** A circled cross: the enclosing classifier of an inner class. */
+  /** A circled plus: the enclosing classifier of an inner class. */
   ANCHOR;
 
   /** The length of a triangle or an arrow, from its tip to its base. */
@@ -44,9 +45,9 @@ public enum Ends {
   /** The half width of the base of a triangle or an arrow. */
   public static final double ARROW_HALF_WIDTH = 8;
   /** The distance from the tip of a diamond to its widest point. */
-  public static final double DIAMOND_HALF_LENGTH = 13;
+  public static final double DIAMOND_HALF_LENGTH = 8;
   /** The half width of a diamond. */
-  public static final double DIAMOND_HALF_WIDTH = 7;
+  public static final double DIAMOND_HALF_WIDTH = 5;
   /** The radius of the circle of an anchor. */
   public static final double ANCHOR_RADIUS = 10;
   /** The width of the lines, as Slyum 5.x drew them. */
@@ -120,7 +121,7 @@ public enum Ends {
   }
 
   /**
-   * Draws a circled cross, the circle touching the classifier at the tip.
+   * Draws a circled plus, the circle touching the classifier at the tip.
    *
    * @param painter the surface, its line already set.
    * @param tip the point of the route on the classifier.

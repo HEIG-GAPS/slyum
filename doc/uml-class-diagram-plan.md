@@ -68,17 +68,19 @@ application (`app`: tools, properties panel, `MemberTables`, bundles), tests, do
 
 ### beta.1 — The elements of Slyum drawn and checked in UML 2.5.1 (format unchanged)
 
+Status: implemented on 2026-12-11 (G1 to G10), with the decisions D9 to D12.
+
 | # | Element | Today (UML 1.4, Slyum 5.x) | UML 2.5.1 |
 |---|---------|----------------------------|-----------|
 | G1 | Keywords | `<< interface >>` (`EntityFigure`) | In guillemets: «interface» (§9.2.4) |
 | G2 | Enumeration | Keyword `enum` (`EnumEntity.STEREOTYPE`) | «enumeration» (§10.2.4), the literals under the name (decided 2026-12-10) |
 | G3 | Read-only attribute | `{const}` | `{readOnly}` (§9.4.4); the format keeps `constant` |
-| G4 | Abstract operation | *Italics* | `{abstract}` after the operation (decided 2026-12-10) |
+| G4 | Abstract operation | *Italics* | `{abstract}` after the operation (decided 2026-12-10), not in an interface (D10) |
 | G5 | Operation without result | `: void` | Nothing after the parentheses; the format keeps `void` |
-| G6 | Constructor | `: void`, without keyword | «Create», returning its class (§11.4.4); the format keeps `constructor` |
-| G7 | Composition | No check of the whole | Upper bound of the whole ≤ 1 (`multiplicity_of_composite`) |
-| G8 | Association class | `ASSOCIATION_CLASS_CYCLE` | Also no end that specializes it (`cannot_be_defined`) |
-| G9 | Aggregation diamond | Size to measure | Noticeably smaller than the diamond of an n-ary association (§11.5.4) |
+| G6 | Constructor | `: void`, without keyword | `«Create» + Person (name : String) : Person` (§11.4.4, D12); the format keeps `constructor` |
+| G7 | Composition | No check of the whole | Upper bound of the whole ≤ 1 (`multiplicity_of_composite`, `COMPOSITE_MULTIPLICITY`); an older file corrected (D9) |
+| G8 | Association class | `ASSOCIATION_CLASS_CYCLE` | Also no end that specializes it (`cannot_be_defined`, `ASSOCIATION_CLASS_SPECIALIZED_END`); an older file corrected (D9) |
+| G9 | Aggregation diamond | 26 × 14, larger than the n-ary diamond (20 × 20) | 16 × 10; a new n-ary diamond 30 × 30 (D11, §11.5.4) |
 | G10 | Notations of UML 1.4 | Any left in the drawing | Removed (D5) |
 
 Also: the review of every figure of `render.uml` against §2.2 (G10), the Javadoc that cites §2.1 citing §2.2, the
@@ -154,3 +156,7 @@ found are fixed before 6.0.0, no new feature.
 | D6 | D1 for a type shown in the diagram | Decided (2026-12-10): `Student[]` → `Student [*]`, `Student[3]` → `Student [3]`; an array of arrays (`Student[][]`), which has no multiplicity, keeps its dimensions in the type |
 | D7 | The format version 3 as proposed in §2 | Decided (2026-12-10): as proposed |
 | D8 | The order of the betas 3 to 5 | Decided (2026-12-10): features, relationships, classifiers |
+| D9 | An older file breaking `multiplicity_of_composite` or `cannot_be_defined` | Decided (2026-12-11): corrected when it is opened, never blocked: the composition becomes a shared aggregation, the generalization is left out; listed for a `.sly` file, silent for a `.slyum` file of the alphas until the format version 3 lists the corrections |
+| D10 | An interface: italics and `{abstract}` | Decided (2026-12-11): its name upright, its operations without `{abstract}`, as the figures of §10.4.4 |
+| D11 | The sizes of the diamonds | Decided (2026-12-11): 16 × 10 for an aggregation or a composition, 30 × 30 for a new n-ary association |
+| D12 | The text of a constructor | Decided (2026-12-11): `«Create» + Person (name : String) : Person`, the result hidden with the types |

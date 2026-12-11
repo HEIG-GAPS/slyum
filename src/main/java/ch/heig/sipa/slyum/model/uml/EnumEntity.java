@@ -4,17 +4,15 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * An enumeration: a classifier with a stereotype and its literals (§2.1 of AGENTS.md).
- *
- * <p>The stereotype shown is {@value #STEREOTYPE}, as in Slyum 5.x; UML 1.4 names it «enumeration»: the difference
- * is reported to the maintainer (§2 of AGENTS.md) and kept until decided.</p>
+ * An enumeration: a classifier with the keyword «enumeration» and its literals (UML 2.5.1, §10.2.4, §2.2 of
+ * AGENTS.md); the literals are shown under the name, as in Slyum 5.x (decided by the maintainer on 2026-12-10).
  *
  * <p>Not thread-safe, as its model.</p>
  */
 public final class EnumEntity extends Entity {
 
-  /** The stereotype of an enumeration, as shown by Slyum 5.x. */
-  public static final String STEREOTYPE = "enum";
+  /** The keyword of an enumeration (UML 2.5.1, §10.2.4). */
+  public static final String STEREOTYPE = "enumeration";
 
   /** The literals, in order. */
   private final List<EnumValue> values = new ArrayList<>();
@@ -33,7 +31,7 @@ public final class EnumEntity extends Entity {
   }
 
   /**
-   * Returns the stereotype of an enumeration.
+   * Returns the keyword of an enumeration.
    *
    * @return {@value #STEREOTYPE}.
    */

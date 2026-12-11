@@ -62,7 +62,7 @@ final class AssociationClassTest {
 
   /**
    * An association class is never an end of its own association, directly or through the association of another
-   * association class (UML 1.4: an AssociationClass cannot be defined between itself and something else).
+   * association class (UML 2.5.1, §11.8.2.4, {@code cannot_be_defined}).
    */
   @Test
   @DisplayName("Association class: an association class is never an end of its own association, even through "
@@ -129,8 +129,11 @@ final class AssociationClassTest {
     final RecordingListener listener = new RecordingListener();
     model.addListener(listener);
     job.setAssociation(other);
+    final AssociationClass free = new AssociationClass(model.nextId(), "Free", works);
+    free.setAssociation(other);
     assertAll(
         () -> assertSame(other, job.getAssociation()),
+        () -> assertSame(other, free.getAssociation()),
         () -> assertEquals(List.of(RecordingListener.changed(job)), listener.take()),
         () -> assertThrows(NullPointerException.class, () -> job.setAssociation(null)));
   }
@@ -147,6 +150,77 @@ final class AssociationClassTest {
         () -> assertInstanceOf(ClassEntity.class, copy),
         () -> assertFalse(copy instanceof AssociationClass),
         () -> assertEquals("Job", copy.getName()));
+  }
+
+
+  /**
+   * No end of the association of an association class specializes it (UML 2.5.1, §11.8.2.4,
+   * {@code cannot_be_defined}): a generalization that would make an end, or a classifier an end inherits from,
+   * specialize the association class or one of its descendants is rejected, the model unchanged; a classifier that is
+   * not an end may specialize it.
+   */
+  @Test
+  @DisplayName("Association class: no end of its association specializes it")
+  void testSpecializedEnd() {
+    final AssociationClass job = model.add(new AssociationClass(model.nextId(), "Job", works));
+    final ClassEntity staff = model.add(new ClassEntity(model.nextId(), "Staff"));
+    final ClassEntity base = model.add(new ClassEntity(model.nextId(), "Base"));
+    model.add(new Inheritance(model.nextId(), staff, job));
+    model.add(new Inheritance(model.nextId(), person, base));
+    final int before = model.getElements().size();
+    final Inheritance direct = new Inheritance(model.nextId(), person, job);
+    final Inheritance throughParent = new Inheritance(model.nextId(), company, staff);
+    final Inheritance throughChild = new Inheritance(model.nextId(), base, staff);
+    assertAll(
+        () -> assertEquals(ValidationError.ASSOCIATION_CLASS_SPECIALIZED_END,
+                           assertThrows(ModelException.class, () -> model.add(direct)).getError()),
+        () -> assertEquals(ValidationError.ASSOCIATION_CLASS_SPECIALIZED_END,
+                           assertThrows(ModelException.class, () -> model.add(throughParent)).getError()),
+        () -> assertEquals(ValidationError.ASSOCIATION_CLASS_SPECIALIZED_END,
+                           assertThrows(ModelException.class, () -> model.add(throughChild)).getError()),
+        () -> assertEquals(before, model.getElements().size()));
+  }
+
+  /**
+   * The rule is also checked when a generalization, an end or the association of an association class changes; an
+   * enumeration, which inherits from nothing, may be an end.
+   */
+  @Test
+  @DisplayName("Association class: no end of its association specializes it, after a change")
+  void testSpecializedEndChanged() {
+    final AssociationClass job = model.add(new AssociationClass(model.nextId(), "Job", works));
+    final ClassEntity student = model.add(new ClassEntity(model.nextId(), "Student"));
+    final ClassEntity other = model.add(new ClassEntity(model.nextId(), "Other"));
+    final ClassEntity sub = model.add(new ClassEntity(model.nextId(), "Sub"));
+    final EnumEntity level = model.add(new EnumEntity(model.nextId(), "Level"));
+    final Inheritance studentJob = model.add(new Inheritance(model.nextId(), student, job));
+    final Inheritance companyOther = model.add(new Inheritance(model.nextId(), company, other));
+    model.add(new Inheritance(model.nextId(), sub, other));
+    final Binary studies = model.add(new Binary(model.nextId(), AggregationKind.NONE, student, company));
+    final Binary graded = model.add(new Binary(model.nextId(), AggregationKind.NONE, level, company));
+    final Binary subs = model.add(new Binary(model.nextId(), AggregationKind.NONE, sub, person));
+    final Role first = works.getFirst();
+    assertAll(
+        () -> assertEquals(ValidationError.ASSOCIATION_CLASS_SPECIALIZED_END,
+                           assertThrows(ModelException.class, () -> first.setEntity(student)).getError()),
+        () -> assertEquals(ValidationError.ASSOCIATION_CLASS_SPECIALIZED_END,
+                           assertThrows(ModelException.class, () -> job.setAssociation(studies)).getError()),
+        () -> assertEquals(ValidationError.ASSOCIATION_CLASS_SPECIALIZED_END,
+                           assertThrows(ModelException.class, () -> companyOther.setParent(job)).getError()),
+        () -> assertEquals(ValidationError.ASSOCIATION_CLASS_SPECIALIZED_END,
+                           assertThrows(ModelException.class, () -> studentJob.setChild(person)).getError()),
+        () -> assertEquals(ValidationError.ASSOCIATION_CLASS_SPECIALIZED_END,
+                           assertThrows(ModelException.class, () -> model.attach(other, subs)).getError()),
+        () -> assertSame(other, companyOther.getParent()),
+        () -> assertSame(student, studentJob.getChild()));
+    job.setAssociation(graded);
+    first.setEntity(other);
+    final ClassEntity temp = model.add(new ClassEntity(model.nextId(), "Temp"));
+    final Inheritance tempJob = model.add(new Inheritance(model.nextId(), temp, job));
+    assertAll(
+        () -> assertSame(graded, job.getAssociation()),
+        () -> assertSame(other, works.getFirst().getEntity()),
+        () -> assertTrue(model.contains(tempJob)));
   }
 
 }

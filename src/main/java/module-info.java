@@ -1,5 +1,5 @@
 /**
- * Slyum, the editor of modelling diagrams designed for teaching: today the class diagrams of UML 1.4.
+ * Slyum, the editor of modelling diagrams designed for teaching: today the class diagrams of UML 2.5.1.
  *
  * <p>The packages {@code model} (projects and UML model), {@code history} (undo and redo), {@code geometry},
  * {@code render} (drawing surface and figures of the diagrams), {@code persistence} (project format, import of the

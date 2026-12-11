@@ -4,7 +4,7 @@ import java.util.List;
 
 /**
  * A relation of a class diagram between classifiers: an association, a generalization, an inner class or a
- * dependency (§2.1 of AGENTS.md).
+ * dependency (§2.2 of AGENTS.md).
  *
  * <p>Every relation has a source and a target (for an n-ary association, its first and last ends) and the list of the
  * classifiers it joins, which must belong to the same model as the relation.</p>

@@ -132,4 +132,52 @@ final class BinaryTest {
         () -> assertEquals(Navigation.FIRST_TO_SECOND, owns.getNavigation()),
         () -> assertEquals(List.of(RecordingListener.changed(owns)), listener.take()));
   }
+
+  /**
+   * The whole of a composition, its first end, has an upper bound of at most one (UML 2.5.1, §9.9.17,
+   * {@code multiplicity_of_composite}): a change of the kind or of the multiplicity that breaks it is rejected, the
+   * association unchanged; the part and the whole of an aggregation take any multiplicity.
+   */
+  @Test
+  @DisplayName("Composition: the whole of a composition has an upper bound of at most one")
+  void testCompositeMultiplicity() {
+    final Binary owns = model.add(new Binary(model.nextId(), AggregationKind.AGGREGATION, person, company));
+    owns.getFirst().setMultiplicity(Multiplicity.ZERO_OR_MORE);
+    final ModelException kind = assertThrows(ModelException.class, () -> owns.setKind(AggregationKind.COMPOSITION));
+    assertEquals(AggregationKind.AGGREGATION, owns.getKind());
+    owns.getFirst().setMultiplicity(Multiplicity.OPTIONAL);
+    owns.setKind(AggregationKind.COMPOSITION);
+    owns.getSecond().setMultiplicity(Multiplicity.ONE_OR_MORE);
+    final Role wholeEnd = owns.getFirst();
+    final Multiplicity two = new Multiplicity(1, 2);
+    final ModelException whole = assertThrows(ModelException.class, () -> wholeEnd.setMultiplicity(two));
+    owns.getFirst().setMultiplicity(Multiplicity.ONE);
+    assertAll(
+        () -> assertEquals(ValidationError.COMPOSITE_MULTIPLICITY, kind.getError()),
+        () -> assertEquals(ValidationError.COMPOSITE_MULTIPLICITY, whole.getError()),
+        () -> assertEquals(AggregationKind.COMPOSITION, owns.getKind()),
+        () -> assertEquals(Multiplicity.ONE, owns.getFirst().getMultiplicity()),
+        () -> assertEquals(Multiplicity.ONE_OR_MORE, owns.getSecond().getMultiplicity()));
+  }
+
+  /**
+   * An end of a multi-association, or of a binary association that is not a composition, takes any multiplicity.
+   */
+  @Test
+  @DisplayName("Composition: only the whole of a composition is bounded")
+  void testCompositeMultiplicityOthers() {
+    final ClassEntity third = model.add(new ClassEntity(model.nextId(), "Third"));
+    final Multi multi = new Multi(model.nextId(), List.of(person, company, third));
+    final Binary works = new Binary(model.nextId(), AggregationKind.NONE, person, company);
+    multi.getRoles().getFirst().setMultiplicity(Multiplicity.ZERO_OR_MORE);
+    works.getFirst().setMultiplicity(Multiplicity.ZERO_OR_MORE);
+    works.setKind(AggregationKind.NONE);
+    final Role free = new Role(person);
+    free.setMultiplicity(Multiplicity.ZERO_OR_MORE);
+    assertAll(
+        () -> assertEquals(Multiplicity.ZERO_OR_MORE, multi.getRoles().getFirst().getMultiplicity()),
+        () -> assertEquals(Multiplicity.ZERO_OR_MORE, works.getFirst().getMultiplicity()),
+        () -> assertEquals(Multiplicity.ZERO_OR_MORE, free.getMultiplicity()));
+  }
+
 }

@@ -1,5 +1,6 @@
 package ch.heig.sipa.slyum.app;
 
+import ch.heig.sipa.slyum.app.icons.Icons;
 import ch.heig.sipa.slyum.persistence.Settings;
 import javafx.application.ColorScheme;
 import javafx.beans.property.ObjectProperty;
@@ -69,6 +70,41 @@ final class ThemeTest {
         () -> assertEquals(SHEETS, Theme.stylesheets(false).size()),
         () -> assertTrue(Theme.stylesheets(true).get(1).endsWith(Theme.BASE)),
         () -> assertTrue(Theme.stylesheets(false).getLast().endsWith(Theme.DIAGRAM)));
+  }
+
+  /**
+   * The root of the scene has the style class of the dark appearance while it is applied, and the listener is told of
+   * each change; the appearance of the system is known whatever the choice of the user.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Dark appearance: the root is marked dark and each change is reported")
+  void testDarkClass(final FxRobot robot) {
+    final ObjectProperty<ColorScheme> scheme = new SimpleObjectProperty<>(ColorScheme.DARK);
+    final List<Boolean> marked = new ArrayList<>();
+    final List<Boolean> system = new ArrayList<>();
+    final List<String> changes = new ArrayList<>();
+    robot.interact(() -> {
+      final Scene scene = new Scene(new StackPane());
+      final Theme theme = new Theme(scene, scheme, new SimpleObjectProperty<>(Color.BLUE));
+      theme.setOnChange(() -> changes.add("changed"));
+      marked.add(Icons.appearanceOf(scene) == Icons.Appearance.DARK);
+      theme.setMode(Settings.Theme.LIGHT);
+      marked.add(Icons.appearanceOf(scene) == Icons.Appearance.DARK);
+      system.add(theme.systemAppearance() == Icons.Appearance.DARK);
+      scheme.set(ColorScheme.LIGHT);
+      system.add(theme.systemAppearance() == Icons.Appearance.DARK);
+      theme.setMode(Settings.Theme.DARK);
+      theme.setMode(Settings.Theme.DARK);
+      marked.add(Icons.appearanceOf(scene) == Icons.Appearance.DARK);
+      marked.add(scene.getRoot().getStyleClass().stream().filter(Icons.DARK_STYLE_CLASS::equals).count() == 1);
+      marked.add(theme.appearance() == Icons.Appearance.DARK);
+    });
+    assertAll(
+        () -> assertEquals(List.of(true, false, true, true, true), marked),
+        () -> assertEquals(List.of(true, false), system),
+        () -> assertEquals(List.of("changed", "changed", "changed", "changed"), changes));
   }
 
   /**

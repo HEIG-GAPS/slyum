@@ -13,8 +13,8 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * The model of the class diagrams of UML 1.4: its classifiers and its relations, identified by numbers unique in the
- * model, shown by one or several diagrams of the project.
+ * The model of the class diagrams of UML 2.5.1: its classifiers and its relations, identified by numbers unique in
+ * the model, shown by one or several diagrams of the project.
  *
  * <p><b>Integrity</b>: a relation joins classifiers of the model only, and an association class refers to an
  * association of the model; {@link #add(UmlElement)} rejects an element that breaks it. {@link #remove(UmlElement)}
@@ -81,8 +81,11 @@ public final class ClassModel {
    *
    * @throws ModelException with {@link ValidationError#DUPLICATE_ELEMENT} if the element is in a model or its
    *                        identifier is taken, {@link ValidationError#UNKNOWN_ELEMENT} if it refers to an element
-   *                        outside this model, or {@link ValidationError#INHERITANCE_CYCLE} if it is a
-   *                        generalization whose parent already inherits from its child.
+   *                        outside this model, {@link ValidationError#INHERITANCE_CYCLE} if it is a
+   *                        generalization whose parent already inherits from its child, or
+   *                        {@link ValidationError#ASSOCIATION_CLASS_SPECIALIZED_END} if it is a generalization that
+   *                        would make an end of the association of an association class specialize it (a new
+   *                        association class has no specialization yet).
    */
   public <T extends UmlElement> T add(final T element) {
     if (element.getModel() != null || elements.containsKey(element.getId())) {
@@ -93,6 +96,10 @@ public final class ClassModel {
     }
     if (element instanceof Inheritance inheritance && inherits(inheritance.getParent(), inheritance.getChild(), null)) {
       throw new ModelException(ValidationError.INHERITANCE_CYCLE);
+    }
+    if (element instanceof Inheritance inheritance
+        && specializesAssociationClass(inheritance.getChild(), inheritance.getParent(), null)) {
+      throw new ModelException(ValidationError.ASSOCIATION_CLASS_SPECIALIZED_END);
     }
     elements.put(element.getId(), element);
     element.setModel(this);
@@ -217,8 +224,9 @@ public final class ClassModel {
    * @throws ModelException with {@link ValidationError#UNKNOWN_ELEMENT} if the class or the association is not in the
    *     model, with {@link ValidationError#ASSOCIATION_CLASS_TAKEN} if the class is an association class already or
    *     if the association has one, with {@link ValidationError#ASSOCIATION_CLASS_CYCLE} if the class would be an end
-   *     of its association, directly or through the association of another association class; the model is then
-   *     unchanged.
+   *     of its association, directly or through the association of another association class, with
+   *     {@link ValidationError#ASSOCIATION_CLASS_SPECIALIZED_END} if an end of the association specializes the class;
+   *     the model is then unchanged.
    */
   public AssociationClass attach(final ClassEntity entity, final Binary association) {
     if (!contains(entity) || !contains(association)) {
@@ -230,6 +238,9 @@ public final class ClassModel {
     }
     if (association.getEntities().stream().anyMatch(end -> AssociationClass.reaches(end, entity))) {
       throw new ModelException(ValidationError.ASSOCIATION_CLASS_CYCLE);
+    }
+    if (association.getEntities().stream().anyMatch(end -> specializes(end, entity))) {
+      throw new ModelException(ValidationError.ASSOCIATION_CLASS_SPECIALIZED_END);
     }
     final List<Relation> relations = relationsOf(entity);
     final AssociationClass replacement = entity.copyInto(new AssociationClass(entity.getId(), entity.getName(),
@@ -364,6 +375,46 @@ public final class ClassModel {
         }
         if (visited.add(generalization.getParent())) {
           pending.push(generalization.getParent());
+        }
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Tells whether a classifier specializes a class through the generalizations of the model, directly or through other
+   * classifiers.
+   *
+   * @param entity the classifier, an end of an association.
+   * @param ancestor the class, an association class or a class about to become one.
+   *
+   * @return {@code true} if the classifier is a class or an interface that inherits from the class; an enumeration
+   *         inherits from nothing.
+   */
+  boolean specializes(final Entity entity, final ClassEntity ancestor) {
+    return entity instanceof SimpleEntity simple && inherits(simple, ancestor, null);
+  }
+
+  /**
+   * Tells whether a generalization would make an end of the association of an association class specialize it (UML
+   * 2.5.1, §11.8.2.4, AssociationClass {@code cannot_be_defined}): for each association class reached from the parent
+   * (the parent itself or one of its ancestors), whether an end of its association is the child or one of its
+   * descendants. The other generalizations of the model are acyclic, so that the new one adds exactly these paths.
+   *
+   * @param child the specialized classifier of the generalization.
+   * @param parent the general classifier of the generalization.
+   * @param ignored a generalization not followed (the one being changed), or {@code null}.
+   *
+   * @return {@code true} if the generalization would break the rule.
+   */
+  boolean specializesAssociationClass(final SimpleEntity child, final SimpleEntity parent, final Inheritance ignored) {
+    for (final AssociationClass associationClass : elementsOf(AssociationClass.class)) {
+      if (parent != associationClass && !inherits(parent, associationClass, ignored)) {
+        continue;
+      }
+      for (final Entity end : associationClass.getAssociation().getEntities()) {
+        if (end == child || (end instanceof SimpleEntity simple && inherits(simple, child, ignored))) {
+          return true;
         }
       }
     }
