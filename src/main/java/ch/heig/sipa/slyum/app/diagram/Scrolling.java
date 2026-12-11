@@ -72,6 +72,19 @@ final class Scrolling {
   }
 
   /**
+   * Returns the offset of the visible part of a content on an axis: the inverse of {@link #value}.
+   *
+   * @param value the scroll value, between 0 and 1.
+   * @param content the size of the content on the axis.
+   * @param viewport the size of the viewport on the axis.
+   *
+   * @return the offset, in pixels of the content; 0 when the content does not scroll.
+   */
+  static double offset(final double value, final double content, final double viewport) {
+    return value * Math.max(0, content - viewport);
+  }
+
+  /**
    * Returns the scroll value that centres a coordinate.
    *
    * @param coordinate the coordinate, in the content.

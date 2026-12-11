@@ -33,6 +33,7 @@ import javafx.geometry.Point2D;
 import javafx.scene.Cursor;
 import javafx.scene.Node;
 import javafx.scene.Scene;
+import javafx.scene.canvas.Canvas;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
@@ -63,6 +64,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.ResourceBundle;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -169,7 +171,8 @@ final class DiagramViewGesturesTest {
   private DiagramView create(final Project project) {
     FxTextMeasurer.loadBundledFont();
     shown = new DiagramView(project, project.getDiagrams().getFirst(), DiagramStyle.DEFAULT, new FxTextMeasurer(),
-                            TEXTS::getString, recorded::add, (initial, chosen) -> chosen.accept(Rgb.BLACK));
+                            TEXTS::getString, recorded::add,
+                            (initial, chosen) -> chosen.accept(Optional.of(Rgb.BLACK)));
     return shown;
   }
 
@@ -1083,6 +1086,150 @@ final class DiagramViewGesturesTest {
         () -> assertInstanceOf(TextArea.class, opened.get(0).orElseThrow()),
         () -> assertTrue(opened.get(1).isEmpty()),
         () -> assertEquals("I", opened.get(2).orElseThrow().getText()));
+  }
+
+  /**
+   * A selection of several elements with an association class, by Select All or by a rubber band, moves every
+   * classifier by the same offset: the line of the association class, identified as its class, does not select the
+   * class a second time.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("An association class selected with other elements moves with them, by the same offset")
+  void testMoveWithAssociationClass(final FxRobot robot) {
+    final Project project = twoClasses();
+    final DiagramView view = show(robot, project);
+    robot.interact(() -> view.toolProperty().set(Tool.ASSOCIATION_CLASS));
+    drag(robot, view, center(view, project.getModel().getEntities().getFirst()),
+         center(view, project.getModel().getEntities().get(1)));
+    robot.interact(() -> view.toolProperty().set(Tool.CURSOR));
+    final Diagram diagram = view.diagram();
+    final List<Integer> ids = project.getModel().getEntities().stream().map(UmlElement::getId).toList();
+    final List<Point> before = ids.stream().map(id -> diagram.node(id).orElseThrow().bounds().location()).toList();
+    robot.interact(() -> {
+      view.selectAll();
+      view.moveSelection(DRAG, 0);
+    });
+    final List<Point> all = ids.stream().map(id -> diagram.node(id).orElseThrow().bounds().location()).toList();
+    final List<Selected> selected = List.copyOf(view.selection());
+    robot.interact(view.selection()::clear);
+    drag(robot, view, new Point(1, 1), new Point(WINDOW - 1, WINDOW - 1));
+    robot.interact(() -> view.moveSelection(DRAG, 0));
+    final List<Point> band = ids.stream().map(id -> diagram.node(id).orElseThrow().bounds().location()).toList();
+    assertAll(
+        () -> assertEquals(selected.size(), Set.copyOf(selected).size(), "no element selected twice"),
+        () -> assertEquals(before.stream().map(point -> point.translate(DRAG, 0)).toList(), all),
+        () -> assertEquals(all.stream().map(point -> point.translate(DRAG, 0)).toList(), band));
+  }
+
+  /**
+   * After Select All, the dashed line of an association class, with a route of its own, moves as a whole with the
+   * association, horizontally as vertically: its end on the association follows the association, it is not projected
+   * again from its old place on the association moved along its own direction.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("The line of an association class moves with its association in every direction")
+  void testMoveAssociationClassLine(final FxRobot robot) {
+    final Project project = twoClasses();
+    final DiagramView view = show(robot, project);
+    robot.interact(() -> view.toolProperty().set(Tool.ASSOCIATION_CLASS));
+    drag(robot, view, center(view, project.getModel().getEntities().getFirst()),
+         center(view, project.getModel().getEntities().get(1)));
+    robot.interact(() -> view.toolProperty().set(Tool.CURSOR));
+    final int id = project.getModel().getEntities().getLast().getId();
+    final List<Point> before = view.figures().links().get(id).points();
+    robot.interact(() -> {
+      view.diagram().putEdge(id, view.diagram().edge(id).orElseThrow().withPoints(before));
+      view.selectAll();
+      view.moveSelection(DRAG, 0);
+    });
+    final List<Point> horizontal = view.figures().links().get(id).points();
+    robot.interact(() -> view.moveSelection(0, DRAG));
+    final List<Point> vertical = view.figures().links().get(id).points();
+    assertAll(
+        () -> assertEquals(before.stream().map(point -> point.translate(DRAG, 0)).toList(), horizontal),
+        () -> assertEquals(horizontal.stream().map(point -> point.translate(0, DRAG)).toList(), vertical));
+  }
+
+  /**
+   * An element placed off the grid, as by an older version, comes onto the grid at its first move: its corner follows
+   * the pointer, snapped to the grid; a small move does not move it.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Grid: an element moved off the grid comes onto the grid, a small move keeps it in place")
+  void testMoveOntoGrid(final FxRobot robot) {
+    final Project project = twoClasses();
+    final Entity a = project.getModel().getEntities().getFirst();
+    final Diagram diagram = project.getDiagrams().getFirst();
+    diagram.putNode(a.getId(), diagram.node(a.getId()).orElseThrow().withBounds(
+        diagram.node(a.getId()).orElseThrow().bounds().translate(OFF_GRID, OFF_GRID)));
+    final DiagramView view = show(robot, project);
+    final Point from = center(view, a);
+    drag(robot, view, from, from.translate(DRAG, 1));
+    final Point moved = view.diagram().node(a.getId()).orElseThrow().bounds().location();
+    final Point again = center(view, a);
+    drag(robot, view, again, again.translate(1, 1));
+    assertAll(
+        () -> assertEquals(new Point(LEFT + DRAG + Diagram.DEFAULT_GRID, TOP + Diagram.DEFAULT_GRID), moved),
+        () -> assertEquals(moved, view.diagram().node(a.getId()).orElseThrow().bounds().location()));
+  }
+
+  /**
+   * An element dragged above and left of the origin of the diagram stops at the origin, where the scroll bars reach
+   * it; the keyboard does not take it further either.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Origin: an element cannot be moved above nor left of the origin of the diagram")
+  void testMoveBeyondOrigin(final FxRobot robot) {
+    final Project project = twoClasses();
+    final Entity a = project.getModel().getEntities().getFirst();
+    final DiagramView view = show(robot, project);
+    final Point from = center(view, a);
+    drag(robot, view, from, from.translate(-RIGHT, -RIGHT));
+    final Point dragged = view.diagram().node(a.getId()).orElseThrow().bounds().location();
+    robot.interact(() -> view.moveSelection(-DRAG, -DRAG));
+    assertAll(
+        () -> assertEquals(Point.ORIGIN, dragged),
+        () -> assertEquals(Point.ORIGIN, view.diagram().node(a.getId()).orElseThrow().bounds().location()));
+  }
+
+  /**
+   * However large the diagram and the zoom, the canvas keeps the size of the viewport, so that it never exceeds the
+   * size of a texture of the graphics card; scrolled, it follows the visible part, where a click still finds the
+   * element under the pointer.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("The canvas keeps the size of the viewport and follows the scroll, however large the diagram")
+  void testCanvasOfViewport(final FxRobot robot) {
+    final Project project = twoClasses();
+    final Entity far = project.getModel().getEntities().getLast();
+    final Diagram diagram = project.getDiagrams().getFirst();
+    diagram.putNode(far.getId(), diagram.node(far.getId()).orElseThrow().withBounds(
+        diagram.node(far.getId()).orElseThrow().bounds().translate(WINDOW * WINDOW, WINDOW * WINDOW)));
+    final DiagramView view = show(robot, project);
+    robot.interact(() -> {
+      view.setHvalue(1);
+      view.setVvalue(1);
+    });
+    final Canvas canvas = view.canvas();
+    final Rectangle bounds = view.figures().entities().get(far.getId()).bounds();
+    mouse(robot, view, MouseEvent.MOUSE_PRESSED, new Point(bounds.center().x() - canvas.getLayoutX(),
+                                                           bounds.center().y() - canvas.getLayoutY()),
+          MouseButton.PRIMARY, 1, false);
+    assertAll(
+        () -> assertTrue(canvas.getWidth() <= view.getViewportBounds().getWidth()),
+        () -> assertTrue(canvas.getHeight() <= view.getViewportBounds().getHeight()),
+        () -> assertTrue(canvas.getLayoutX() > 0),
+        () -> assertEquals(List.of(Selected.element(far.getId())), view.selection()));
   }
 
 }

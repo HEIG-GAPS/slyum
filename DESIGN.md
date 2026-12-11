@@ -168,7 +168,7 @@ is a property of the diagram, drawn by the `Painter`.
 ├──────────────────────────────────────────────────────────────────────┤
 │ Menus (Windows / Linux only; global menu bar on macOS)               │
 ├──────────────────────────────────────────────────────────────────────┤
-│ [File tools] │ [Undo Redo] │ [Tools of the diagram ▸ class, …]  [Search] │
+│ [◧] │ [Undo Redo] │ [Tools of the diagram ▸ class, …]  [Search] │ [◨] │
 ├───────────────┬────────────────────────────────────┬─────────────────┤
 │ Project       │ [View 1] [View 2] [+]              │ Properties of   │
 │  ▾ Diagram    │                                    │ the selection   │
@@ -182,8 +182,9 @@ is a property of the diagram, drawn by the `Painter`.
 ```
 
 - Panels through `SplitPane`, their widths in pixels remembered and kept when the window is resized (only the diagram
-  grows). The tree and the properties panel can be hidden, alone or together ("Diagram only"), from the View menu or
-  their shortcuts (§10), the diagram never; their visibility is remembered.
+  grows). The tree and the properties panel can be hidden, alone or together ("Diagram only"), from the View menu,
+  their shortcuts (§10) or their toggle button at their end of the tool bar (the tree at the left, the properties at
+  the right, selected while the panel is shown), the diagram never; their visibility is remembered.
 - The views of a project (several presentations of the same model) are tabs above the diagram.
 - The tools of the diagram (cursor, class, interface, enumeration, association class, the relations, note, link of a
   note, grips) form a group of toggle buttons with an icon, a tooltip that gives their name and their shortcut, and an

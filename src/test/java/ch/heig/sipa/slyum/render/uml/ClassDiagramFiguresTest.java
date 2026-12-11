@@ -104,8 +104,8 @@ final class ClassDiagramFiguresTest {
   private static final int LOOP_POINTS = 5;
   /** The number of dashed lines: the dependency, the line of the association class and three lines of the note. */
   private static final int DASHED_LINES = 5;
-  /** The ordinate of the line of the composition: the middle of the height of a class without member. */
-  private static final double LINK_Y = 27;
+  /** The ordinate of the line of the composition: the middle of the height of a class without member, on the grid. */
+  private static final double LINK_Y = 30;
   /** The abscissa of a point on the line of the composition, away from its labels. */
   private static final double ON_LINK_X = 150;
   /** A point on the line from the diamond of the n-ary association to Shelf. */

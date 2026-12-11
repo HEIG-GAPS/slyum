@@ -1,11 +1,13 @@
 package ch.heig.sipa.slyum.render.uml;
 
+import ch.heig.sipa.slyum.geometry.Doubles;
 import ch.heig.sipa.slyum.geometry.Point;
 import ch.heig.sipa.slyum.geometry.Rectangle;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -81,7 +83,7 @@ final class RoutesTest {
     final Rectangle parent = new Rectangle(FAR, 0, WIDTH, HEIGHT);
     final double turn = FAR - (FAR - (HEIGHT + Routes.Z_MARGIN)) / 2;
     assertEquals(List.of(new Point(WIDTH / 2, FAR), new Point(WIDTH / 2, turn), new Point(FAR + WIDTH / 2, turn),
-                         new Point(FAR + WIDTH / 2, HEIGHT)), Routes.autopath(child, parent));
+                         new Point(FAR + WIDTH / 2, HEIGHT)), Routes.autopath(child, parent, 0));
   }
 
   /**
@@ -98,9 +100,9 @@ final class RoutesTest {
     assertAll(
         () -> assertEquals(List.of(new Point(FAR + WIDTH / 2, 0), new Point(FAR + WIDTH / 2, up), new Point(gap, up),
                                    new Point(gap, under), new Point(WIDTH / 2, under),
-                                   new Point(WIDTH / 2, NEAR + HEIGHT)), Routes.autopath(right, parent)),
+                                   new Point(WIDTH / 2, NEAR + HEIGHT)), Routes.autopath(right, parent, 0)),
         () -> assertEquals(gap, Routes.autopath(new Rectangle(0, 0, WIDTH, HEIGHT),
-                                                new Rectangle(FAR, NEAR, WIDTH, HEIGHT)).get(2).x()));
+                                                new Rectangle(FAR, NEAR, WIDTH, HEIGHT), 0).get(2).x()));
   }
 
   /**
@@ -113,7 +115,7 @@ final class RoutesTest {
     final Rectangle parent = new Rectangle(WIDTH / 2, 0, WIDTH, HEIGHT);
     final Rectangle child = new Rectangle(0, HEIGHT + NEAR, WIDTH, HEIGHT);
     final double x = (WIDTH / 2 + WIDTH) / 2;
-    assertEquals(List.of(new Point(x, HEIGHT + NEAR), new Point(x, HEIGHT)), Routes.autopath(child, parent));
+    assertEquals(List.of(new Point(x, HEIGHT + NEAR), new Point(x, HEIGHT)), Routes.autopath(child, parent, 0));
   }
 
   /**
@@ -126,8 +128,30 @@ final class RoutesTest {
     final Rectangle leftAligned = new Rectangle(NEAR, NEAR, WIDTH, HEIGHT);
     final Rectangle rightAligned = new Rectangle(NEAR * 2, NEAR, WIDTH - NEAR * 2, HEIGHT);
     assertAll(
-        () -> assertEquals(-Routes.CHILD_OFFSET, Routes.autopath(child, leftAligned).get(2).x()),
-        () -> assertEquals(WIDTH + Routes.CHILD_OFFSET, Routes.autopath(child, rightAligned).get(2).x()));
+        () -> assertEquals(-Routes.CHILD_OFFSET, Routes.autopath(child, leftAligned, 0).get(2).x()),
+        () -> assertEquals(WIDTH + Routes.CHILD_OFFSET, Routes.autopath(child, rightAligned, 0).get(2).x()));
+  }
+
+  /**
+   * With a grid, the automatic route has its abscissas and the ordinates of its bends on the grid, its ends on the
+   * borders, and its segments stay horizontal or vertical.
+   */
+  @Test
+  @DisplayName("Autopath: the bends of the automatic route are on the grid, its segments straight")
+  void testAutopathGrid() {
+    final double grid = 2 * NEAR + 1;
+    final Rectangle child = new Rectangle(FAR + NEAR / 2, FAR, WIDTH, HEIGHT);
+    final List<Point> route = Routes.autopath(child, ORIGIN_NODE, grid);
+    assertAll(
+        () -> assertEquals(FAR, route.getFirst().y()),
+        () -> assertEquals(HEIGHT, route.getLast().y()),
+        () -> assertEquals(List.of(), route.stream().filter(
+            point -> !Doubles.isZero(Math.IEEEremainder(point.x(), grid))).toList()),
+        () -> assertEquals(List.of(), route.subList(1, route.size() - 1).stream().filter(
+            point -> !Doubles.isZero(Math.IEEEremainder(point.y(), grid))).toList()),
+        () -> assertEquals(List.of(), IntStream.range(1, route.size()).filter(
+            index -> !Doubles.isZero(route.get(index).x() - route.get(index - 1).x())
+                     && !Doubles.isZero(route.get(index).y() - route.get(index - 1).y())).boxed().toList()));
   }
 
 }

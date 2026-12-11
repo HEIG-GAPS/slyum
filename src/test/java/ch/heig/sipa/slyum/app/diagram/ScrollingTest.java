@@ -81,7 +81,9 @@ final class ScrollingTest {
     assertAll(() -> assertEquals(MIDDLE, Scrolling.value(CONTENT / 2, CONTENT, VIEWPORT), EPSILON),
               () -> assertEquals(0, Scrolling.value(0, CONTENT, VIEWPORT)),
               () -> assertEquals(1, Scrolling.value(CONTENT, CONTENT, VIEWPORT)),
-              () -> assertEquals(0, Scrolling.value(VIEWPORT, VIEWPORT, VIEWPORT)));
+              () -> assertEquals(0, Scrolling.value(VIEWPORT, VIEWPORT, VIEWPORT)),
+              () -> assertEquals(CONTENT - VIEWPORT, Scrolling.offset(1, CONTENT, VIEWPORT)),
+              () -> assertEquals(0, Scrolling.offset(1, VIEWPORT, VIEWPORT)));
   }
 
   /**

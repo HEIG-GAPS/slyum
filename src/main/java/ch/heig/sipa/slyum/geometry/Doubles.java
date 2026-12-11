@@ -36,4 +36,28 @@ public final class Doubles {
     return Math.abs(value) < Double.MIN_VALUE;
   }
 
+  /**
+   * Rounds a value up to a multiple of the step of a grid, as the sizes of the elements of a diagram.
+   *
+   * @param value the value.
+   * @param step the step of the grid; zero or negative for no grid.
+   *
+   * @return the smallest multiple of the step not below the value, or the value itself without grid.
+   */
+  public static double ceil(final double value, final double step) {
+    return step > 0 ? (Math.ceil(value / step) * step) : value;
+  }
+
+  /**
+   * Rounds a value to the nearest multiple of the step of a grid, as a point snapped to the grid.
+   *
+   * @param value the value.
+   * @param step the step of the grid; zero or negative for no grid.
+   *
+   * @return the nearest multiple of the step, or the value itself without grid.
+   */
+  public static double round(final double value, final double step) {
+    return step > 0 ? (Math.round(value / step) * step) : value;
+  }
+
 }

@@ -16,6 +16,7 @@ import org.testfx.util.WaitForAsyncUtils;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -210,6 +211,19 @@ final class SidePanelsTest {
               () -> assertFalse(alone.propertiesShown()),
               () -> assertTrue(both.treeShown()),
               () -> assertTrue(both.propertiesShown()));
+  }
+
+  /**
+   * The shortcuts of the panels are those of DESIGN.md §10, and only the commands of the panels have one.
+   */
+  @Test
+  @DisplayName("DESIGN.md §10: the shortcuts of the panels are Alt+1, Alt+2 and Alt+0; no other command is a panel")
+  void testShortcuts() {
+    assertAll(() -> assertEquals("Alt+1", SidePanels.shortcut(SidePanels.TREE, false)),
+              () -> assertEquals("Alt+2", SidePanels.shortcut(SidePanels.PROPERTIES, false)),
+              () -> assertEquals("Alt+0", SidePanels.shortcut(SidePanels.DIAGRAM_ONLY, false)),
+              () -> assertThrows(IllegalArgumentException.class,
+                                 () -> SidePanels.shortcut("menu.view.zoomIn", false)));
   }
 
 }

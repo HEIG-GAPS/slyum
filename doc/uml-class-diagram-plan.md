@@ -55,6 +55,13 @@ Decided by the maintainer on 2026-12-10 (D7, §4).
   package diagram of 6.1.0 needs no change; the applied stereotypes are named by their profile (the standard profile
   in 6.0.0, the profiles of the users with the profile diagram of 6.1.0).
 - **Identifiers unique in the project**, so that a diagram, a note or a later model may refer to any element.
+- **Notes of the project** (decided by the maintainer, 2026-12-11): the notes are elements of the project, outside the
+  diagrams, each diagram only placing them; a note hidden from every diagram stays in the project and in its tree, to
+  be shown again in a diagram. In the format version 2 a note exists only in the diagrams that show it, so hiding its
+  last copy removes it from the project; beta.1 keeps that behaviour.
+- **Selected diagram** (decided by the maintainer, 2026-12-11): the project remembers the diagram selected when it is
+  closed, written silently into the file on closing when the file is writable, so that it opens again on that
+  diagram; the viewport (scroll and zoom) is not stored, the file being opened on other screens. Not in beta.1.
 - **Generic layout**: a diagram (`type` such as `uml.class`, the `model` it shows) holds nodes (an element, a box) and
   edges (an element, a route, the boxes of its labels), whatever the notation; a node or an edge whose element is
   of an unknown kind is rejected, as an unknown type of diagram today.

@@ -41,6 +41,8 @@ final class EntityFigureTest {
   private static final double TOP = 20;
   /** A width too small for the name of the tests. */
   private static final double NARROW = 50;
+  /** The step of the grid of the tests. */
+  private static final double GRID = 25;
   /** The height of the line of the name: a line and its padding. */
   private static final double NAME_HEIGHT = FixedMeasurer.LINE_HEIGHT + EntityFigure.LINE_PADDING;
   /** The height of a compartment of one member: its gap and a line. */
@@ -91,7 +93,7 @@ final class EntityFigureTest {
    * @return the figure.
    */
   private static EntityFigure layout(final Entity entity, final NodeLayout node) {
-    return EntityFigure.layout(entity, node, ClassDisplay.DEFAULT, STYLE, MEASURER);
+    return EntityFigure.layout(entity, node, ClassDisplay.DEFAULT, STYLE, MEASURER, 0);
   }
 
   /**
@@ -128,7 +130,7 @@ final class EntityFigureTest {
   void testHiddenTypes() {
     final ClassEntity book = book();
     final ClassDisplay display = new ClassDisplay(ViewEntity.ALL, ParametersView.TYPE_AND_NAME, true, false);
-    final EntityFigure figure = EntityFigure.layout(book, NODE, display, STYLE, MEASURER);
+    final EntityFigure figure = EntityFigure.layout(book, NODE, display, STYLE, MEASURER, 0);
     assertEquals(book.getAttributes().getFirst().toTextWithoutType(), figure.lines().get(1).text());
   }
 
@@ -305,12 +307,28 @@ final class EntityFigureTest {
   @DisplayName("Classifier: a classifier is filled with its colour, the texts are white on a dark colour")
   void testDarkFill() {
     final EntityFigure figure = EntityFigure.layout(new ClassEntity(1, "Shelf"), NODE.withColor(DARK),
-                                                    ClassDisplay.DEFAULT, STYLE, MEASURER);
+                                                    ClassDisplay.DEFAULT, STYLE, MEASURER, 0);
     final RecordingPainter painter = new RecordingPainter();
     figure.paint(painter, STYLE);
     assertAll(
         () -> assertEquals(DARK, painter.calls(RecordingPainter.FILL_RECTANGLE).getFirst().fill()),
         () -> assertEquals(Rgb.WHITE, painter.calls(RecordingPainter.FILL_TEXT).getFirst().fill()));
+  }
+
+  /**
+   * With a grid, the width and the height of a classifier are rounded up to multiples of its step, the content kept.
+   */
+  @Test
+  @DisplayName("Figures: the width and the height of a classifier fill whole steps of the grid")
+  void testGrid() {
+    final ClassEntity book = book();
+    final EntityFigure free = layout(book, NODE);
+    final EntityFigure snapped = EntityFigure.layout(book, NODE, ClassDisplay.DEFAULT, STYLE, MEASURER, GRID);
+    assertAll(
+        () -> assertEquals(Math.ceil(free.bounds().width() / GRID) * GRID, snapped.bounds().width()),
+        () -> assertEquals(Math.ceil(free.bounds().height() / GRID) * GRID, snapped.bounds().height()),
+        () -> assertEquals(free.bounds().location(), snapped.bounds().location()),
+        () -> assertEquals(free.lines().size(), snapped.lines().size()));
   }
 
 }

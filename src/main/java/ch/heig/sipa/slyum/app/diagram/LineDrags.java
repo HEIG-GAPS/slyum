@@ -177,7 +177,8 @@ final class LineDrags {
    */
   private void reshape(final List<Point> points) {
     final EdgeLayout edge = initial.withPoints(points);
-    view.putRoute(line, EdgeMoves.labelsFollowing(edge, route, LinkFigure.route(edge, nodes[0], nodes[1])));
+    view.putRoute(line, EdgeMoves.labelsFollowing(edge, route, LinkFigure.route(edge, nodes[0], nodes[1],
+                                                                                  view.diagram().getGridSize())));
     moved = true;
     view.refresh();
   }

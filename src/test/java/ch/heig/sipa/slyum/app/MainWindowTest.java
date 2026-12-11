@@ -48,6 +48,7 @@ import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToolBar;
 import javafx.scene.control.TreeCell;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
@@ -1327,6 +1328,39 @@ final class MainWindowTest {
   }
 
   /**
+   * The tool bar has a button at each end that shows or hides the side panel of its side, in sync with the View menu.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Panels: a button at each end of the tool bar shows or hides the panel of its side, as the View menu")
+  void testPanelButtons(final FxRobot robot) {
+    window(robot, AppContext.OsKind.LINUX);
+    final ToggleButton treeButton = panelButton(robot, "menu.view.tree");
+    final ToggleButton propertiesButton = panelButton(robot, "menu.view.properties");
+    final CheckMenuItem treeItem = (CheckMenuItem) UiSupport.menuItem(robot, "menu.view.tree");
+    final CheckMenuItem only = (CheckMenuItem) UiSupport.menuItem(robot, "menu.view.diagramOnly");
+    final ToolBar bar = robot.lookup(".tool-bar").queryAs(ToolBar.class);
+    final boolean shownAtStart = treeButton.isSelected() && propertiesButton.isSelected();
+    robot.interact(treeButton::fire);
+    final boolean treeHidden = !treeItem.isSelected() && robot.lookup("#tree").tryQuery().isEmpty();
+    robot.interact(propertiesButton::fire);
+    final boolean alone = only.isSelected() && robot.lookup("#properties").tryQuery().isEmpty();
+    UiSupport.menu(robot, "menu.view.diagramOnly");
+    final boolean shownByMenu = treeButton.isSelected() && propertiesButton.isSelected();
+    assertAll(() -> assertTrue(shownAtStart, "selected while the panels are shown"),
+              () -> assertTrue(treeHidden, "tree hidden by its button"),
+              () -> assertTrue(alone, "diagram alone once both are hidden"),
+              () -> assertTrue(shownByMenu, "in sync with the menu"),
+              () -> assertEquals(treeButton, bar.getItems().getFirst(), "tree button at the left"),
+              () -> assertEquals(propertiesButton, bar.getItems().getLast(), "properties button at the right"),
+              () -> assertEquals("Project tree (" + KeyCombination.valueOf("Alt+1").getDisplayText() + ")",
+                                 treeButton.getTooltip().getText()),
+              () -> assertEquals("Properties", propertiesButton.getAccessibleText()),
+              () -> assertNotNull(propertiesButton.getGraphic(), "icon"));
+  }
+
+  /**
    * On macOS, the side panels are shown and hidden with the shortcuts of the sidebar and of the inspector.
    *
    * @param robot the TestFX robot.
@@ -1481,8 +1515,7 @@ final class MainWindowTest {
     window(robot, AppContext.OsKind.LINUX);
     final DiagramView view = createClass(robot);
     click(robot, view, INSIDE, INSIDE);
-    natives.answer(alert -> ((javafx.scene.control.ColorPicker) alert.getDialogPane().getContent())
-        .setValue(javafx.scene.paint.Color.web("#336699")), true);
+    natives.answer(alert -> pickColor(alert, "#336699"), true);
     UiSupport.menu(robot, "menu.edit.color");
     UiSupport.menu(robot, "menu.edit.hide");
     assertAll(
@@ -1506,8 +1539,7 @@ final class MainWindowTest {
     final DiagramView view = createClass(robot);
     click(robot, view, INSIDE, INSIDE);
     final int id = view.selectedElements().getFirst().getId();
-    natives.answer(alert -> ((javafx.scene.control.ColorPicker) alert.getDialogPane().getContent())
-        .setValue(javafx.scene.paint.Color.web("#336699")), true);
+    natives.answer(alert -> pickColor(alert, "#336699"), true);
     UiSupport.menu(robot, "menu.edit.color");
     robot.interact(view.actions()::resetColor);
     robot.interact(recent.getItems().getFirst()::fire);
@@ -1530,6 +1562,16 @@ final class MainWindowTest {
         () -> assertEquals(tools.getSpacing(), bar.getSpacing()),
         () -> assertEquals(before.getLayoutBounds().getHeight(),
                            bar.getChildren().getFirst().getLayoutBounds().getHeight()));
+  }
+
+  /**
+   * Picks a colour in the picker of the colour chooser.
+   *
+   * @param alert the colour chooser.
+   * @param hex the colour, in hexadecimal.
+   */
+  private static void pickColor(final Alert alert, final String hex) {
+    ((ColorPicker) alert.getDialogPane().getContent().lookup(".color-picker")).setValue(Color.web(hex));
   }
 
   /**
@@ -1626,6 +1668,19 @@ final class MainWindowTest {
     assertAll(
         () -> assertEquals(ch.heig.sipa.slyum.app.icons.Icons.window(), stage.getIcons()),
         () -> assertFalse(stage.getIcons().isEmpty()));
+  }
+
+  /**
+   * Returns the toggle button of the tool bar that shows or hides a side panel.
+   *
+   * @param robot the TestFX robot.
+   * @param key the key of the text of its command.
+   *
+   * @return the button.
+   */
+  private static ToggleButton panelButton(final FxRobot robot, final String key) {
+    return robot.lookup((javafx.scene.Node node) -> ("toolbar." + key).equals(node.getId()))
+                .queryAs(ToggleButton.class);
   }
 
   /**

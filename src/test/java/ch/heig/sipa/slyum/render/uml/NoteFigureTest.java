@@ -27,6 +27,8 @@ final class NoteFigureTest {
   private static final double HEIGHT = 50;
   /** The width of a note smaller than the fold. */
   private static final double NARROW = 6;
+  /** The step of the grid of the tests. */
+  private static final double GRID = 20;
   /** The width of the text of the note of the tests. */
   private static final double TEXT_WIDTH = WIDTH - 2 * NoteFigure.MARGIN - NoteFigure.FOLD;
   /** The width of seven characters of {@link FixedMeasurer}. */
@@ -46,7 +48,7 @@ final class NoteFigureTest {
    * @return the figure.
    */
   private static NoteFigure figure(final String text, final Rectangle bounds, final Rgb color) {
-    return NoteFigure.layout(new Note(1, text, bounds, color, List.of()), DiagramStyle.DEFAULT, new FixedMeasurer());
+    return NoteFigure.layout(new Note(1, text, bounds, color, List.of()), DiagramStyle.DEFAULT, new FixedMeasurer(), 0);
   }
 
   /**
@@ -171,6 +173,19 @@ final class NoteFigureTest {
                                    new Point(left + 2 * (2 * step), first),
                                    new Point(left, item), new Point(left + 2 * step, item)),
                            texts.stream().map(call -> call.argument(1, Point.class)).toList()));
+  }
+
+  /**
+   * With a grid, the width and the height of a note are rounded up to multiples of its step, its text wrapped at the
+   * width rounded.
+   */
+  @Test
+  @DisplayName("Figures: the width and the height of a note fill whole steps of the grid")
+  void testGrid() {
+    final NoteFigure figure = NoteFigure.layout(new Note(1, "Due", new Rectangle(0, 0, WIDTH + 1, HEIGHT + 1),
+                                                         Rgb.WHITE, List.of()), DiagramStyle.DEFAULT,
+                                                new FixedMeasurer(), GRID);
+    assertEquals(new Rectangle(0, 0, WIDTH + GRID, HEIGHT + GRID / 2), figure.bounds());
   }
 
 }

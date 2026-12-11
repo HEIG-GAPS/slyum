@@ -3,7 +3,6 @@ package ch.heig.sipa.slyum.app;
 import ch.heig.sipa.slyum.app.diagram.Align;
 import ch.heig.sipa.slyum.app.diagram.DiagramSearch;
 import ch.heig.sipa.slyum.app.diagram.DiagramView;
-import ch.heig.sipa.slyum.app.diagram.FxPainter;
 import ch.heig.sipa.slyum.app.diagram.FxTextMeasurer;
 import ch.heig.sipa.slyum.app.diagram.Overrides;
 import ch.heig.sipa.slyum.app.diagram.SelectionActions;
@@ -33,7 +32,6 @@ import ch.heig.sipa.slyum.render.export.ExportName;
 import ch.heig.sipa.slyum.render.uml.DiagramStyle;
 import ch.heig.sipa.slyum.update.Version;
 import javafx.application.HostServices;
-import javafx.beans.binding.BooleanBinding;
 import javafx.beans.property.BooleanProperty;
 import javafx.geometry.Rectangle2D;
 import javafx.scene.Scene;
@@ -44,7 +42,6 @@ import javafx.scene.control.ButtonBase;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.CheckMenuItem;
-import javafx.scene.control.ColorPicker;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
@@ -581,9 +578,6 @@ final class MainWindow {
    * @return the menu.
    */
   private Menu viewMenu(final boolean mac) {
-    final String treeKey = mac ? "Ctrl+Shortcut+S" : "Alt+1";
-    final String propertiesKey = mac ? "Alt+Shortcut+I" : "Alt+2";
-    final String diagramOnlyKey = mac ? "Alt+Shortcut+0" : "Alt+0";
     final String fullScreenKey = mac ? "Ctrl+Shortcut+F" : "F11";
     return menu("menu.view",
         item("menu.view.zoomIn", "Shortcut+Plus", () -> view().ifPresent(diagram -> diagram.zoomBy(
@@ -594,9 +588,9 @@ final class MainWindow {
         item("menu.view.zoomFit", "Shortcut+Shift+0", () -> view().ifPresent(DiagramView::zoomToFit)),
         item("menu.view.zoomSelection", null, () -> act(SelectionActions::zoomToSelection)),
         new SeparatorMenuItem(),
-        panelToggle("menu.view.tree", treeKey, panels.treeShownProperty()),
-        panelToggle("menu.view.properties", propertiesKey, panels.propertiesShownProperty()),
-        diagramOnlyToggle(diagramOnlyKey),
+        panels.item(SidePanels.TREE, messages, mac),
+        panels.item(SidePanels.PROPERTIES, messages, mac),
+        panels.item(SidePanels.DIAGRAM_ONLY, messages, mac),
         new SeparatorMenuItem(),
         gridToggle(),
         new SeparatorMenuItem(),
@@ -786,19 +780,22 @@ final class MainWindow {
   }
 
   /**
-   * Builds the tool bar, as Slyum 5.x: undo and redo; the tools of the diagram as toggle buttons with their icon, their
-   * name and shortcut in a tooltip (DESIGN.md §6); duplicate, delete, colour and the recent colours of the selection;
-   * the field of the search at the right.
+   * Builds the tool bar, as Slyum 5.x, between the buttons of the side panels (the tree at the left, the properties at
+   * the right): undo and redo; the tools of the diagram as toggle buttons with their icon, their name and shortcut in a
+   * tooltip (DESIGN.md §6); duplicate, delete, colour and the recent colours of the selection; the field of the
+   * search.
    *
    * @return the tool bar.
    */
   private ToolBar toolBar() {
     final ToolBar bar = new ToolBar();
+    final ToggleButton treeButton = panelButton(SidePanels.TREE, panels.treeShownProperty());
+    final ToggleButton propertiesButton = panelButton(SidePanels.PROPERTIES, panels.propertiesShownProperty());
     final Button undo = button(UNDO, () -> session.undo());
     undo.disableProperty().bind(undoItem.disableProperty());
     final Button redo = button(REDO, () -> session.redo());
     redo.disableProperty().bind(redoItem.disableProperty());
-    bar.getItems().addAll(undo, redo, new Separator());
+    bar.getItems().addAll(treeButton, new Separator(), undo, redo, new Separator());
     for (final Tool tool : Tool.values()) {
       final ToggleButton button = new ToggleButton(messages.plain(tool.textKey()));
       button.setId(tool.textKey());
@@ -817,8 +814,27 @@ final class MainWindow {
                           button("menu.edit.duplicate", () -> view().ifPresent(v -> v.actions().duplicateSelection())),
                           button("menu.edit.delete", this::deleteSelection),
                           button("menu.edit.color", () -> view().ifPresent(v -> v.actions().chooseColor())),
-                          recentColorsBar, spacer, searchField());
+                          recentColorsBar, spacer, searchField(), new Separator(), propertiesButton);
     return bar;
+  }
+
+  /**
+   * Creates the toggle button of the tool bar that shows or hides a side panel, placed on the side of its panel and
+   * kept in sync with its visibility: selected while the panel is shown.
+   *
+   * @param key the key of the text of the command ({@link SidePanels#TREE} or {@link SidePanels#PROPERTIES}), also the
+   *     key of its icon.
+   * @param shown the visibility of the panel.
+   *
+   * @return the button.
+   */
+  private ToggleButton panelButton(final String key, final BooleanProperty shown) {
+    final ToggleButton button = new ToggleButton(messages.plain(key));
+    button.setId("toolbar." + key);
+    final String shortcut = SidePanels.shortcut(key, context.system() == AppContext.OsKind.MAC);
+    decorate(button, key, messages.plain(key) + " (" + KeyCombination.valueOf(shortcut).getDisplayText() + ")");
+    button.selectedProperty().bindBidirectional(shown);
+    return button;
   }
 
   /**
@@ -949,45 +965,6 @@ final class MainWindow {
     final HBox bar = new HBox(status, spacer, zoomLabel);
     bar.getStyleClass().add("status-bar");
     return bar;
-  }
-
-  /**
-   * Builds the item of the View menu that shows or hides a side panel, kept in sync with its visibility.
-   *
-   * @param key the key of its text, also its identifier.
-   * @param shortcut its shortcut.
-   * @param shown the visibility of the panel.
-   *
-   * @return the item.
-   */
-  private CheckMenuItem panelToggle(final String key, final String shortcut, final BooleanProperty shown) {
-    final CheckMenuItem item = new CheckMenuItem(messages.get(key));
-    item.setId(key);
-    item.setAccelerator(KeyCombination.valueOf(shortcut));
-    item.selectedProperty().bindBidirectional(shown);
-    return item;
-  }
-
-  /**
-   * Builds the item of the View menu that shows the diagrams alone, hiding both side panels, or shows the panels
-   * again; it is checked while both panels are hidden.
-   *
-   * @param shortcut its shortcut.
-   *
-   * @return the item.
-   */
-  private CheckMenuItem diagramOnlyToggle(final String shortcut) {
-    final CheckMenuItem item = new CheckMenuItem(messages.get("menu.view.diagramOnly"));
-    item.setId("menu.view.diagramOnly");
-    item.setAccelerator(KeyCombination.valueOf(shortcut));
-    final BooleanBinding alone = panels.treeShownProperty().not().and(panels.propertiesShownProperty().not());
-    item.setSelected(alone.get());
-    alone.addListener((observable, before, after) -> item.setSelected(after));
-    item.setOnAction(event -> {
-      panels.toggleDiagramOnly();
-      item.setSelected(alone.get());
-    });
-    return item;
   }
 
   // *******************************************************************************************************************
@@ -1269,20 +1246,24 @@ final class MainWindow {
 
 
   /**
-   * Opens the colour chooser (DESIGN.md §2.3), and hands the colour chosen.
+   * Opens the colour chooser (DESIGN.md §2.3), its palette shown at once ({@link ColorPalette}), and hands the colour
+   * chosen, which becomes a recent colour; the default colour is handed as nothing and is no recent colour.
    *
-   * @param initial the colour shown first.
-   * @param chosen receives the colour chosen; not called if cancelled.
+   * @param initial the colour selected first.
+   * @param chosen receives the colour chosen, nothing for the default colour; not called if cancelled.
    */
-  private void chooseColor(final Rgb initial, final Consumer<Rgb> chosen) {
-    final ColorPicker picker = new ColorPicker(FxPainter.fx(initial));
-    if (dialogs.panel("color.title", picker, "color.action")) {
-      final Rgb color = FxPainter.rgb(picker.getValue());
-      settings = settings.withColor(color);
+  private void chooseColor(final Rgb initial, final Consumer<Optional<Rgb>> chosen) {
+    final ColorPalette palette = new ColorPalette(messages, initial);
+    if (!dialogs.panel("color.title", palette.root(), "color.action")) {
+      return;
+    }
+    final Optional<Rgb> color = palette.chosen();
+    color.ifPresent(rgb -> {
+      settings = settings.withColor(rgb);
       saveSettings();
       updateRecentColors();
-      chosen.accept(color);
-    }
+    });
+    chosen.accept(color);
   }
 
   /**
@@ -1628,7 +1609,8 @@ final class MainWindow {
       return;
     }
     final DiagramView view = current.get();
-    final Optional<Path> file = dialogs.saveFile("export.title", exportName(view, format.extension()),
+    final Optional<Path> file = dialogs.saveFile("export.title", exportFolder(),
+                                                 exportName(view, format.extension()),
                                                  "export.filter." + format.name(), "*." + format.extension());
     if (file.isEmpty()) {
       return;
@@ -1645,6 +1627,16 @@ final class MainWindow {
   }
 
   /**
+   * Returns the folder where the chooser of an export starts: the folder of the project, as an export is often saved
+   * next to it.
+   *
+   * @return the folder of the file of the project, or {@code null} for a project never saved.
+   */
+  private Path exportFolder() {
+    return session.file() == null ? null : session.file().toAbsolutePath().getParent();
+  }
+
+  /**
    * Returns the name proposed for an export of a diagram: the project, the diagram and its version (issue 126).
    *
    * @param view the view of the diagram.
@@ -1658,7 +1650,7 @@ final class MainWindow {
 
   /**
    * Exports the current diagram as a PNG image, transparent, or a JPEG image, on white, at twice the size of the screen
-   * (144 dpi), drawn on a canvas.
+   * (144 dpi), drawn tile by tile ({@link ImageTiles}) so that a large diagram never exceeds the graphics card.
    *
    * @param jpeg {@code true} for a JPEG image, {@code false} for a PNG image.
    */
@@ -1669,7 +1661,7 @@ final class MainWindow {
     }
     final DiagramView view = current.get();
     final String extension = jpeg ? "jpg" : "png";
-    final Optional<Path> file = dialogs.saveFile("export.title", exportName(view, extension),
+    final Optional<Path> file = dialogs.saveFile("export.title", exportFolder(), exportName(view, extension),
                                                  jpeg ? "export.filter.JPEG" : "export.filter.PNG",
                                                  jpeg ? "*.jpg;*.jpeg" : "*.png");
     if (file.isEmpty()) {
@@ -1679,16 +1671,10 @@ final class MainWindow {
     final ch.heig.sipa.slyum.geometry.Dimension size = DiagramExport.size(view.figures(), style(), measurer, options);
     final int width = (int) Math.ceil(size.width() * IMAGE_SCALE);
     final int height = (int) Math.ceil(size.height() * IMAGE_SCALE);
-    final javafx.scene.canvas.Canvas canvas = new javafx.scene.canvas.Canvas(width, height);
-    final FxPainter painter = new FxPainter(canvas.getGraphicsContext2D(), measurer);
-    painter.scale(IMAGE_SCALE);
-    DiagramExport.paint(painter, view.figures(), style(), options);
-    final javafx.scene.SnapshotParameters parameters = new javafx.scene.SnapshotParameters();
-    parameters.setFill(javafx.scene.paint.Color.TRANSPARENT);
-    final javafx.scene.image.WritableImage image = canvas.snapshot(parameters, null);
-    final int[] pixels = new int[width * height];
-    image.getPixelReader().getPixels(0, 0, width, height, javafx.scene.image.PixelFormat.getIntArgbInstance(),
-                                     pixels, 0, width);
+    final int[] pixels = ImageTiles.pixels(width, height, measurer, painter -> {
+      painter.scale(IMAGE_SCALE);
+      DiagramExport.paint(painter, view.figures(), style(), options);
+    });
     worker.submit(() -> {
       if (jpeg) {
         DiagramExport.saveJpeg(pixels, width, height, IMAGE_DPI, file.get());

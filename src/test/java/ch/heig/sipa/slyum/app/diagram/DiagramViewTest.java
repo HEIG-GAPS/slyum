@@ -183,7 +183,8 @@ final class DiagramViewTest {
     robot.interact(() -> {
       FxTextMeasurer.loadBundledFont();
       view.set(new DiagramView(project, project.getDiagrams().getFirst(), DiagramStyle.DEFAULT, new FxTextMeasurer(),
-                               TEXTS::getString, recorded::add, (initial, chosen) -> chosen.accept(CHOSEN)));
+                               TEXTS::getString, recorded::add,
+                               (initial, chosen) -> chosen.accept(Optional.of(CHOSEN))));
       shown = view.get();
       stage.setScene(new Scene(view.get(), WINDOW, WINDOW));
       stage.show();
@@ -1666,6 +1667,31 @@ final class DiagramViewTest {
   }
 
   /**
+   * Colouring an association class colours its class only, its dashed line keeps its colour.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("The colour of an association class leaves its dashed line unchanged")
+  void testAssociationClassColor(final FxRobot robot) {
+    final Project project = twoClasses();
+    final DiagramView view = show(robot, project);
+    robot.interact(() -> view.toolProperty().set(Tool.ASSOCIATION_CLASS));
+    drag(robot, view, center(view, project.getModel().getEntities().getFirst()),
+         center(view, project.getModel().getEntities().get(1)));
+    final int id = project.getModel().getEntities().getLast().getId();
+    final Rgb line = view.diagram().edge(id).orElseThrow().color();
+    robot.interact(() -> {
+      view.selection().setAll(Selected.element(id));
+      view.actions().applyColor(CHOSEN);
+    });
+    final Diagram diagram = view.diagram();
+    assertAll(
+        () -> assertEquals(CHOSEN, diagram.node(id).orElseThrow().color()),
+        () -> assertEquals(line, diagram.edge(id).orElseThrow().color()));
+  }
+
+  /**
    * Returns the route of the line of a note as drawn.
    *
    * @param view the view.
@@ -1825,7 +1851,8 @@ final class DiagramViewTest {
     final int id = project.getModel().getRelations().getFirst().getId();
     final List<Point> created = view.diagram().edge(id).orElseThrow().points();
     final List<Point> expected = Routes.autopath(view.figures().entities().get(a.getId()).bounds(),
-                                                 view.figures().entities().get(b.getId()).bounds());
+                                                 view.figures().entities().get(b.getId()).bounds(),
+                                                 view.diagram().getGridSize());
     robot.interact(() -> {
       view.diagram().putEdge(id, view.diagram().edge(id).orElseThrow().withPoints(List.of()));
       view.refresh();

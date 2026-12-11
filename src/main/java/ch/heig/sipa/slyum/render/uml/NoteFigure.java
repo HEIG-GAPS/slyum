@@ -1,5 +1,7 @@
 package ch.heig.sipa.slyum.render.uml;
 
+import ch.heig.sipa.slyum.geometry.Dimension;
+import ch.heig.sipa.slyum.geometry.Doubles;
 import ch.heig.sipa.slyum.geometry.Point;
 import ch.heig.sipa.slyum.geometry.Rectangle;
 import ch.heig.sipa.slyum.model.project.Note;
@@ -19,7 +21,8 @@ import java.util.List;
  * text is written with a simple subset of Markdown ({@link NoteText}): bold, italics, code and bullet lists, each
  * piece measured and drawn in its own font, on the screen as in the exports. The note grows in height so that every
  * line is shown: its height is the larger of the height chosen by the user and the height of its text. Resizing the
- * note in width wraps its text again.</p>
+ * note in width wraps its text again. The width and the height are rounded up to a multiple of the step of the grid of
+ * the diagram.</p>
  *
  * <p>Immutable, safe for concurrent use.</p>
  *
@@ -48,19 +51,22 @@ public record NoteFigure(Note note, Rectangle bounds, List<NoteText.Line> lines)
   }
 
   /**
-   * Lays out a note: wraps its text at its width and grows its height to show every line.
+   * Lays out a note: wraps its text at its width and grows its height to show every line, both rounded up to the grid.
    *
    * @param note the note.
    * @param style the style of the diagram, giving the font.
    * @param measurer the measure of the texts.
+   * @param grid the step of the grid of the diagram, to which the width and the height are rounded up; zero for none.
    *
    * @return the figure.
    */
-  public static NoteFigure layout(final Note note, final DiagramStyle style, final TextMeasurer measurer) {
-    final Rectangle bounds = note.bounds();
+  public static NoteFigure layout(final Note note, final DiagramStyle style, final TextMeasurer measurer,
+                                  final double grid) {
+    final Rectangle bounds = note.bounds().resize(new Dimension(Doubles.ceil(note.bounds().width(), grid),
+                                                                note.bounds().height()));
     final List<NoteText.Line> lines = NoteText.wrap(note.text(), style.font(), textWidth(bounds), measurer);
     final double textHeight = lines.size() * measurer.lineHeight(style.font());
-    final double height = Math.max(bounds.height(), (SIDES * MARGIN) + textHeight);
+    final double height = Doubles.ceil(Math.max(bounds.height(), (SIDES * MARGIN) + textHeight), grid);
     return new NoteFigure(note, new Rectangle(bounds.x(), bounds.y(), bounds.width(), height), lines);
   }
 

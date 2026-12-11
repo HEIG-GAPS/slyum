@@ -119,6 +119,8 @@ public final class Icons {
       Map.entry("menu.view.zoomOut", "zoomMinus"),
       Map.entry("menu.view.zoomReset", "zoom1"),
       Map.entry("menu.view.zoomFit", "zoomAdapt"),
+      Map.entry("menu.view.tree", "sidebar-left"),
+      Map.entry("menu.view.properties", "sidebar-right"),
       Map.entry("menu.diagram.new", "element-view-add"),
       Map.entry("menu.diagram.rename", "pencil"),
       Map.entry("menu.diagram.delete", "element-view-delete"),

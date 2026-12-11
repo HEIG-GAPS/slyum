@@ -127,7 +127,7 @@ public final class SelectionActions {
   }
 
   /**
-   * Opens the colour chooser and colours the selection.
+   * Opens the colour chooser and colours the selection, or gives it back its default colour.
    */
   public void chooseColor() {
     if (view.selection().isEmpty()) {
@@ -142,7 +142,7 @@ public final class SelectionActions {
                              .or(() -> diagram.edge(first.id()).map(EdgeLayout::color))
                              .orElse(view.preferences().classColor());
     };
-    view.chooseColor(initial, this::applyColor);
+    view.chooseColor(initial, chosen -> chosen.ifPresentOrElse(this::applyColor, this::resetColor));
   }
 
   /**
@@ -166,8 +166,8 @@ public final class SelectionActions {
   }
 
   /**
-   * Colours the selection and records it: a classifier, its links (the line of an association class with its class)
-   * and the lines of the n-ary associations, a note, a line alone.
+   * Colours the selection and records it: a classifier (an association class without its dashed line, coloured only
+   * when the line itself is selected), a link, the lines of an n-ary association, a note, a line alone.
    *
    * @param nodeColor the colour of a classifier.
    * @param linkColor the colour of a link, of a line or of an n-ary association.
@@ -188,7 +188,8 @@ public final class SelectionActions {
 
   /**
    * Colours an element of the diagram: its classifier, its link or the lines of its n-ary association, whichever the
-   * diagram shows.
+   * diagram shows; the dashed line of an association class, which shares the identifier of its class, keeps its
+   * colour.
    *
    * @param diagram the diagram.
    * @param id the identifier of the element.
@@ -197,7 +198,11 @@ public final class SelectionActions {
    */
   private static void recolorElement(final Diagram diagram, final int id, final Rgb nodeColor,
                                      final Rgb linkColor) {
-    diagram.node(id).ifPresent(node -> diagram.putNode(id, node.withColor(nodeColor)));
+    final Optional<NodeLayout> node = diagram.node(id);
+    if (node.isPresent()) {
+      diagram.putNode(id, node.get().withColor(nodeColor));
+      return;
+    }
     diagram.edge(id).ifPresent(edge -> diagram.putEdge(id, edge.withColor(linkColor)));
     diagram.multi(id).ifPresent(multi -> diagram.putMulti(id, multi.withColor(linkColor)));
   }

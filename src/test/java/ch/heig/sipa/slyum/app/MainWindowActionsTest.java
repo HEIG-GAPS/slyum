@@ -3,6 +3,7 @@ package ch.heig.sipa.slyum.app;
 import ch.heig.sipa.slyum.app.diagram.DiagramView;
 import ch.heig.sipa.slyum.app.diagram.Tool;
 import ch.heig.sipa.slyum.geometry.Rectangle;
+import ch.heig.sipa.slyum.geometry.Rgb;
 import ch.heig.sipa.slyum.model.uml.UmlElement;
 import ch.heig.sipa.slyum.persistence.ProjectFormat;
 import ch.heig.sipa.slyum.persistence.Settings;
@@ -13,6 +14,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.control.TreeView;
 import javafx.scene.input.DataFormat;
 import javafx.scene.input.Dragboard;
@@ -46,7 +48,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Scenarios of the window and of the actions of the main window ({@link MainWindow}), with the windows of the system
  * replaced ({@link FakeNatives}): a project file dropped on the window, the closing of the window by the system, its
- * placement on a screen, the full screen, the shortcuts of the search, the tool bar and the deletion of the selection.
+ * placement on a screen, the full screen, the shortcuts of the search, the tool bar, the deletion
+ * of the selection and the palette of the colour chooser.
  */
 @ExtendWith(ApplicationExtension.class)
 final class MainWindowActionsTest {
@@ -295,6 +298,34 @@ final class MainWindowActionsTest {
         () -> assertEquals(2, classifiers(robot).size()),
         () -> assertTrue(natives.questions().isEmpty()),
         () -> assertEquals(1, natives.printer().pages().size()));
+  }
+
+  /**
+   * The colour chooser shows its palette at once: a swatch colours the selection and becomes a recent colour; the
+   * default colour gives the selection back its default colour and is no recent colour.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("The palette of the colour chooser colours the selection or gives back its default colour")
+  void testColorPalette(final FxRobot robot) {
+    window(robot);
+    final DiagramView view = createClass(robot);
+    final int id = view.selectedElements().getFirst().getId();
+    final Rgb initial = view.diagram().node(id).orElseThrow().color();
+    final Rgb swatch = ColorPalette.colorAt(1, 3);
+    natives.answer(alert -> alert.getDialogPane().getContent().lookupAll(".color-swatch").stream()
+        .map(ToggleButton.class::cast).filter(button -> swatch.equals(button.getUserData())).findFirst()
+        .orElseThrow().fire(), true);
+    UiSupport.menu(robot, "menu.edit.color");
+    final Rgb coloured = view.diagram().node(id).orElseThrow().color();
+    natives.answer(alert -> ((ToggleButton) alert.getDialogPane().getContent().lookup(".color-default")).fire(),
+                   true);
+    UiSupport.menu(robot, "menu.edit.color");
+    assertAll(
+        () -> assertEquals(swatch, coloured),
+        () -> assertEquals(initial, view.diagram().node(id).orElseThrow().color()),
+        () -> assertEquals(List.of(swatch), view.recentColors()));
   }
 
 }

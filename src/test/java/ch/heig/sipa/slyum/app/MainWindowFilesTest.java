@@ -380,4 +380,26 @@ final class MainWindowFilesTest {
         () -> assertEquals(List.of(), classifiers(robot)));
   }
 
+  /**
+   * The chooser of an export starts in the folder of the project, as an export is often saved next to it.
+   *
+   * @param robot the TestFX robot.
+   *
+   * @throws Exception if the project is not opened or the exports not written in time.
+   */
+  @Test
+  @DisplayName("The chooser of an export starts in the folder of the project")
+  void testExportFolder(final FxRobot robot) throws Exception {
+    final Path projects = Files.createDirectories(folder.resolve("projects"));
+    final Path file = projects.resolve("Library.slyum");
+    ProjectFormat.save(project("Main"), file);
+    window(robot, file);
+    UiSupport.await(() -> "Library.slyum – Slyum".equals(stage.getTitle()));
+    natives.choose(folder.resolve("Library.svg").toFile()).choose(folder.resolve("Library.png").toFile());
+    UiSupport.menu(robot, "menu.file.export.svg");
+    UiSupport.menu(robot, "menu.file.export.png");
+    UiSupport.await(() -> Files.exists(folder.resolve("Library.png")));
+    assertEquals(List.of(projects.toFile(), projects.toFile()), natives.folders());
+  }
+
 }

@@ -169,8 +169,27 @@ final class Dialogs {
    */
   Optional<Path> saveFile(final String titleKey, final String initialName, final String filterKey,
                           final String pattern) {
+    return saveFile(titleKey, null, initialName, filterKey, pattern);
+  }
+
+  /**
+   * Asks the user for a file to write, starting in a folder, e.g. the folder of the project for an export.
+   *
+   * @param titleKey the key of the title of the dialog.
+   * @param folder the folder shown first, or {@code null}; ignored when it is not a folder (moved, deleted).
+   * @param initialName the proposed name of the file.
+   * @param filterKey the key of the description of the files.
+   * @param pattern the pattern of the names of the files, e.g. {@code *.zip}.
+   *
+   * @return the chosen file, or nothing if the user cancelled.
+   */
+  Optional<Path> saveFile(final String titleKey, final Path folder, final String initialName, final String filterKey,
+                          final String pattern) {
     final FileChooser chooser = chooser(titleKey, filterKey, pattern);
     chooser.setInitialFileName(initialName);
+    if (folder != null && java.nio.file.Files.isDirectory(folder)) {
+      chooser.setInitialDirectory(folder.toFile());
+    }
     return Optional.ofNullable(natives.save().apply(chooser, front())).map(File::toPath);
   }
 
@@ -373,9 +392,9 @@ final class Dialogs {
   }
 
   /**
-   * Shows a panel with an action, e.g. the choice of a colour, and waits until the user
-   * closes it: Close is the default button, in the accent colour, at the right (Enter and Escape close the panel); the
-   * action ({@code actionKey}) is at the left, and closes the panel too.
+   * Shows a panel with an action, e.g. the choice of a colour, and waits until the user closes it: the action
+   * ({@code actionKey}, default button in the accent colour, Enter) and Cancel (Escape), in the order of the system
+   * (DESIGN.md §2.3): Cancel at the left of the action on macOS and Linux.
    *
    * @param titleKey the key of the title of the panel.
    * @param content the content of the panel.
@@ -387,10 +406,8 @@ final class Dialogs {
     final Alert alert = alert(Alert.AlertType.NONE, null);
     alert.setHeaderText(messages.get(titleKey));
     alert.getDialogPane().setContent(content);
-    final ButtonType action = new ButtonType(messages.get(actionKey), ButtonBar.ButtonData.LEFT);
-    final ButtonType close = closeButton();
-    alert.getButtonTypes().setAll(action, close);
-    ((Button) alert.getDialogPane().lookupButton(close)).setDefaultButton(true);
+    final ButtonType action = new ButtonType(messages.get(actionKey), ButtonBar.ButtonData.OK_DONE);
+    alert.getButtonTypes().setAll(action, new ButtonType(messages.get(CANCEL), ButtonBar.ButtonData.CANCEL_CLOSE));
     return natives.question().apply(alert).filter(action::equals).isPresent();
   }
 

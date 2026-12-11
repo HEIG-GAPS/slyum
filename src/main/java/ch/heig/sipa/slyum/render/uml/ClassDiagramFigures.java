@@ -235,6 +235,8 @@ public final class ClassDiagramFigures {
 
   /** The style of the diagram. */
   private final DiagramStyle style;
+  /** The step of the grid of the diagram, followed by the sizes of the figures and the ends of the links. */
+  private final double grid;
   /** The figures of the classifiers, by identifier. */
   private final Map<Integer, EntityFigure> entities = new LinkedHashMap<>();
   /** The figures of the links, by identifier of the relation or of the association class. */
@@ -266,9 +268,11 @@ public final class ClassDiagramFigures {
    * Creates the figures.
    *
    * @param style the style of the diagram.
+   * @param grid the step of the grid of the diagram, zero for none.
    */
-  private ClassDiagramFigures(final DiagramStyle style) {
+  private ClassDiagramFigures(final DiagramStyle style, final double grid) {
     this.style = style;
+    this.grid = grid;
   }
 
   /**
@@ -283,12 +287,13 @@ public final class ClassDiagramFigures {
    */
   public static ClassDiagramFigures layout(final Project project, final Diagram diagram, final DiagramStyle style,
                                            final TextMeasurer measurer) {
-    final ClassDiagramFigures figures = new ClassDiagramFigures(style);
+    final ClassDiagramFigures figures = new ClassDiagramFigures(style, diagram.getGridSize());
     final ClassModel model = project.getModel();
     for (final Map.Entry<Integer, NodeLayout> node : diagram.getNodes().entrySet()) {
       model.find(node.getKey()).filter(Entity.class::isInstance).map(Entity.class::cast).ifPresent(
           entity -> figures.entities.put(entity.getId(), EntityFigure.layout(entity, node.getValue(),
-                                                                             project.getDisplay(), style, measurer)));
+                                                                             project.getDisplay(), style, measurer,
+                                                                             figures.grid)));
     }
     for (final Map.Entry<Integer, MultiLayout> multi : diagram.getMultis().entrySet()) {
       model.find(multi.getKey()).filter(Multi.class::isInstance).map(Multi.class::cast)
@@ -302,14 +307,15 @@ public final class ClassDiagramFigures {
     }
     final List<Note> diagramNotes = diagram.getNotes();
     for (int index = 0; index < diagramNotes.size(); index++) {
-      final NoteFigure figure = NoteFigure.layout(diagramNotes.get(index), style, measurer);
+      final NoteFigure figure = NoteFigure.layout(diagramNotes.get(index), style, measurer, figures.grid);
       figures.notes.add(figure);
       final List<Note.Link> links = figure.note().links();
       for (int link = 0; link < links.size(); link++) {
         final EdgeLayout route = links.get(link).route();
         final NoteLine key = new NoteLine(index, link);
         figures.bounds(links.get(link).elementId(), route.points()).ifPresent(target -> figures.noteLines.put(
-            key, LinkFigure.layout(route, figure.bounds(), target, LineStyle.DASHED, ends(Ends.NONE, Ends.NONE),
+            key, LinkFigure.layout(route, figure.bounds(), target, figures.grid, LineStyle.DASHED,
+                                   ends(Ends.NONE, Ends.NONE),
                                    LinkFigure.Texts.NONE, style.font(), measurer)));
       }
     }
@@ -374,7 +380,8 @@ public final class ClassDiagramFigures {
       lineEnds.add(role.getEntity().getId());
       final EdgeLayout line = layout.lines().getOrDefault(role.getEntity().getId(), EdgeLayout.of(layout.color()));
       final EdgeLayout atEntity = line.withLabels(null, endLast(line.roles()), endLast(line.multiplicities()));
-      lines.add(LinkFigure.layout(atEntity, diamond, figure.bounds(), LineStyle.SOLID, ends(Ends.NONE, Ends.NONE),
+      lines.add(LinkFigure.layout(atEntity, diamond, figure.bounds(), grid, LineStyle.SOLID,
+                                  ends(Ends.NONE, Ends.NONE),
                                   new LinkFigure.Texts("", List.of("", role.toText()),
                                                        List.of("", role.getMultiplicity().toString())),
                                   style.font(), measurer));
@@ -407,7 +414,8 @@ public final class ClassDiagramFigures {
                                                .map(figure -> around(attachment(figure, edge.points(), true)));
       final EntityFigure figure = entities.get(associationClass.getId());
       if (line.isPresent() && figure != null) {
-        links.put(element.getId(), LinkFigure.layout(edge, line.get(), figure.bounds(), LineStyle.MEDIUM_DASHED,
+        links.put(element.getId(), LinkFigure.layout(edge, line.get(), figure.bounds(), grid,
+                                                     LineStyle.MEDIUM_DASHED,
                                                      ends(Ends.NONE, Ends.NONE), LinkFigure.Texts.NONE, style.font(),
                                                      measurer));
       }
@@ -424,7 +432,7 @@ public final class ClassDiagramFigures {
     if (relation instanceof Inheritance) {
       inheritances.add(relation.getId());
     }
-    links.put(relation.getId(), LinkFigure.layout(edge, source.bounds(), target.bounds(),
+    links.put(relation.getId(), LinkFigure.layout(edge, source.bounds(), target.bounds(), grid,
                                                   styleOf(relation), endsOf(relation), texts(relation), style.font(),
                                                   measurer));
   }

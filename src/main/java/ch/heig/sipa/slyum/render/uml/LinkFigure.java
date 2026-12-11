@@ -22,7 +22,9 @@ import java.util.Optional;
  * <p><b>Route</b> ({@link #route}): the points of the layout when the user placed them, their ends brought back on
  * the borders of their nodes ({@link #anchor}); otherwise a straight segment
  * between the borders of both nodes, towards their centres, or a loop around the top right corner when both ends are
- * the same node (a relation of a classifier with itself).</p>
+ * the same node (a relation of a classifier with itself). An end on the border of a node follows the grid of the
+ * diagram, as the grips of Slyum 5.x: its coordinate along the border is rounded to the step of the grid
+ * ({@link #onGrid}).</p>
  *
  * <p><b>Labels</b>: each label is drawn where the user left it (layout of the link), otherwise next to the middle of
  * the route (name) or next to its ends (roles above the line, multiplicities below). A label without text that the
@@ -167,6 +169,7 @@ public final class LinkFigure {
    * @param edge the layout of the link.
    * @param source the bounds of the node of the source.
    * @param target the bounds of the node of the target.
+   * @param grid the step of the grid of the diagram, followed by the ends on the borders; zero for none.
    * @param style the style of the line.
    * @param ends the ends at the first and at the last point.
    * @param texts the texts of the labels.
@@ -176,9 +179,9 @@ public final class LinkFigure {
    * @return the figure.
    */
   public static LinkFigure layout(final EdgeLayout edge, final Rectangle source, final Rectangle target,
-                                  final LineStyle style, final Ends[] ends, final Texts texts, final FontSpec font,
-                                  final TextMeasurer measurer) {
-    final List<Point> route = route(edge, source, target);
+                                  final double grid, final LineStyle style, final Ends[] ends, final Texts texts,
+                                  final FontSpec font, final TextMeasurer measurer) {
+    final List<Point> route = route(edge, source, target, grid);
     final List<Label> labels = new ArrayList<>();
     final List<Label> slots = new ArrayList<>();
     if (texts.named() || !texts.name().isEmpty()) {
@@ -229,14 +232,17 @@ public final class LinkFigure {
    * @param edge the layout of the link.
    * @param source the bounds of the node of the source.
    * @param target the bounds of the node of the target.
+   * @param grid the step of the grid of the diagram, followed by the ends on the borders; zero for none.
    *
    * @return the points of the layout, or a segment between the borders, or a loop for the same node.
    */
-  public static List<Point> route(final EdgeLayout edge, final Rectangle source, final Rectangle target) {
+  public static List<Point> route(final EdgeLayout edge, final Rectangle source, final Rectangle target,
+                                  final double grid) {
     if (!edge.points().isEmpty()) {
       final List<Point> points = new ArrayList<>(edge.points());
-      points.set(0, anchor(source, points.getFirst(), points.get(1)));
-      points.set(points.size() - 1, anchor(target, points.getLast(), points.get(points.size() - BEFORE_LAST)));
+      final Point before = points.get(points.size() - BEFORE_LAST);
+      points.set(0, endOnGrid(source, anchor(source, points.getFirst(), points.get(1)), points.get(1), grid));
+      points.set(points.size() - 1, endOnGrid(target, anchor(target, points.getLast(), before), before, grid));
       return List.copyOf(points);
     }
     if (source.equals(target)) {
@@ -246,7 +252,49 @@ public final class LinkFigure {
                      new Point(source.maxX() + LOOP, source.y() - LOOP), new Point(source.maxX() + LOOP, y),
                      new Point(source.maxX(), y));
     }
-    return List.of(source.borderTowards(target.center()), target.borderTowards(source.center()));
+    return List.of(onGrid(source, source.borderTowards(target.center()), grid),
+                   onGrid(target, target.borderTowards(source.center()), grid));
+  }
+
+  /**
+   * Places the end of a route on the grid, unless it is aligned with its neighbour: a horizontal or vertical segment
+   * stays so (the neighbour, a bend, follows the grid when it is placed).
+   *
+   * @param node the bounds of the node.
+   * @param end the end, on the border of the node.
+   * @param neighbour the next point of the route.
+   * @param grid the step of the grid; zero or negative for none.
+   *
+   * @return the end, on the grid ({@link #onGrid}) when its segment is neither horizontal nor vertical.
+   */
+  private static Point endOnGrid(final Rectangle node, final Point end, final Point neighbour, final double grid) {
+    if (Doubles.isZero(end.x() - neighbour.x()) || Doubles.isZero(end.y() - neighbour.y())) {
+      return end;
+    }
+    return onGrid(node, end, grid);
+  }
+
+  /**
+   * Places an end on the border of a node on the grid, as the grips of Slyum 5.x: on the top or the bottom border, its
+   * abscissa is rounded to the step of the grid, on the left or the right border its ordinate, kept within the border.
+   *
+   * @param node the bounds of the node; a rectangle of size zero for a point (the middle of an association).
+   * @param end the end, on the border of the node or not.
+   * @param grid the step of the grid; zero or negative for none.
+   *
+   * @return the end on the grid; the end itself without grid, for a node of size zero or an end off the border.
+   */
+  static Point onGrid(final Rectangle node, final Point end, final double grid) {
+    if (grid <= 0 || (Doubles.isZero(node.width()) && Doubles.isZero(node.height()))) {
+      return end;
+    }
+    if (Doubles.isZero(end.y() - node.y()) || Doubles.isZero(end.y() - node.maxY())) {
+      return new Point(Math.clamp(Doubles.round(end.x(), grid), node.x(), node.maxX()), end.y());
+    }
+    if (Doubles.isZero(end.x() - node.x()) || Doubles.isZero(end.x() - node.maxX())) {
+      return new Point(end.x(), Math.clamp(Doubles.round(end.y(), grid), node.y(), node.maxY()));
+    }
+    return end;
   }
 
   /**

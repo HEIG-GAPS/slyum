@@ -4,8 +4,11 @@ import ch.heig.sipa.slyum.geometry.Point;
 import ch.heig.sipa.slyum.geometry.Rectangle;
 import ch.heig.sipa.slyum.model.project.Diagram;
 import ch.heig.sipa.slyum.model.project.EdgeLayout;
+import ch.heig.sipa.slyum.model.uml.AssociationClass;
 import ch.heig.sipa.slyum.model.uml.ClassModel;
+import ch.heig.sipa.slyum.model.uml.Multi;
 import ch.heig.sipa.slyum.model.uml.Relation;
+import ch.heig.sipa.slyum.model.uml.UmlElement;
 import ch.heig.sipa.slyum.render.uml.ClassDiagramFigures;
 import ch.heig.sipa.slyum.render.uml.EntityFigure;
 import ch.heig.sipa.slyum.render.uml.LinkFigure;
@@ -14,10 +17,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
- * The geometry of the routes of the links edited by the view of a diagram: a route following the elements moved, a
- * route moved as a whole, the segment of a route closest to a point.
+ * The geometry of the routes of the links edited by the view of a diagram: a route following the elements moved (and
+ * which of its ends follow them), a route moved as a whole, the segment of a route closest to a point.
  *
  * <p>Stateless, safe for concurrent use.</p>
  */
@@ -58,6 +62,73 @@ final class EdgeMoves {
     final int label = first ? 0 : 1;
     return edge.withPoints(points).withLabels(edge.label(), movedAt(edge.roles(), label, dx, dy),
                                               movedAt(edge.multiplicities(), label, dx, dy));
+  }
+
+  /**
+   * Tells whether the first end of a link follows the moved classifiers: the source of a relation, or the association
+   * of an association class when both ends of the association moved, its line then moving as a whole (otherwise the
+   * diagram projects the end of the dashed line on the association again, which keeps it in place when the
+   * association moves along its own direction).
+   *
+   * @param model the model of the diagram.
+   * @param element the element of the link: a relation, or an association class for its dashed line.
+   * @param moved the identifiers of the classifiers and diamonds moved.
+   *
+   * @return {@code true} if the first end of the link moves with the classifiers.
+   */
+  static boolean firstEndMoved(final ClassModel model, final UmlElement element, final Set<Integer> moved) {
+    if (element instanceof AssociationClass associationClass) {
+      return followsMoved(model, associationClass.getAssociation().getId(), moved);
+    }
+    return element instanceof Relation relation && moved.contains(relation.getSource().getId());
+  }
+
+  /**
+   * Tells whether an element to which a line is attached moves with the moved classifiers and diamonds: the element
+   * itself, or a relation between two classifiers both moved, its line then moving as a whole.
+   *
+   * @param model the model of the diagram.
+   * @param id the identifier of the element.
+   * @param moved the identifiers of the classifiers and diamonds moved.
+   *
+   * @return {@code true} if the element moves.
+   */
+  static boolean followsMoved(final ClassModel model, final int id, final Set<Integer> moved) {
+    return moved.contains(id)
+        || (model.find(id).orElse(null) instanceof Relation relation && bothEndsMoved(relation, moved));
+  }
+
+  /**
+   * Tells whether a relation, not an n-ary association, has both its ends moved, its line then moving as a whole.
+   *
+   * @param relation the relation.
+   * @param moved the identifiers of the classifiers and diamonds moved.
+   *
+   * @return {@code true} if it is not a {@link Multi} and both its ends are moved.
+   */
+  private static boolean bothEndsMoved(final Relation relation, final Set<Integer> moved) {
+    return !(relation instanceof Multi) && moved.contains(relation.getSource().getId())
+           && moved.contains(relation.getTarget().getId());
+  }
+
+  /**
+   * Returns a route without its bend closest to a point.
+   *
+   * @param route the route, with at least one bend (three points).
+   * @param point the point.
+   *
+   * @return the route without the bend (neither end) closest to the point.
+   */
+  static List<Point> withoutClosestBend(final List<Point> route, final Point point) {
+    final List<Point> points = new ArrayList<>(route);
+    int closest = 1;
+    for (int index = closest + 1; index < points.size() - 1; index++) {
+      if (points.get(index).distance(point) < points.get(closest).distance(point)) {
+        closest = index;
+      }
+    }
+    points.remove(closest);
+    return points;
   }
 
   /**

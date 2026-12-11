@@ -173,7 +173,8 @@ final class SelectionActionsTest {
     robot.interact(() -> {
       FxTextMeasurer.loadBundledFont();
       view.set(new DiagramView(project, project.getDiagrams().getFirst(), DiagramStyle.DEFAULT, new FxTextMeasurer(),
-                               TEXTS::getString, recorded::add, (initial, chosen) -> chosen.accept(Rgb.BLACK)));
+                               TEXTS::getString, recorded::add,
+                               (initial, chosen) -> chosen.accept(Optional.of(Rgb.BLACK))));
       view.get().setOnRefused(refusals::add);
       stage.setScene(new Scene(view.get(), WINDOW, WINDOW));
       stage.show();

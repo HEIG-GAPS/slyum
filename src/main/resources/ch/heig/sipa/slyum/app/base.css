@@ -112,3 +112,22 @@
 .markdown .md-quote {
     -fx-padding: 0 0 0 12;
 }
+
+/* The colour chooser (ColorPalette.java): the default colour, the swatches of the palette, then any other colour. */
+.color-palette {
+    -fx-spacing: 8;
+}
+
+.color-swatches {
+    -fx-hgap: 2;
+    -fx-vgap: 2;
+}
+
+.color-swatch {
+    -fx-padding: 2;
+}
+
+.color-other {
+    -fx-spacing: 8;
+    -fx-alignment: center-left;
+}

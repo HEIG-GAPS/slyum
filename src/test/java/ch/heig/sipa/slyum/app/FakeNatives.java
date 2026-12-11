@@ -39,6 +39,8 @@ final class FakeNatives {
   private final List<Alert> questions = new CopyOnWriteArrayList<>();
   /** The names proposed by the choosers of a file to save. */
   private final List<String> proposed = new CopyOnWriteArrayList<>();
+  /** The folders where the choosers of a file to save started, {@code null} for none. */
+  private final List<File> folders = new CopyOnWriteArrayList<>();
   /** The printer of the system. */
   private final FakePrinter printer = new FakePrinter();
 
@@ -133,6 +135,15 @@ final class FakeNatives {
   }
 
   /**
+   * Returns the folders where the choosers of a file to save started.
+   *
+   * @return the folders, {@code null} for a chooser without initial folder, in the order the choosers were shown.
+   */
+  List<File> folders() {
+    return folders;
+  }
+
+  /**
    * Returns the printer of the system, to set its answers and read its records.
    *
    * @return the printer.
@@ -158,6 +169,7 @@ final class FakeNatives {
   Dialogs.Natives natives() {
     return new Dialogs.Natives((chooser, owner) -> files.poll(), (chooser, owner) -> {
       proposed.add(chooser.getInitialFileName());
+      folders.add(chooser.getInitialDirectory());
       return files.poll();
     },
                                (chooser, owner) -> files.poll(), alert -> {

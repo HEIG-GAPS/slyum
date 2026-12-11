@@ -63,7 +63,7 @@ final class LinkFigureTest {
    * @return the figure.
    */
   private static LinkFigure layout(final EdgeLayout edge, final LinkFigure.Texts texts) {
-    return LinkFigure.layout(edge, LEFT, TARGET, LineStyle.SOLID, PLAIN, texts, STYLE.font(), MEASURER);
+    return LinkFigure.layout(edge, LEFT, TARGET, 0, LineStyle.SOLID, PLAIN, texts, STYLE.font(), MEASURER);
   }
 
   /**
@@ -96,9 +96,9 @@ final class LinkFigureTest {
   @DisplayName("Link: the route of the user is kept, otherwise it goes from border to border")
   void testRoute() {
     assertAll(
-        () -> assertEquals(ROUTE, LinkFigure.route(ROUTED, LEFT, TARGET)),
+        () -> assertEquals(ROUTE, LinkFigure.route(ROUTED, LEFT, TARGET, 0)),
         () -> assertEquals(List.of(new Point(SIZE, SIZE / 2), new Point(LENGTH, SIZE / 2)),
-                           LinkFigure.route(EdgeLayout.of(COLOR), SOURCE, TARGET)));
+                           LinkFigure.route(EdgeLayout.of(COLOR), SOURCE, TARGET, 0)));
   }
 
   /**
@@ -119,7 +119,7 @@ final class LinkFigureTest {
         () -> assertEquals(gap, LinkFigure.anchor(SOURCE, gap, inside)),
         () -> assertEquals(Point.ORIGIN, LinkFigure.anchor(Rectangle.EMPTY, gap, up)),
         () -> assertEquals(gap, LinkFigure.anchor(new Rectangle(0, 0, 0, SIZE), gap, new Point(0, SIZE / 2))),
-        () -> assertEquals(List.of(new Point(SIZE, 0), END), LinkFigure.route(ROUTED, SOURCE, TARGET)));
+        () -> assertEquals(List.of(new Point(SIZE, 0), END), LinkFigure.route(ROUTED, SOURCE, TARGET, 0)));
   }
 
   /**
@@ -130,7 +130,7 @@ final class LinkFigureTest {
   void testNearest() {
     final LinkFigure figure = LinkFigure.layout(EdgeLayout.of(COLOR).withPoints(List.of(Point.ORIGIN,
                                                                                       new Point(0, LENGTH), END)),
-                                                Rectangle.EMPTY, new Rectangle(END.x(), END.y(), 0, 0),
+                                                Rectangle.EMPTY, new Rectangle(END.x(), END.y(), 0, 0), 0,
                                                 LineStyle.SOLID, PLAIN, LinkFigure.Texts.NONE, STYLE.font(), MEASURER);
     assertAll(
         () -> assertEquals(new Point(0, FAR), figure.nearest(new Point(-FAR, FAR))),
@@ -144,7 +144,7 @@ final class LinkFigureTest {
   @Test
   @DisplayName("Link: a link of a classifier with itself is a loop around its top right corner")
   void testLoop() {
-    final List<Point> loop = LinkFigure.route(EdgeLayout.of(COLOR), SOURCE, SOURCE);
+    final List<Point> loop = LinkFigure.route(EdgeLayout.of(COLOR), SOURCE, SOURCE, 0);
     final double x = SIZE - SIZE / (2 * 2);
     assertAll(
         () -> assertEquals(LOOP_POINTS, loop.size()),
@@ -203,11 +203,11 @@ final class LinkFigureTest {
     final Rectangle top = new Rectangle(0, -LENGTH - SIZE, SIZE, SIZE);
     final Rectangle bottom = new Rectangle(0, LENGTH, SIZE, SIZE);
     final LinkFigure.Texts texts = new LinkFigure.Texts("", List.of("-up", "-down"), List.of("1", "*"));
-    final LinkFigure figure = LinkFigure.layout(EdgeLayout.of(COLOR), top, bottom, LineStyle.SOLID, PLAIN, texts,
+    final LinkFigure figure = LinkFigure.layout(EdgeLayout.of(COLOR), top, bottom, 0, LineStyle.SOLID, PLAIN, texts,
                                                 STYLE.font(), MEASURER);
     final Rectangle placed = new Rectangle(0, LENGTH, 1, 1);
     final LinkFigure kept = LinkFigure.layout(EdgeLayout.of(COLOR).withLabels(null, List.of(), List.of(
-        Rectangle.EMPTY, placed)), top, bottom, LineStyle.SOLID, PLAIN, texts, STYLE.font(), MEASURER);
+        Rectangle.EMPTY, placed)), top, bottom, 0, LineStyle.SOLID, PLAIN, texts, STYLE.font(), MEASURER);
     assertAll(
         () -> assertEquals(2 + 2, figure.labels().size()),
         () -> assertTrue(figure.labels().stream().noneMatch(label -> label.bounds().intersects(top)
@@ -318,7 +318,7 @@ final class LinkFigureTest {
   @Test
   @DisplayName("Link: drawn in its colour and style, with an end at each tip and its labels")
   void testPaint() {
-    final LinkFigure figure = LinkFigure.layout(ROUTED, LEFT, TARGET, LineStyle.DASHED,
+    final LinkFigure figure = LinkFigure.layout(ROUTED, LEFT, TARGET, 0, LineStyle.DASHED,
                                                 new Ends[] {Ends.FILLED_DIAMOND, Ends.TRIANGLE},
                                                 new LinkFigure.Texts("owns", List.of(), List.of()), STYLE.font(),
                                                 MEASURER);
@@ -350,5 +350,33 @@ final class LinkFigureTest {
         () -> assertThrows(NullPointerException.class, () -> new LinkFigure.Texts(null, List.of(), List.of())),
         () -> assertEquals("", LinkFigure.Texts.NONE.name()));
   }
+
+  /**
+   * With a grid, an end on the border of a node follows the grid along that border, within it; an end off the border,
+   * at a point (node of size zero) or without grid is unchanged; a straight link between nodes has its ends on the
+   * grid.
+   */
+  @Test
+  @DisplayName("Figures: the ends of a link on the borders of its nodes follow the grid")
+  void testGrid() {
+    final double grid = SIZE / 4;
+    final double half = SIZE / 2 + grid / 2 + 1;
+    final double snapped = SIZE / 2 + grid;
+    final Point top = new Point(half, 0);
+    final Point inside = Point.ORIGIN.translate(1, 1);
+    final List<Point> straight = LinkFigure.route(EdgeLayout.of(COLOR), SOURCE, new Rectangle(0, LENGTH, SIZE, SIZE),
+                                                  grid);
+    assertAll(
+        () -> assertEquals(new Point(snapped, 0), LinkFigure.onGrid(SOURCE, top, grid)),
+        () -> assertEquals(new Point(snapped, SIZE), LinkFigure.onGrid(SOURCE, new Point(half, SIZE), grid)),
+        () -> assertEquals(new Point(SIZE, snapped), LinkFigure.onGrid(SOURCE, new Point(SIZE, half), grid)),
+        () -> assertEquals(new Point(0, SIZE), LinkFigure.onGrid(SOURCE, new Point(0, SIZE - 1), SIZE)),
+        () -> assertEquals(inside, LinkFigure.onGrid(SOURCE, inside, grid)),
+        () -> assertEquals(top, LinkFigure.onGrid(Rectangle.EMPTY, top, grid)),
+        () -> assertEquals(top, LinkFigure.onGrid(SOURCE, top, 0)),
+        () -> assertEquals(List.of(new Point(SIZE / 2, SIZE), new Point(SIZE / 2, LENGTH)), straight),
+        () -> assertEquals(List.of(new Point(SIZE, 0), END), LinkFigure.route(ROUTED, SOURCE, TARGET, grid)));
+  }
+
 
 }

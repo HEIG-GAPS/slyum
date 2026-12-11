@@ -1,5 +1,6 @@
 package ch.heig.sipa.slyum.render.uml;
 
+import ch.heig.sipa.slyum.geometry.Doubles;
 import ch.heig.sipa.slyum.geometry.Point;
 import ch.heig.sipa.slyum.geometry.Rectangle;
 
@@ -18,7 +19,9 @@ import java.util.List;
  * parent, with right angles only. A child well below its parent gets a route in Z, turning half way between them; a
  * child beside its parent goes up, passes in the gap between them, and comes under the parent; a child under its
  * parent, overlapping it horizontally, gets a single vertical segment in the middle of the overlap; otherwise the
- * route goes round the side where both nodes are the most aligned.</p>
+ * route goes round the side where both nodes are the most aligned. Every abscissa and the ordinates of the bends are
+ * then rounded to the grid of the diagram, the ordinates of the ends staying on the borders: the segments stay
+ * horizontal or vertical, the shared coordinates being rounded alike.</p>
  *
  * <p>Stateless, safe for concurrent use.</p>
  */
@@ -116,10 +119,30 @@ public final class Routes {
    *
    * @param child the bounds of the child, at the first point.
    * @param parent the bounds of the parent, at the last point.
+   * @param grid the step of the grid of the diagram, zero for none.
+   *
+   * @return the route, from the top of the child to the bottom of the parent, its bends on the grid.
+   */
+  public static List<Point> autopath(final Rectangle child, final Rectangle parent, final double grid) {
+    final List<Point> route = autopath(child, parent);
+    final List<Point> points = new ArrayList<>();
+    for (int index = 0; index < route.size(); index++) {
+      final Point point = route.get(index);
+      final boolean end = index == 0 || index == route.size() - 1;
+      points.add(new Point(Doubles.round(point.x(), grid), end ? point.y() : Doubles.round(point.y(), grid)));
+    }
+    return withoutUselessBends(points);
+  }
+
+  /**
+   * Returns the automatic route of a generalization, without grid.
+   *
+   * @param child the bounds of the child, at the first point.
+   * @param parent the bounds of the parent, at the last point.
    *
    * @return the route, from the top of the child to the bottom of the parent.
    */
-  public static List<Point> autopath(final Rectangle child, final Rectangle parent) {
+  private static List<Point> autopath(final Rectangle child, final Rectangle parent) {
     final Point top = new Point(child.center().x(), child.y());
     final Point bottom = new Point(parent.center().x(), parent.maxY());
     final List<Point> points = new ArrayList<>();

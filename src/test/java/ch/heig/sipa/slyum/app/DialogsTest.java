@@ -108,6 +108,10 @@ final class DialogsTest {
       choosers.add(shown.get());
       results.add(dialogs.saveFile("save.title", "Banque.slyum", "save.filter", "*.slyum"));
       choosers.add(shown.get());
+      dialogs.saveFile("export.title", folder, "Banque.svg", "export.filter.SVG", "*.svg");
+      choosers.add(shown.get());
+      dialogs.saveFile("export.title", folder.resolve("moved"), "Banque.svg", "export.filter.SVG", "*.svg");
+      choosers.add(shown.get());
     });
     final FileChooser open = choosers.getFirst();
     assertAll(
@@ -116,8 +120,10 @@ final class DialogsTest {
         () -> assertEquals("Projets Slyum", open.getExtensionFilters().getFirst().getDescription()),
         () -> assertEquals(List.of("*.slyum", "*.sly"), open.getExtensionFilters().getFirst().getExtensions()),
         () -> assertEquals(Optional.empty(), results.getLast()),
-        () -> assertEquals("Enregistrer le projet", choosers.getLast().getTitle()),
-        () -> assertEquals("Banque.slyum", choosers.getLast().getInitialFileName()));
+        () -> assertEquals("Enregistrer le projet", choosers.get(1).getTitle()),
+        () -> assertEquals("Banque.slyum", choosers.get(1).getInitialFileName()),
+        () -> assertEquals(folder.toFile(), choosers.get(2).getInitialDirectory()),
+        () -> assertNull(choosers.getLast().getInitialDirectory()));
   }
 
   /**
@@ -212,13 +218,13 @@ final class DialogsTest {
   }
 
   /**
-   * A panel with an action shows the action at the left and Close as default button; it tells whether the action
-   * was chosen.
+   * A panel with an action shows the action as default button and Cancel, in the order of the system; it tells
+   * whether the action was chosen.
    *
    * @param robot the TestFX robot.
    */
   @Test
-  @DisplayName("A panel with an action tells whether the action was chosen; Close is the default button")
+  @DisplayName("A panel with an action tells whether the action was chosen; the action is the default button")
   void testPanel(final FxRobot robot) {
     final FakeNatives natives = new FakeNatives().answer(true).answer(false);
     final Dialogs dialogs = dialogs(natives.natives());
@@ -231,15 +237,16 @@ final class DialogsTest {
     });
     final Alert panel = natives.questions().getFirst();
     final ButtonType action = panel.getButtonTypes().getFirst();
-    final ButtonType close = panel.getButtonTypes().getLast();
+    final ButtonType cancel = panel.getButtonTypes().getLast();
     assertAll(
         () -> assertEquals(List.of(true, false, false), chosen),
         () -> assertEquals("Choisir une couleur", panel.getHeaderText()),
         () -> assertSame(content, panel.getDialogPane().getContent()),
         () -> assertEquals("Appliquer", action.getText()),
-        () -> assertEquals(ButtonBar.ButtonData.LEFT, action.getButtonData()),
-        () -> assertEquals("Fermer", close.getText()),
-        () -> assertTrue(((Button) panel.getDialogPane().lookupButton(close)).isDefaultButton()));
+        () -> assertEquals(ButtonBar.ButtonData.OK_DONE, action.getButtonData()),
+        () -> assertTrue(((Button) panel.getDialogPane().lookupButton(action)).isDefaultButton()),
+        () -> assertEquals("Annuler", cancel.getText()),
+        () -> assertEquals(ButtonBar.ButtonData.CANCEL_CLOSE, cancel.getButtonData()));
   }
 
   /**

@@ -1,5 +1,6 @@
 package ch.heig.sipa.slyum.render.uml;
 
+import ch.heig.sipa.slyum.geometry.Doubles;
 import ch.heig.sipa.slyum.geometry.Point;
 import ch.heig.sipa.slyum.geometry.Rectangle;
 import ch.heig.sipa.slyum.geometry.Rgb;
@@ -32,7 +33,9 @@ import java.util.Optional;
  * zero); the height follows the content: a margin of {@value #TOP_MARGIN}, the stereotype, a margin, the name, then for
  * each compartment a gap of {@value #COMPARTMENT_GAP} and one line per member, and a bottom margin. A classifier
  * without compartment ends with the gap of {@value #COMPARTMENT_GAP} under its name, as above a separator, so that
- * its name stays centred vertically (issue 126 of GitLab). The texts too wide are shortened with an ellipsis.</p>
+ * its name stays centred vertically (issue 126 of GitLab). The width and the height are then rounded up to a multiple
+ * of the step of the grid of the diagram, so that the figure fills whole steps of the grid. The texts too wide are
+ * shortened with an ellipsis.</p>
  *
  * <p>Immutable, safe for concurrent use once laid out.</p>
  */
@@ -108,14 +111,15 @@ public final class EntityFigure {
    * @param display the display of the project.
    * @param style the style of the diagram.
    * @param measurer the measure of the texts.
+   * @param grid the step of the grid of the diagram, to which the width and the height are rounded up; zero for none.
    *
    * @return the figure.
    */
   public static EntityFigure layout(final Entity entity, final NodeLayout node, final ClassDisplay display,
-                                    final DiagramStyle style, final TextMeasurer measurer) {
+                                    final DiagramStyle style, final TextMeasurer measurer, final double grid) {
     final List<Text> texts = texts(entity, node, display, style);
-    final double width = node.bounds().width() > 0 ? node.bounds().width()
-                                                   : preferredWidth(texts, measurer);
+    final double width = Doubles.ceil(node.bounds().width() > 0 ? node.bounds().width()
+                                                                : preferredWidth(texts, measurer), grid);
     final double left = node.bounds().x();
     final List<Line> lines = new ArrayList<>();
     final List<Double> separators = new ArrayList<>();
@@ -136,8 +140,9 @@ public final class EntityFigure {
       offset += (text.index < 0) ? line.bounds().height() : measurer.lineHeight(text.font);
     }
     offset += nameLast ? COMPARTMENT_GAP : BOTTOM_MARGIN;
-    return new EntityFigure(new Rectangle(left, node.bounds().y(), width, offset - node.bounds().y()), node.color(),
-                            lines, separators);
+    return new EntityFigure(new Rectangle(left, node.bounds().y(), width,
+                                          Doubles.ceil(offset - node.bounds().y(), grid)), node.color(), lines,
+                            separators);
   }
 
   /**

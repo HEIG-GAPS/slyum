@@ -27,6 +27,31 @@ All notable changes of Slyum are recorded here. The section of a version is the 
   text shows its whole text in a tooltip, without widening the panel.
 - **Loading**: while a project is opened or a file of Slyum 5 converted, the area of the diagrams shows a progress
   indicator with the name of the file.
+- **Panel buttons**: a button at the left end of the tool bar shows or hides the project tree, a button at the right
+  end the properties panel, so that the diagram can be shown alone in two clicks; their tooltip gives their shortcut.
+- **Association class moved with a selection**: after Select All, an association class moved with the other elements
+  moves by the same offset as them, no longer twice as far.
+- **Colour of an association class**: colouring an association class no longer colours its dashed line to its
+  association; the line keeps its colour, which it gets when it is selected itself.
+- **Line of an association class moved with a selection**: after Select All, the dashed line of an association class
+  moves with its association in every direction; moved horizontally, its end on the association no longer stayed in
+  place. A line of a note attached to an association follows it the same way.
+- **Grid**: the grid places and sizes the elements: an element moved comes onto the grid, the width and the height of
+  the classifiers and of the notes fill whole steps of it, the ends of the links on the borders of the classifiers
+  follow it, and the automatic route puts its bends on it.
+- **Origin of the diagram**: an element can no longer be moved above nor left of the origin of the diagram, out of
+  reach of the scroll bars, with the mouse as with the keyboard.
+- **Large diagrams drawn**: the diagram is drawn on a surface of the size of the window, which follows the scroll, so
+  that a large diagram, zoomed in, no longer exceeds the size the graphics card can draw and no longer fills the
+  console with errors.
+- **Large images exported**: a diagram exported as a PNG or a JPEG image is drawn tile by tile, so that a large
+  diagram no longer exceeds the size the graphics card can draw.
+- **Folder of an export**: the chooser of an export starts in the folder of the project, to save the export next to
+  it.
+- **Palette of the colour chooser**: the colour chooser shows its palette at once, with the default colour first, which
+  gives each selected element back its own default colour, and a picker of any other colour below the palette.
+- **Order of the buttons of the panels**: the colour chooser, the settings and the choice of the methods to override
+  show Cancel and Apply in the order of the system, Apply at the right on macOS and Linux, as default button.
 
 ## [6.0.0-alpha.4] - 2026-12-10
 
