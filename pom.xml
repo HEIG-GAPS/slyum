@@ -5,7 +5,7 @@
     <name>Slyum</name>
     <groupId>ch.heig.sipa</groupId>
     <artifactId>slyum</artifactId>
-    <version>6.0.0-SNAPSHOT</version>
+    <version>6.0.0-beta.1</version>
     <packaging>jar</packaging>
 
     <description>Editor of UML class diagrams</description>
@@ -331,7 +331,7 @@
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>versions-maven-plugin</artifactId>
-                <version>2.25.3</version>
+                <version>2.26.0</version>
                 <configuration>
                     <generateBackupPoms>false</generateBackupPoms>
                     <allowSnapshots>false</allowSnapshots>
@@ -421,7 +421,7 @@
                     <plugin>
                         <groupId>org.codehaus.mojo</groupId>
                         <artifactId>build-helper-maven-plugin</artifactId>
-                        <version>3.8.0</version>
+                        <version>3.9.0</version>
                         <executions>
                             <execution>
                                 <!-- The version of the installer: major.minor.incremental, without qualifier. -->
@@ -518,7 +518,7 @@
                     <plugin>
                         <groupId>org.codehaus.mojo</groupId>
                         <artifactId>exec-maven-plugin</artifactId>
-                        <version>3.7.0</version>
+                        <version>3.8.0</version>
                         <configuration>
                             <workingDirectory>${project.basedir}</workingDirectory>
                         </configuration>

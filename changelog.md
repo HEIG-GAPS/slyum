@@ -4,6 +4,14 @@ All notable changes of Slyum are recorded here. The section of a version is the 
 
 ## [Unreleased]
 
+## [6.0.0-beta.1] - 2026-12-11
+
+First beta of Slyum 6, for testing: it is not offered to the users of Slyum 5. The betas bring the class diagram to
+the latest version of UML, 2.5.1; this one draws it in UML 2.5.1 and checks its rules; Slyum 6.0.0 follows once it
+fully conforms. A `.sly` file converted and saved by Slyum 6 can no longer be opened by Slyum 5; Slyum keeps a copy of
+the original file next to it, named "(Slyum 5)". The installers are not signed yet: on macOS, open the application
+the first time with a right click › Open; on Windows, choose "More info › Run anyway" when SmartScreen warns.
+
 - **Class diagram drawn in UML 2.5.1**: the keywords are written between guillemets («interface»), an enumeration
   shows «enumeration», a read-only attribute `{readOnly}` instead of `{const}`, an abstract operation `{abstract}`
   after it instead of italics, an operation without result nothing after its parentheses instead of `: void`, a
