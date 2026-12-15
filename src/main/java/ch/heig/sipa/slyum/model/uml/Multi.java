@@ -25,8 +25,8 @@ public final class Multi extends Association {
    * @throws ModelException with {@link ValidationError#TOO_FEW_CLASSIFIERS} if fewer than {@value #MIN_ENDS}
    *                        different classifiers are given.
    */
-  public Multi(final int id, final Collection<? extends Entity> entities) {
-    super(id, checked(entities).stream().map(Role::new).toList());
+  public Multi(final int id, final Collection<? extends Classifier> entities) {
+    super(id, checked(entities).stream().map(Property::new).toList());
   }
 
   /**
@@ -39,7 +39,7 @@ public final class Multi extends Association {
    * @throws ModelException with {@link ValidationError#TOO_FEW_CLASSIFIERS} if fewer than {@value #MIN_ENDS}
    *                        different classifiers are given.
    */
-  private static Collection<? extends Entity> checked(final Collection<? extends Entity> entities) {
+  private static Collection<? extends Classifier> checked(final Collection<? extends Classifier> entities) {
     if (entities.size() < MIN_ENDS || entities.stream().distinct().count() != entities.size()) {
       throw new ModelException(ValidationError.TOO_FEW_CLASSIFIERS);
     }
@@ -49,7 +49,7 @@ public final class Multi extends Association {
   /**
    * Joins another classifier, with an end without name, of multiplicity one.
    *
-   * @param entity the classifier.
+   * @param classifier the classifier.
    *
    * @return the new role, or the existing one if the classifier is already joined.
    *
@@ -57,10 +57,10 @@ public final class Multi extends Association {
    *     hold the classifier; the association is then unchanged.
    * @throws NullPointerException if the classifier is {@code null}.
    */
-  public Role addEntity(final Entity entity) {
-    checkKnown(entity);
-    return roleOf(entity).orElseGet(() -> {
-      final Role role = new Role(entity);
+  public Property addEntity(final Classifier classifier) {
+    checkKnown(classifier);
+    return memberEndOf(classifier).orElseGet(() -> {
+      final Property role = new Property(classifier);
       attach(role);
       changed();
       return role;
@@ -70,15 +70,15 @@ public final class Multi extends Association {
   /**
    * Removes the end of a classifier, unless the association would join fewer than {@value #MIN_ENDS} classifiers.
    *
-   * @param entity the classifier.
+   * @param classifier the classifier.
    *
    * @return {@code true} if the end is removed.
    *
    * @throws ModelException with {@link ValidationError#TOO_FEW_CLASSIFIERS} if the association joins
    *                        {@value #MIN_ENDS} classifiers only.
    */
-  public boolean removeEntity(final Entity entity) {
-    final var role = roleOf(entity);
+  public boolean removeEntity(final Classifier classifier) {
+    final var role = memberEndOf(classifier);
     if (role.isEmpty()) {
       return false;
     }

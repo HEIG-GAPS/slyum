@@ -5,20 +5,21 @@ import ch.heig.sipa.slyum.model.project.Diagram;
 import ch.heig.sipa.slyum.model.project.NodeLayout;
 import ch.heig.sipa.slyum.model.project.Project;
 import ch.heig.sipa.slyum.model.uml.AggregationKind;
+import ch.heig.sipa.slyum.model.uml.AssociationClass;
 import ch.heig.sipa.slyum.model.uml.Binary;
 import ch.heig.sipa.slyum.model.uml.ClassDisplay;
 import ch.heig.sipa.slyum.model.uml.Dependency;
-import ch.heig.sipa.slyum.model.uml.Entity;
-import ch.heig.sipa.slyum.model.uml.InterfaceEntity;
+import ch.heig.sipa.slyum.model.uml.Classifier;
+import ch.heig.sipa.slyum.model.uml.Interface;
 import ch.heig.sipa.slyum.model.uml.ModelException;
 import ch.heig.sipa.slyum.model.uml.Multi;
 import ch.heig.sipa.slyum.model.uml.Multiplicity;
 import ch.heig.sipa.slyum.model.uml.Names;
 import ch.heig.sipa.slyum.model.uml.Navigation;
 import ch.heig.sipa.slyum.model.uml.ParametersView;
-import ch.heig.sipa.slyum.model.uml.Role;
-import ch.heig.sipa.slyum.model.uml.SimpleEntity;
-import ch.heig.sipa.slyum.model.uml.UmlElement;
+import ch.heig.sipa.slyum.model.uml.Property;
+import ch.heig.sipa.slyum.model.uml.SimpleClassifier;
+import ch.heig.sipa.slyum.model.uml.Element;
 import ch.heig.sipa.slyum.model.uml.ViewEntity;
 import ch.heig.sipa.slyum.model.uml.Visibility;
 import javafx.scene.Node;
@@ -89,7 +90,7 @@ final class PropertiesPanel extends ScrollPane {
    * @param diagram the diagram shown, whose version is shown with the project, or {@code null} for none.
    * @param selection the elements selected.
    */
-  void show(final Project project, final Diagram diagram, final List<UmlElement> selection) {
+  void show(final Project project, final Diagram diagram, final List<Element> selection) {
     form = new GridPane();
     form.getStyleClass().add("properties");
     row = 0;
@@ -98,16 +99,33 @@ final class PropertiesPanel extends ScrollPane {
       projectForm(project, diagram, selection.size());
     } else {
       switch (selection.getFirst()) {
-        case Entity entity -> entityForm(entity, diagram);
+        case AssociationClass associationClass -> {
+          entityForm(associationClass, diagram);
+          associationForm(associationClass.getAssociation());
+        }
+        case Classifier classifier -> entityForm(classifier, diagram);
         case Binary binary -> binaryForm(binary);
         case Multi multi -> multiForm(multi);
-        case Dependency dependency -> text("properties.label", dependency.getLabel(), dependency::setLabel,
+        case Dependency dependency -> text("properties.label", dependency.getLabel(),
+                                           text -> relabel(project, dependency.getId(), text),
                                            RENAME);
         default -> title(selection.getFirst().getName());
       }
     }
     setContent(form);
     members.restore();
+  }
+
+  /**
+   * Changes the label of a dependency, found again by its identifier: a change of its kind replaces it in the model
+   * ({@link ch.heig.sipa.slyum.model.uml.UmlModel#relabel}), so that the form never edits a dependency replaced.
+   *
+   * @param project the project.
+   * @param id the identifier of the dependency.
+   * @param label the label typed.
+   */
+  private static void relabel(final Project project, final int id, final String label) {
+    project.getModel().find(id, Dependency.class).ifPresent(current -> project.getModel().relabel(current, label));
   }
 
   /**
@@ -174,23 +192,23 @@ final class PropertiesPanel extends ScrollPane {
    * Fills the form of a classifier: name, visibility, abstract, the compartments shown by a class or an interface in
    * the diagram shown, then the tables of its members.
    *
-   * @param entity the classifier.
+   * @param classifier the classifier.
    * @param diagram the diagram shown, or {@code null} for none.
    */
-  private void entityForm(final Entity entity, final Diagram diagram) {
-    title(entity.getName());
-    text(NAME, entity.getName(), value -> entity.setName(Names.sanitize(value)), RENAME);
-    if (entity instanceof SimpleEntity simple) {
+  private void entityForm(final Classifier classifier, final Diagram diagram) {
+    title(classifier.getName());
+    text(NAME, classifier.getName(), value -> classifier.setName(Names.sanitize(value)), RENAME);
+    if (classifier instanceof SimpleClassifier simple) {
       choice("properties.visibility", Visibility.values(), simple.getVisibility(), simple::setVisibility,
              "visibility.");
-      if (!(entity instanceof InterfaceEntity)) {
+      if (!(classifier instanceof Interface)) {
         check("properties.abstract", simple.isAbstract(), simple::setAbstract);
       }
       if (diagram != null) {
-        diagram.node(entity.getId()).ifPresent(node -> compartments(diagram, entity.getId(), node));
+        diagram.node(classifier.getId()).ifPresent(node -> compartments(diagram, classifier.getId(), node));
       }
     }
-    row = members.fill(form, row, entity);
+    row = members.fill(form, row, classifier);
   }
 
   /**
@@ -253,10 +271,20 @@ final class PropertiesPanel extends ScrollPane {
   private void binaryForm(final Binary binary) {
     title(binary.getName().isEmpty() ? messages.get("tree.unnamed.relation") : binary.getName());
     text(NAME, binary.getName(), binary::setName, RENAME);
+    associationForm(binary);
+  }
+
+  /**
+   * Fills the fields of a binary association, of its own or of an association class, but its name: kind,
+   * navigability and its two roles.
+   *
+   * @param binary the association.
+   */
+  private void associationForm(final Binary binary) {
     choice("properties.kind", AggregationKind.values(), binary.getKind(), binary::setKind, "kind.");
     choice("properties.navigation", Navigation.values(), binary.getNavigation(), binary::setNavigation,
            "navigation.");
-    roleForms(binary.getRoles());
+    roleForms(binary.getMemberEnds());
   }
 
   /**
@@ -268,7 +296,7 @@ final class PropertiesPanel extends ScrollPane {
   private void multiForm(final Multi multi) {
     title(multi.getName().isEmpty() ? messages.get("tree.unnamed.relation") : multi.getName());
     text(NAME, multi.getName(), multi::setName, RENAME);
-    roleForms(multi.getRoles());
+    roleForms(multi.getMemberEnds());
   }
 
   /**
@@ -277,10 +305,10 @@ final class PropertiesPanel extends ScrollPane {
    *
    * @param roles the roles, in order.
    */
-  private void roleForms(final List<Role> roles) {
+  private void roleForms(final List<Property> roles) {
     for (int index = 0; index < roles.size(); index++) {
-      final Role role = roles.get(index);
-      header(messages.get("properties.role", index + 1, role.getEntity().getName()));
+      final Property role = roles.get(index);
+      header(messages.get("properties.role", index + 1, role.getEndType().getName()));
       text("properties.role.name", role.getName(), value -> role.setName(Names.sanitize(value)), "action.edit.role");
       final ComboBox<String> cardinality = EditFields.cardinality(role.getMultiplicity().toString());
       EditFields.applyOnCommit(cardinality, value -> role.setMultiplicity(Multiplicity.parse(value)),

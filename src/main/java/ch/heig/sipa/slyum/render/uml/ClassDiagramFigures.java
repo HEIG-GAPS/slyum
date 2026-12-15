@@ -12,17 +12,19 @@ import ch.heig.sipa.slyum.model.project.Project;
 import ch.heig.sipa.slyum.model.uml.Association;
 import ch.heig.sipa.slyum.model.uml.AssociationClass;
 import ch.heig.sipa.slyum.model.uml.Binary;
-import ch.heig.sipa.slyum.model.uml.ClassModel;
+import ch.heig.sipa.slyum.model.uml.UmlModel;
 import ch.heig.sipa.slyum.model.uml.Dependency;
-import ch.heig.sipa.slyum.model.uml.Entity;
-import ch.heig.sipa.slyum.model.uml.Inheritance;
-import ch.heig.sipa.slyum.model.uml.InnerClass;
-import ch.heig.sipa.slyum.model.uml.InterfaceEntity;
+import ch.heig.sipa.slyum.model.uml.Realization;
+import ch.heig.sipa.slyum.model.uml.Specialization;
+import ch.heig.sipa.slyum.model.uml.Substitution;
+import ch.heig.sipa.slyum.model.uml.Classifier;
+import ch.heig.sipa.slyum.model.uml.Generalization;
+import ch.heig.sipa.slyum.model.uml.Nesting;
 import ch.heig.sipa.slyum.model.uml.Multi;
 import ch.heig.sipa.slyum.model.uml.Navigation;
-import ch.heig.sipa.slyum.model.uml.Relation;
-import ch.heig.sipa.slyum.model.uml.Role;
-import ch.heig.sipa.slyum.model.uml.UmlElement;
+import ch.heig.sipa.slyum.model.uml.Relationship;
+import ch.heig.sipa.slyum.model.uml.Property;
+import ch.heig.sipa.slyum.model.uml.Element;
 import ch.heig.sipa.slyum.render.LineStyle;
 import ch.heig.sipa.slyum.render.Painter;
 import ch.heig.sipa.slyum.render.TextMeasurer;
@@ -92,7 +94,7 @@ public final class ClassDiagramFigures {
    * @param id the identifier of the classifier.
    * @param line the line of text, or nothing.
    */
-  public record EntityHit(int id, Optional<EntityFigure.Line> line) implements Hit {
+  public record EntityHit(int id, Optional<ClassifierFigure.Line> line) implements Hit {
 
     /**
      * Returns the identifier of the element of the model hit.
@@ -238,7 +240,7 @@ public final class ClassDiagramFigures {
   /** The step of the grid of the diagram, followed by the sizes of the figures and the ends of the links. */
   private final double grid;
   /** The figures of the classifiers, by identifier. */
-  private final Map<Integer, EntityFigure> entities = new LinkedHashMap<>();
+  private final Map<Integer, ClassifierFigure> entities = new LinkedHashMap<>();
   /** The figures of the links, by identifier of the relation or of the association class. */
   private final Map<Integer, LinkFigure> links = new LinkedHashMap<>();
   /** The figures of the lines of the n-ary associations, by identifier of the association. */
@@ -288,10 +290,10 @@ public final class ClassDiagramFigures {
   public static ClassDiagramFigures layout(final Project project, final Diagram diagram, final DiagramStyle style,
                                            final TextMeasurer measurer) {
     final ClassDiagramFigures figures = new ClassDiagramFigures(style, diagram.getGridSize());
-    final ClassModel model = project.getModel();
+    final UmlModel model = project.modelOf(diagram);
     for (final Map.Entry<Integer, NodeLayout> node : diagram.getNodes().entrySet()) {
-      model.find(node.getKey()).filter(Entity.class::isInstance).map(Entity.class::cast).ifPresent(
-          entity -> figures.entities.put(entity.getId(), EntityFigure.layout(entity, node.getValue(),
+      model.find(node.getKey(), Classifier.class).ifPresent(
+          entity -> figures.entities.put(entity.getId(), ClassifierFigure.layout(entity, node.getValue(),
                                                                              project.getDisplay(), style, measurer,
                                                                              figures.grid)));
     }
@@ -299,10 +301,12 @@ public final class ClassDiagramFigures {
       model.find(multi.getKey()).filter(Multi.class::isInstance).map(Multi.class::cast)
            .ifPresent(association -> figures.multi(association, multi.getValue(), measurer));
     }
-    for (final boolean associationClasses : new boolean[] {false, true}) {
+    for (final boolean classLines : new boolean[] {false, true}) {
       for (final Map.Entry<Integer, EdgeLayout> edge : diagram.getEdges().entrySet()) {
-        model.find(edge.getKey()).filter(element -> element instanceof AssociationClass == associationClasses)
-             .ifPresent(element -> figures.link(element, edge.getValue(), measurer));
+        if (edge.getKey() < 0 == classLines) {
+          model.find(Math.abs(edge.getKey())).ifPresent(
+              element -> figures.link(edge.getKey(), element, edge.getValue(), measurer));
+        }
       }
     }
     final List<Note> diagramNotes = diagram.getNotes();
@@ -362,8 +366,8 @@ public final class ClassDiagramFigures {
    * @param measurer the measure of the texts.
    */
   private void multi(final Multi multi, final MultiLayout layout, final TextMeasurer measurer) {
-    final List<Rectangle> ends = multi.getEntities().stream().map(entity -> entities.get(entity.getId()))
-                                      .filter(Objects::nonNull).map(EntityFigure::bounds).toList();
+    final List<Rectangle> ends = multi.getClassifiers().stream().map(entity -> entities.get(entity.getId()))
+                                      .filter(Objects::nonNull).map(ClassifierFigure::bounds).toList();
     Rectangle diamond = layout.bounds();
     if (Doubles.isZero(diamond.width()) && !ends.isEmpty()) {
       final Point centre = Rectangle.union(ends).center();
@@ -372,17 +376,17 @@ public final class ClassDiagramFigures {
     diamonds.put(multi.getId(), diamond);
     final List<LinkFigure> lines = new ArrayList<>();
     final List<Integer> lineEnds = new ArrayList<>();
-    for (final Role role : multi.getRoles()) {
-      final EntityFigure figure = entities.get(role.getEntity().getId());
+    for (final Property role : multi.getMemberEnds()) {
+      final ClassifierFigure figure = entities.get(role.getEndType().getId());
       if (figure == null) {
         continue;
       }
-      lineEnds.add(role.getEntity().getId());
-      final EdgeLayout line = layout.lines().getOrDefault(role.getEntity().getId(), EdgeLayout.of(layout.color()));
+      lineEnds.add(role.getEndType().getId());
+      final EdgeLayout line = layout.lines().getOrDefault(role.getEndType().getId(), EdgeLayout.of(layout.color()));
       final EdgeLayout atEntity = line.withLabels(null, endLast(line.roles()), endLast(line.multiplicities()));
       lines.add(LinkFigure.layout(atEntity, diamond, figure.bounds(), grid, LineStyle.SOLID,
                                   ends(Ends.NONE, Ends.NONE),
-                                  new LinkFigure.Texts("", List.of("", role.toText()),
+                                  new LinkFigure.Texts("", List.of("", role.toEndText()),
                                                        List.of("", role.getMultiplicity().toString())),
                                   style.font(), measurer));
     }
@@ -402,70 +406,108 @@ public final class ClassDiagramFigures {
   }
 
   /**
-   * Lays out a link: a relation between two classifiers, or the line of an association class.
+   * Lays out a link: a relation between two classifiers, the line of the association of an association class shown
+   * (its key, its identifier), or its dashed line, from the line of its association to its class (its key,
+   * {@link Diagram#classLineKey}), laid out once the lines of the associations are.
    *
+   * @param key the key of the link in the diagram.
    * @param element the relation or the association class.
    * @param edge its layout.
    * @param measurer the measure of the texts.
    */
-  private void link(final UmlElement element, final EdgeLayout edge, final TextMeasurer measurer) {
+  private void link(final int key, final Element element, final EdgeLayout edge, final TextMeasurer measurer) {
+    if (key < 0) {
+      classLine(key, element, edge, measurer);
+      return;
+    }
     if (element instanceof AssociationClass associationClass) {
-      final Optional<Rectangle> line = Optional.ofNullable(links.get(associationClass.getAssociation().getId()))
-                                               .map(figure -> around(attachment(figure, edge.points(), true)));
-      final EntityFigure figure = entities.get(associationClass.getId());
-      if (line.isPresent() && figure != null) {
-        links.put(element.getId(), LinkFigure.layout(edge, line.get(), figure.bounds(), grid,
-                                                     LineStyle.MEDIUM_DASHED,
-                                                     ends(Ends.NONE, Ends.NONE), LinkFigure.Texts.NONE, style.font(),
-                                                     measurer));
+      if (entities.containsKey(key)) {
+        relationLine(associationClass.getAssociation(), true, edge, measurer);
       }
       return;
     }
-    if (!(element instanceof Relation relation) || relation instanceof Multi) {
-      return;
+    if (element instanceof Relationship relationship) {
+      relationLine(relationship, false, edge, measurer);
     }
-    final EntityFigure source = entities.get(relation.getSource().getId());
-    final EntityFigure target = entities.get(relation.getTarget().getId());
-    if (source == null || target == null) {
-      return;
-    }
-    if (relation instanceof Inheritance) {
-      inheritances.add(relation.getId());
-    }
-    links.put(relation.getId(), LinkFigure.layout(edge, source.bounds(), target.bounds(), grid,
-                                                  styleOf(relation), endsOf(relation), texts(relation), style.font(),
-                                                  measurer));
   }
 
   /**
-   * Returns the style of the line of a relation: long dashes for a dependency and for a realization (a generalization
-   * of a class towards an interface, UML 2.5.1, §7.7.4), solid otherwise, a generalization
-   * between two interfaces included.
+   * Lays out the dashed line of an association class, from the line of its association, laid out before, to its
+   * class; nothing when the line of the association is not drawn.
    *
-   * @param relation the relation.
+   * @param key the key of the dashed line ({@link Diagram#classLineKey}).
+   * @param element the association class.
+   * @param edge the layout of the dashed line.
+   * @param measurer the measure of the texts.
+   */
+  private void classLine(final int key, final Element element, final EdgeLayout edge, final TextMeasurer measurer) {
+    // The line of the association is laid out only with its class shown.
+    final Optional<Rectangle> line = Optional.ofNullable(links.get(element.getId()))
+                                             .map(figure -> around(attachment(figure, edge.points(), true)));
+    line.ifPresent(start -> links.put(key, LinkFigure.layout(
+        edge, start, entities.get(element.getId()).bounds(), grid, LineStyle.MEDIUM_DASHED,
+        ends(Ends.NONE, Ends.NONE), LinkFigure.Texts.NONE, style.font(), measurer)));
+  }
+
+  /**
+   * Lays out the line of a relation between two classifiers shown, or of the association of an association class,
+   * which has no name of its own; an n-ary association has its diamond instead.
+   *
+   * @param relationship the relation.
+   * @param associationClass {@code true} for the association of an association class.
+   * @param edge its layout.
+   * @param measurer the measure of the texts.
+   */
+  private void relationLine(final Relationship relationship, final boolean associationClass, final EdgeLayout edge,
+                            final TextMeasurer measurer) {
+    if (relationship instanceof Multi) {
+      return;
+    }
+    final ClassifierFigure source = entities.get(relationship.getSource().getId());
+    final ClassifierFigure target = entities.get(relationship.getTarget().getId());
+    if (source == null || target == null) {
+      return;
+    }
+    if (relationship instanceof Specialization) {
+      inheritances.add(relationship.getId());
+    }
+    final LinkFigure.Texts texts = texts(relationship);
+    links.put(relationship.getId(), LinkFigure.layout(edge, source.bounds(), target.bounds(), grid,
+                                                      styleOf(relationship), endsOf(relationship),
+                                                      associationClass ? new LinkFigure.Texts(
+                                                          "", texts.roles(), texts.multiplicities(), false) : texts,
+                                                      style.font(), measurer));
+  }
+
+
+  /**
+   * Returns the style of the line of a relation: long dashes for a dependency of any kind, the realization of an
+   * interface by a class included (UML 2.5.1, §7.7.4), solid otherwise, a generalization between two interfaces
+   * included.
+   *
+   * @param relationship the relation.
    *
    * @return the style of its line.
    */
-  static LineStyle styleOf(final Relation relation) {
-    final boolean realization = relation instanceof Inheritance inheritance
-                                && inheritance.getParent() instanceof InterfaceEntity
-                                && !(inheritance.getChild() instanceof InterfaceEntity);
-    return relation instanceof Dependency || realization ? LineStyle.LONG_DASHED : LineStyle.SOLID;
+  static LineStyle styleOf(final Relationship relationship) {
+    return relationship instanceof Dependency ? LineStyle.LONG_DASHED : LineStyle.SOLID;
   }
 
   /**
    * Returns the ends of a relation.
    *
-   * @param relation the relation.
+   * @param relationship the relation.
    *
    * @return the end at the source and the end at the target.
    */
-  static Ends[] endsOf(final Relation relation) {
-    return switch (relation) {
+  static Ends[] endsOf(final Relationship relationship) {
+    return switch (relationship) {
       case Binary binary -> ends(firstEnd(binary),
                                  binary.getNavigation() == Navigation.FIRST_TO_SECOND ? Ends.ARROW : Ends.NONE);
-      case Inheritance _ -> ends(Ends.NONE, Ends.TRIANGLE);
-      case InnerClass _ -> ends(Ends.NONE, Ends.ANCHOR);
+      case Generalization _ -> ends(Ends.NONE, Ends.TRIANGLE);
+      case Nesting _ -> ends(Ends.NONE, Ends.ANCHOR);
+      case Substitution _ -> ends(Ends.NONE, Ends.ARROW);
+      case Realization _ -> ends(Ends.NONE, Ends.TRIANGLE);
       case Dependency _ -> ends(Ends.NONE, Ends.ARROW);
       case Association _ -> ends(Ends.NONE, Ends.NONE);
     };
@@ -490,15 +532,15 @@ public final class ClassDiagramFigures {
   /**
    * Returns the texts of the labels of a relation.
    *
-   * @param relation the relation.
+   * @param relationship the relation.
    *
    * @return the name, the roles and the multiplicities of an association, the label of a dependency, nothing else.
    */
-  static LinkFigure.Texts texts(final Relation relation) {
-    return switch (relation) {
+  static LinkFigure.Texts texts(final Relationship relationship) {
+    return switch (relationship) {
       case Binary binary -> new LinkFigure.Texts(binary.getName(),
-                                                 binary.getRoles().stream().map(Role::toText).toList(),
-                                                 binary.getRoles().stream()
+                                                 binary.getMemberEnds().stream().map(Property::toEndText).toList(),
+                                                 binary.getMemberEnds().stream()
                                                        .map(role -> role.getMultiplicity().toString()).toList(),
                                                  true);
       case Dependency dependency -> new LinkFigure.Texts(dependency.getLabel(), List.of(), List.of(), true);
@@ -571,7 +613,7 @@ public final class ClassDiagramFigures {
    *
    * @return the figures by identifier, unmodifiable.
    */
-  public Map<Integer, EntityFigure> entities() {
+  public Map<Integer, ClassifierFigure> entities() {
     return Map.copyOf(entities);
   }
 
@@ -729,7 +771,7 @@ public final class ClassDiagramFigures {
    * @return the classifier whose rectangle holds the point, or nothing.
    */
   private Optional<Hit> entityAt(final Point point) {
-    for (final Map.Entry<Integer, EntityFigure> entity : reversed(entities)) {
+    for (final Map.Entry<Integer, ClassifierFigure> entity : reversed(entities)) {
       if (entity.getValue().bounds().contains(point)) {
         return Optional.of(new EntityHit(entity.getKey(), entity.getValue().lineAt(point)));
       }

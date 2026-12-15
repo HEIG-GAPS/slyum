@@ -12,20 +12,19 @@ import ch.heig.sipa.slyum.model.project.Note;
 import ch.heig.sipa.slyum.model.project.Project;
 import ch.heig.sipa.slyum.model.uml.AggregationKind;
 import ch.heig.sipa.slyum.model.uml.AssociationClass;
-import ch.heig.sipa.slyum.model.uml.Attribute;
+import ch.heig.sipa.slyum.model.uml.Property;
 import ch.heig.sipa.slyum.model.uml.Binary;
 import ch.heig.sipa.slyum.model.uml.ClassDisplay;
-import ch.heig.sipa.slyum.model.uml.ClassEntity;
-import ch.heig.sipa.slyum.model.uml.ClassModel;
+import ch.heig.sipa.slyum.model.uml.UmlClass;
+import ch.heig.sipa.slyum.model.uml.UmlModel;
 import ch.heig.sipa.slyum.model.uml.Dependency;
-import ch.heig.sipa.slyum.model.uml.Entity;
-import ch.heig.sipa.slyum.model.uml.EntityDisplay;
-import ch.heig.sipa.slyum.model.uml.EnumEntity;
-import ch.heig.sipa.slyum.model.uml.EnumValue;
-import ch.heig.sipa.slyum.model.uml.Inheritance;
-import ch.heig.sipa.slyum.model.uml.InnerClass;
-import ch.heig.sipa.slyum.model.uml.InterfaceEntity;
-import ch.heig.sipa.slyum.model.uml.Method;
+import ch.heig.sipa.slyum.model.uml.Classifier;
+import ch.heig.sipa.slyum.model.uml.ClassifierDisplay;
+import ch.heig.sipa.slyum.model.uml.Enumeration;
+import ch.heig.sipa.slyum.model.uml.EnumerationLiteral;
+import ch.heig.sipa.slyum.model.uml.Nesting;
+import ch.heig.sipa.slyum.model.uml.Interface;
+import ch.heig.sipa.slyum.model.uml.Operation;
 import ch.heig.sipa.slyum.model.uml.ModelException;
 import ch.heig.sipa.slyum.model.uml.Multi;
 import ch.heig.sipa.slyum.model.uml.Multiplicity;
@@ -33,10 +32,10 @@ import ch.heig.sipa.slyum.model.uml.Names;
 import ch.heig.sipa.slyum.model.uml.Navigation;
 import ch.heig.sipa.slyum.model.uml.Parameter;
 import ch.heig.sipa.slyum.model.uml.ParametersView;
-import ch.heig.sipa.slyum.model.uml.Role;
-import ch.heig.sipa.slyum.model.uml.SimpleEntity;
+import ch.heig.sipa.slyum.model.uml.SimpleClassifier;
+import ch.heig.sipa.slyum.model.uml.Specialization;
 import ch.heig.sipa.slyum.model.uml.Type;
-import ch.heig.sipa.slyum.model.uml.UmlElement;
+import ch.heig.sipa.slyum.model.uml.Element;
 import ch.heig.sipa.slyum.model.uml.ViewEntity;
 import ch.heig.sipa.slyum.model.uml.Visibility;
 import ch.heig.sipa.slyum.persistence.FileFormatException;
@@ -70,10 +69,9 @@ import java.util.regex.Pattern;
  * associations left (an end being an association class); the generalizations and inner classes; the dependencies;
  * then each view becomes a UML class diagram ({@link DiagramType#UML_CLASS}). A name that is not valid is
  * corrected ({@link Names#sanitize(String)}), a type that is not valid replaced, an element that refers to a missing
- * element or breaks a rule of UML left out (a generalization that makes an end of the association of an association
- * class specialize it, UML 2.5.1 {@code cannot_be_defined}), a composition whose whole has an upper bound above one
- * made a shared aggregation ({@code multiplicity_of_composite}); each correction is reported by a {@link Notice}. A
- * file without view gets a class diagram showing every classifier on a grid.</p>
+ * element left out; the conversion of UML 1.4 into UML 2.5.1 ({@link Uml14Conversion}) makes and lists the changes
+ * that UML 2.5.1 asks; each correction is reported by a {@link Notice}. A file without view gets a class diagram
+ * showing every classifier on a grid.</p>
  *
  * <p>Stateless, safe for concurrent use: each import works on its own objects.</p>
  */
@@ -110,9 +108,16 @@ public final class SlyImporter {
   /** The project being built. */
   private final Project project;
   /** The model of the project. */
-  private final ClassModel model;
-  /** The corrections reported. */
+  private final UmlModel model;
+  /** The corrections of the import reported: the names, the types and the elements left out. */
   private final List<Notice> notices = new ArrayList<>();
+  /** The conversion of UML 1.4 into UML 2.5.1, which lists its own changes. */
+  private final Uml14Conversion conversion;
+  /**
+   * The association classes, by identifier of the association they were made of: an association class is one
+   * element in Slyum 6, the line of its association drawn under its identifier.
+   */
+  private final Map<Integer, Integer> merged = new LinkedHashMap<>();
   /** The name of the first diagram when the file does not name it. */
   private final String defaultDiagramName;
 
@@ -145,6 +150,7 @@ public final class SlyImporter {
   private SlyImporter(final String projectName, final String defaultDiagramName) {
     this.project = new Project(projectName);
     this.model = project.getModel();
+    this.conversion = new Uml14Conversion(model);
     this.defaultDiagramName = defaultDiagramName;
   }
 
@@ -194,7 +200,9 @@ public final class SlyImporter {
     } catch (final IllegalArgumentException e) {
       throw new FileFormatException(FormatError.NOT_A_PROJECT, e);
     }
-    return new Result(importer.project, importer.notices);
+    final List<Notice> notices = new ArrayList<>(importer.notices);
+    notices.addAll(importer.conversion.notices());
+    return new Result(importer.project, notices);
   }
 
   // *******************************************************************************************************************
@@ -223,6 +231,7 @@ public final class SlyImporter {
     associations.forEach(node -> skip(id(node)));
     elements.children("inheritance").forEach(this::importInheritance);
     elements.children("dependency").forEach(this::importDependency);
+    conversion.arrays();
     final List<XmlNode> views = root.children("umlView");
     if (views.isEmpty()) {
       createLayout();
@@ -270,50 +279,69 @@ public final class SlyImporter {
   private void importEntity(final XmlNode node) {
     final int id = id(node);
     final String name = name(node.attribute("name").orElse(""));
-    final Entity entity = switch (node.attribute("entityType").orElse("CLASS")) {
-      case "INTERFACE" -> new InterfaceEntity(id, name);
-      case "ENUM" -> new EnumEntity(id, name);
-      default -> new ClassEntity(id, name);
+    final Classifier classifier = switch (node.attribute("entityType").orElse("CLASS")) {
+      case "INTERFACE" -> new Interface(id, name);
+      case "ENUM" -> new Enumeration(id, name);
+      default -> new UmlClass(id, name);
     };
-    fill(entity, node);
-    model.add(entity);
+    fill(classifier, node);
+    model.add(classifier);
   }
 
   /**
-   * Imports an association class attached to its association, or a class if the association is missing (as Slyum
-   * 5.x).
+   * Imports an association class: a class merged with its association, one element in Slyum 6 whose association has
+   * its identifier (decided by the maintainer on 2026-12-11), or a class if the association is missing (as Slyum
+   * 5.x); a name of the association is lost, the association class having one name.
    *
    * @param node the element {@code entity}.
    */
   private void importAssociationClass(final XmlNode node) {
     final int id = id(node);
     final String name = name(node.attribute("name").orElse(""));
-    final Optional<UmlElement> association = node.child("associationClassID").map(XmlNode::text)
+    final Optional<Element> association = node.child("associationClassID").map(XmlNode::text)
                                                  .map(Integer::parseInt).flatMap(model::find);
+    final UmlClass umlClass = new UmlClass(id, name);
+    fill(umlClass, node);
+    model.add(umlClass);
     // The associations of the first pass never have an association class as an end: the association class is valid.
-    final Entity entity = association.filter(Binary.class::isInstance)
-                                     .<Entity>map(binary -> new AssociationClass(id, name, (Binary) binary))
-                                     .orElseGet(() -> new ClassEntity(id, name));
-    fill(entity, node);
-    model.add(entity);
+    association.filter(Binary.class::isInstance).map(Binary.class::cast).ifPresent(binary -> {
+      conversion.attach(umlClass, binary);
+      merged.put(binary.getId(), id);
+    });
+  }
+
+  /**
+   * Returns the key in a diagram of the line of an element of Slyum 5.x: the line of an association made an
+   * association class is drawn under the identifier of the association class; the dashed line of an association class
+   * under its key ({@link Diagram#classLineKey}).
+   *
+   * @param id the identifier of the element in the file.
+   *
+   * @return the key of its line.
+   */
+  private int lineKey(final int id) {
+    if (merged.containsKey(id)) {
+      return merged.get(id);
+    }
+    return model.find(id).filter(AssociationClass.class::isInstance).isPresent() ? Diagram.classLineKey(id) : id;
   }
 
   /**
    * Fills a classifier with its visibility, its abstract state and its members.
    *
-   * @param entity the classifier, not in the model.
+   * @param classifier the classifier, not in the model.
    * @param node the element {@code entity}.
    */
-  private void fill(final Entity entity, final XmlNode node) {
-    if (entity instanceof EnumEntity enumeration) {
-      node.children("EnumValue").forEach(value -> enumeration.addValue(new EnumValue(name(value.text()))));
+  private void fill(final Classifier classifier, final XmlNode node) {
+    if (classifier instanceof Enumeration enumeration) {
+      node.children("EnumValue").forEach(value -> enumeration.addLiteral(new EnumerationLiteral(name(value.text()))));
       return;
     }
-    final SimpleEntity simple = (SimpleEntity) entity;
+    final SimpleClassifier simple = (SimpleClassifier) classifier;
     simple.setVisibility(visibility(node, Visibility.PUBLIC));
     simple.setAbstract(bool(node, "isAbstract", false));
     node.children("attribute").forEach(attribute -> simple.addAttribute(attribute(attribute)));
-    node.children("method").forEach(method -> simple.addMethod(method(method, simple.isAbstract())));
+    node.children("method").forEach(method -> simple.addOperation(method(method, simple.isAbstract())));
   }
 
   /**
@@ -323,14 +351,14 @@ public final class SlyImporter {
    *
    * @return the attribute.
    */
-  private Attribute attribute(final XmlNode node) {
-    final Attribute attribute = new Attribute(name(node.attribute("name").orElse("")),
+  private Property attribute(final XmlNode node) {
+    final Property property = new Property(name(node.attribute("name").orElse("")),
                                               type(node.attribute("type").orElse("")));
-    attribute.setVisibility(visibility(node, Visibility.PRIVATE));
-    attribute.setStatic(bool(node, "isStatic", false));
-    attribute.setConstant(bool(node, "const", false));
-    attribute.setDefaultValue(node.attribute("defaultValue").orElse(""));
-    return attribute;
+    property.setVisibility(visibility(node, Visibility.PRIVATE));
+    property.setStatic(bool(node, "isStatic", false));
+    property.setReadOnly(bool(node, "const", false));
+    property.setDefaultValue(node.attribute("defaultValue").orElse(""));
+    return property;
   }
 
   /**
@@ -341,22 +369,22 @@ public final class SlyImporter {
    *
    * @return the operation.
    */
-  private Method method(final XmlNode node, final boolean abstractEntity) {
+  private Operation method(final XmlNode node, final boolean abstractEntity) {
     final String name = name(node.attribute("name").orElse(""));
     final Visibility visibility = visibility(node, Visibility.PUBLIC);
-    final Method method = bool(node, "is-constructor", false)
-                          ? Method.constructor(name, visibility)
-                          : new Method(name, type(node.attribute("returnType").orElse("void")), visibility);
-    method.setStatic(bool(node, "isStatic", false));
+    final Operation operation = bool(node, "is-constructor", false)
+                          ? Operation.constructor(name, visibility)
+                          : new Operation(name, type(node.attribute("returnType").orElse("void")), visibility);
+    operation.setStatic(bool(node, "isStatic", false));
     if (abstractEntity) {
-      method.setAbstract(bool(node, "isAbstract", false));
+      operation.setAbstract(bool(node, "isAbstract", false));
     }
-    method.setParametersView(constant(node, "view", ParametersView.class).orElse(ParametersView.DEFAULT));
-    method.setParameters(node.children("variable").stream()
+    operation.setParametersView(constant(node, "view", ParametersView.class).orElse(ParametersView.DEFAULT));
+    operation.setParameters(node.children("variable").stream()
                              .map(variable -> new Parameter(name(variable.attribute("name").orElse("")),
                                                             type(variable.attribute("type").orElse(""))))
                              .toList());
-    return method;
+    return operation;
   }
 
   /**
@@ -368,13 +396,13 @@ public final class SlyImporter {
    */
   private boolean importAssociation(final XmlNode node) {
     final List<XmlNode> roles = node.children("role");
-    final List<Entity> entities = new ArrayList<>();
+    final List<Classifier> entities = new ArrayList<>();
     for (final XmlNode role : roles) {
-      final Optional<UmlElement> entity = model.find(Integer.parseInt(role.attribute("componentId").orElse("-1")));
-      if (entity.isEmpty() || !(entity.get() instanceof Entity)) {
+      final Optional<Element> entity = model.find(Integer.parseInt(role.attribute("componentId").orElse("-1")));
+      if (entity.isEmpty() || !(entity.get() instanceof Classifier)) {
         return false;
       }
-      entities.add((Entity) entity.get());
+      entities.add((Classifier) entity.get());
     }
     final int id = id(node);
     try {
@@ -382,10 +410,11 @@ public final class SlyImporter {
                               ? new Multi(id, entities) : binary(node, id, entities);
       association.setName(node.attribute("name").orElse(""));
       if (association instanceof Binary binary) {
-        correctComposition(binary, roles.getFirst());
+        conversion.composition(binary, roles.getFirst().child("multiplicity")
+                                            .map(multiplicity -> integer(multiplicity, "max", 1)).orElse(1));
       }
       for (int index = 0; index < roles.size(); index++) {
-        role(association.getRoles().get(index), roles.get(index));
+        role(association.getMemberEnds().get(index), roles.get(index));
       }
       model.add(association);
     } catch (ModelException | IndexOutOfBoundsException _) {
@@ -405,7 +434,7 @@ public final class SlyImporter {
    *
    * @throws IndexOutOfBoundsException if fewer than two ends are given.
    */
-  private static Binary binary(final XmlNode node, final int id, final List<Entity> entities) {
+  private static Binary binary(final XmlNode node, final int id, final List<Classifier> entities) {
     final AggregationKind kind = switch (node.attribute("aggregation").orElse("NONE")) {
       case "AGGREGATE" -> AggregationKind.AGGREGATION;
       case "COMPOSE" -> AggregationKind.COMPOSITION;
@@ -414,23 +443,6 @@ public final class SlyImporter {
     final Binary binary = new Binary(id, kind, entities.get(0), entities.get(1));
     binary.setNavigation(navigation(node.attribute("direction").orElse("")));
     return binary;
-  }
-
-  /**
-   * Makes a composition whose whole has an upper bound above one a shared aggregation, which UML 2.5.1 allows
-   * ({@code multiplicity_of_composite}), and reports it.
-   *
-   * @param binary the binary association, its roles not filled yet.
-   * @param whole the element {@code role} of its first end, the whole.
-   */
-  private void correctComposition(final Binary binary, final XmlNode whole) {
-    final int upper = whole.child("multiplicity").map(multiplicity -> integer(multiplicity, "max", 1)).orElse(1);
-    if (binary.getKind() != AggregationKind.COMPOSITION || upper <= 1) {
-      return;
-    }
-    binary.setKind(AggregationKind.AGGREGATION);
-    notices.add(new Notice(Notice.Kind.COMPOSITION_CORRECTED, binary.getFirst().getEntity().getName() + " – "
-                                                              + binary.getSecond().getEntity().getName()));
   }
 
   /**
@@ -452,7 +464,7 @@ public final class SlyImporter {
    * @param role the role.
    * @param node the element {@code role}.
    */
-  private void role(final Role role, final XmlNode node) {
+  private void role(final Property role, final XmlNode node) {
     final String name = node.attribute("name").orElse("");
     role.setName(name.isBlank() ? "" : name(name));
     role.setVisibility(visibility(node, Visibility.PRIVATE));
@@ -472,17 +484,18 @@ public final class SlyImporter {
    */
   private void importInheritance(final XmlNode node) {
     final int id = id(node);
-    final Optional<Entity> child = entity(node, "child");
-    final Optional<Entity> parent = entity(node, "parent");
+    final Optional<Classifier> child = entity(node, "child");
+    final Optional<Classifier> parent = entity(node, "parent");
     if (child.isEmpty() || parent.isEmpty()) {
       skip(id);
       return;
     }
     try {
       if (bool(node, "innerClass", false)) {
-        model.add(new InnerClass(id, child.get(), parent.get()));
-      } else if (child.get() instanceof SimpleEntity specialized && parent.get() instanceof SimpleEntity general) {
-        model.add(new Inheritance(id, specialized, general));
+        conversion.add(new Nesting(id, child.get(), parent.get()));
+      } else if (child.get() instanceof SimpleClassifier specialized
+                 && parent.get() instanceof SimpleClassifier general) {
+        conversion.add(Specialization.between(id, specialized, general));
       } else {
         skip(id);
       }
@@ -492,21 +505,22 @@ public final class SlyImporter {
   }
 
   /**
-   * Imports a dependency.
+   * Imports a dependency: its label, free in Slyum 5.x, gives its kind and its name as the conversion of AGENTS.md
+   * §2.2 says ({@link Dependency#of}): a keyword of UML 1.4 that UML 2.5.1 keeps gives the kind, any other text the
+   * name.
    *
    * @param node the element {@code dependency}.
    */
   private void importDependency(final XmlNode node) {
     final int id = id(node);
-    final Optional<Entity> source = entity(node, "source");
-    final Optional<Entity> target = entity(node, "target");
+    final Optional<Classifier> source = entity(node, "source");
+    final Optional<Classifier> target = entity(node, "target");
     if (source.isEmpty() || target.isEmpty()) {
       skip(id);
       return;
     }
-    final Dependency dependency = new Dependency(id, source.get(), target.get());
-    dependency.setLabel(node.attribute("label").orElse(Dependency.DEFAULT_LABEL));
-    model.add(dependency);
+    model.add(conversion.dependency(id, source.get(), target.get(),
+                                    node.attribute("label").orElse(Dependency.DEFAULT_LABEL)));
   }
 
   // *******************************************************************************************************************
@@ -545,15 +559,15 @@ public final class SlyImporter {
    */
   private void importNode(final Diagram diagram, final XmlNode node) {
     final int id = id(node.attributes(), "componentID");
-    if (!(model.find(id).orElse(null) instanceof Entity)) {
+    if (!(model.find(id).orElse(null) instanceof Classifier)) {
       return;
     }
-    final EntityDisplay display = new EntityDisplay(bool(node, "displayDefault", true),
+    final ClassifierDisplay display = new ClassifierDisplay(bool(node, "displayDefault", true),
                                                     bool(node, "displayAttributes", true),
                                                     bool(node, "displayMethods", true),
                                                     constant(node, "enumValuesVisible",
-                                                             EntityDisplay.EnumValues.class)
-                                                        .orElse(EntityDisplay.EnumValues.DEFAULT));
+                                                             ClassifierDisplay.EnumValues.class)
+                                                        .orElse(ClassifierDisplay.EnumValues.DEFAULT));
     diagram.putNode(id, new NodeLayout(node.child("geometry").map(SlyImporter::rectangle).orElse(Rectangle.EMPTY),
                                        color(node, DEFAULT_COLOR), display));
   }
@@ -566,11 +580,11 @@ public final class SlyImporter {
    */
   private void importEdge(final Diagram diagram, final XmlNode node) {
     final int id = id(node.attributes(), RELATION_ID);
-    final Optional<UmlElement> element = model.find(id);
+    final Optional<Element> element = model.find(merged.getOrDefault(id, id));
     if (element.isEmpty() || element.get() instanceof Multi) {
       return;
     }
-    diagram.putEdge(id, edge(node));
+    diagram.putEdge(lineKey(id), edge(node));
   }
 
   /**
@@ -587,7 +601,7 @@ public final class SlyImporter {
     final Map<Integer, EdgeLayout> lines = new LinkedHashMap<>();
     for (final XmlNode line : node.children("multiLineView")) {
       final int entity = id(line.attributes(), RELATION_ID);
-      if (multi.getEntities().stream().anyMatch(end -> end.getId() == entity)) {
+      if (multi.getClassifiers().stream().anyMatch(end -> end.getId() == entity)) {
         lines.put(entity, edge(line));
       }
     }
@@ -604,13 +618,13 @@ public final class SlyImporter {
   private void importNote(final Diagram diagram, final XmlNode node) {
     final List<Note.Link> links = new ArrayList<>();
     for (final XmlNode line : node.children("noteLine")) {
-      final int id = id(line.attributes(), RELATION_ID);
+      final int id = merged.getOrDefault(id(line.attributes(), RELATION_ID), id(line.attributes(), RELATION_ID));
       if (model.find(id).isPresent()) {
         links.add(new Note.Link(id, new EdgeLayout(color(line, DEFAULT_LINK_COLOR), route(line), null, List.of(),
                                                    List.of())));
       }
     }
-    diagram.addNote(new Note(diagram.getNotes().size() + 1, node.attribute("content").orElse(""),
+    diagram.addNote(new Note(project.nextId(), node.attribute("content").orElse(""),
                              node.child("noteGeometry").map(SlyImporter::rectangle).orElse(Rectangle.EMPTY),
                              color(node, DEFAULT_COLOR), links));
   }
@@ -649,24 +663,26 @@ public final class SlyImporter {
   private void createLayout() {
     final Diagram diagram = new Diagram(defaultDiagramName, DiagramType.UML_CLASS);
     int index = 0;
-    for (final Entity entity : model.getEntities()) {
+    for (final Classifier classifier : model.getClassifiers()) {
       final int column = index % GRID_COLUMNS;
       final int row = index / GRID_COLUMNS;
       final double x = GRID_GAP + column * (GRID_WIDTH + GRID_GAP);
       final double y = GRID_GAP + row * (GRID_HEIGHT + GRID_GAP);
-      diagram.putNode(entity.getId(), new NodeLayout(new Rectangle(x, y, GRID_WIDTH, GRID_HEIGHT), DEFAULT_COLOR,
-                                                     EntityDisplay.DEFAULT));
+      diagram.putNode(classifier.getId(), new NodeLayout(new Rectangle(x, y, GRID_WIDTH, GRID_HEIGHT), DEFAULT_COLOR,
+                                                     ClassifierDisplay.DEFAULT));
       index++;
     }
-    model.getRelations().forEach(relation -> {
+    model.getRelationships().forEach(relation -> {
       if (relation instanceof Multi multi) {
         diagram.putMulti(multi.getId(), new MultiLayout(Rectangle.EMPTY, DEFAULT_LINK_COLOR, Map.of()));
       } else {
         diagram.putEdge(relation.getId(), EdgeLayout.of(DEFAULT_LINK_COLOR));
       }
     });
-    model.elementsOf(AssociationClass.class)
-         .forEach(associationClass -> diagram.putEdge(associationClass.getId(), EdgeLayout.of(DEFAULT_LINK_COLOR)));
+    model.elementsOf(AssociationClass.class).forEach(associationClass -> {
+      diagram.putEdge(associationClass.getId(), EdgeLayout.of(DEFAULT_LINK_COLOR));
+      diagram.putEdge(Diagram.classLineKey(associationClass.getId()), EdgeLayout.of(DEFAULT_LINK_COLOR));
+    });
     project.addDiagram(diagram);
     notices.add(new Notice(Notice.Kind.LAYOUT_CREATED, project.getName()));
   }
@@ -724,9 +740,8 @@ public final class SlyImporter {
    *
    * @return the classifier, or nothing if the child, or the classifier, is missing.
    */
-  private Optional<Entity> entity(final XmlNode node, final String child) {
-    return node.child(child).map(XmlNode::text).map(Integer::parseInt).flatMap(model::find)
-               .filter(Entity.class::isInstance).map(Entity.class::cast);
+  private Optional<Classifier> entity(final XmlNode node, final String child) {
+    return node.child(child).map(XmlNode::text).map(Integer::parseInt).flatMap(id -> model.find(id, Classifier.class));
   }
 
   /**

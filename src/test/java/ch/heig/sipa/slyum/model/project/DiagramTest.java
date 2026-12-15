@@ -3,7 +3,8 @@ package ch.heig.sipa.slyum.model.project;
 import ch.heig.sipa.slyum.geometry.Point;
 import ch.heig.sipa.slyum.geometry.Rectangle;
 import ch.heig.sipa.slyum.geometry.Rgb;
-import ch.heig.sipa.slyum.model.uml.EntityDisplay;
+import ch.heig.sipa.slyum.model.uml.ClassifierDisplay;
+import ch.heig.sipa.slyum.model.uml.UmlModel;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -45,7 +46,7 @@ final class DiagramTest {
   /** The bounds of the nodes of the tests. */
   private static final Rectangle BOUNDS = new Rectangle(0, 0, SIZE, SIZE);
   /** The layout of a node. */
-  private static final NodeLayout NODE_LAYOUT = new NodeLayout(BOUNDS, Rgb.WHITE, EntityDisplay.DEFAULT);
+  private static final NodeLayout NODE_LAYOUT = new NodeLayout(BOUNDS, Rgb.WHITE, ClassifierDisplay.DEFAULT);
   /** The layout of a link. */
   private static final EdgeLayout EDGE_LAYOUT = EdgeLayout.of(Rgb.BLACK);
   /** The layout of an n-ary association. */
@@ -123,6 +124,18 @@ final class DiagramTest {
         () -> assertSame(DiagramType.UML_CLASS, new Diagram("Main", DiagramType.UML_CLASS).getType()),
         () -> assertThrows(NullPointerException.class, () -> new Diagram("Main", null)),
         () -> assertThrows(NullPointerException.class, () -> new Diagram(null, DiagramType.DEFAULT)));
+  }
+
+  /**
+   * A diagram shows a model of its project, the first one by default.
+   */
+  @Test
+  @DisplayName("Diagram: a diagram shows a model of its project, the first one by default")
+  void testModel() {
+    assertAll(
+        () -> assertEquals(UmlModel.DEFAULT_ID, new Diagram("Main").getModelId()),
+        () -> assertEquals(UmlModel.DEFAULT_ID, new Diagram("Main", DiagramType.UML_CLASS).getModelId()),
+        () -> assertEquals(2, new Diagram("Other", DiagramType.UML_CLASS, 2).getModelId()));
   }
 
   /**

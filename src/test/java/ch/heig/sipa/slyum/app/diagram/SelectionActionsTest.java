@@ -11,28 +11,29 @@ import ch.heig.sipa.slyum.model.project.Note;
 import ch.heig.sipa.slyum.model.project.Project;
 import ch.heig.sipa.slyum.model.project.ZOrder;
 import ch.heig.sipa.slyum.model.uml.AggregationKind;
-import ch.heig.sipa.slyum.model.uml.Attribute;
+import ch.heig.sipa.slyum.model.uml.Property;
 import ch.heig.sipa.slyum.model.uml.Binary;
-import ch.heig.sipa.slyum.model.uml.ClassEntity;
-import ch.heig.sipa.slyum.model.uml.ClassModel;
+import ch.heig.sipa.slyum.model.uml.UmlClass;
+import ch.heig.sipa.slyum.model.uml.UmlModel;
 import ch.heig.sipa.slyum.model.uml.Dependency;
-import ch.heig.sipa.slyum.model.uml.Entity;
-import ch.heig.sipa.slyum.model.uml.EntityDisplay;
-import ch.heig.sipa.slyum.model.uml.EnumEntity;
-import ch.heig.sipa.slyum.model.uml.EnumValue;
-import ch.heig.sipa.slyum.model.uml.Inheritance;
-import ch.heig.sipa.slyum.model.uml.InnerClass;
-import ch.heig.sipa.slyum.model.uml.InterfaceEntity;
-import ch.heig.sipa.slyum.model.uml.Method;
+import ch.heig.sipa.slyum.model.uml.Classifier;
+import ch.heig.sipa.slyum.model.uml.ClassifierDisplay;
+import ch.heig.sipa.slyum.model.uml.Enumeration;
+import ch.heig.sipa.slyum.model.uml.EnumerationLiteral;
+import ch.heig.sipa.slyum.model.uml.Generalization;
+import ch.heig.sipa.slyum.model.uml.Nesting;
+import ch.heig.sipa.slyum.model.uml.Interface;
+import ch.heig.sipa.slyum.model.uml.InterfaceRealization;
+import ch.heig.sipa.slyum.model.uml.Operation;
 import ch.heig.sipa.slyum.model.uml.ModelException;
 import ch.heig.sipa.slyum.model.uml.Multi;
-import ch.heig.sipa.slyum.model.uml.Relation;
+import ch.heig.sipa.slyum.model.uml.Relationship;
 import ch.heig.sipa.slyum.model.uml.Type;
-import ch.heig.sipa.slyum.model.uml.UmlElement;
+import ch.heig.sipa.slyum.model.uml.Element;
 import ch.heig.sipa.slyum.model.uml.ValidationError;
 import ch.heig.sipa.slyum.model.uml.Visibility;
 import ch.heig.sipa.slyum.render.uml.DiagramStyle;
-import ch.heig.sipa.slyum.render.uml.EntityFigure;
+import ch.heig.sipa.slyum.render.uml.ClassifierFigure;
 import ch.heig.sipa.slyum.render.uml.LinkFigure;
 import javafx.scene.Scene;
 import javafx.scene.control.CheckMenuItem;
@@ -124,10 +125,10 @@ final class SelectionActionsTest {
    *
    * @return the classifier.
    */
-  private static <E extends Entity> E place(final Project project, final E entity, final double x, final double y) {
+  private static <E extends Classifier> E place(final Project project, final E entity, final double x, final double y) {
     project.getModel().add(entity);
     project.getDiagrams().getFirst().putNode(entity.getId(), new NodeLayout(new Rectangle(x, y, WIDTH, 0), Rgb.WHITE,
-                                                                            EntityDisplay.DEFAULT));
+                                                                            ClassifierDisplay.DEFAULT));
     return entity;
   }
 
@@ -140,7 +141,7 @@ final class SelectionActionsTest {
    *
    * @return the relation.
    */
-  private static <R extends Relation> R link(final Project project, final R relation) {
+  private static <R extends Relationship> R link(final Project project, final R relation) {
     project.getModel().add(relation);
     project.getDiagrams().getFirst().putEdge(relation.getId(), EdgeLayout.of(Rgb.BLACK));
     return relation;
@@ -154,9 +155,9 @@ final class SelectionActionsTest {
   private static Project twoClasses() {
     final Project project = new Project("Test");
     project.addDiagram(new Diagram("Main"));
-    final ClassModel model = project.getModel();
-    place(project, new ClassEntity(model.nextId(), "A"), LEFT, TOP);
-    place(project, new ClassEntity(model.nextId(), "B"), RIGHT, LOWER);
+    final UmlModel model = project.getModel();
+    place(project, new UmlClass(model.nextId(), "A"), LEFT, TOP);
+    place(project, new UmlClass(model.nextId(), "B"), RIGHT, LOWER);
     return project;
   }
 
@@ -190,7 +191,7 @@ final class SelectionActionsTest {
    *
    * @return the centre.
    */
-  private static Point center(final DiagramView view, final UmlElement entity) {
+  private static Point center(final DiagramView view, final Element entity) {
     return view.figures().entities().get(entity.getId()).bounds().center();
   }
 
@@ -203,7 +204,7 @@ final class SelectionActionsTest {
    *
    * @return the centre of the line.
    */
-  private static Point line(final DiagramView view, final UmlElement entity, final int index) {
+  private static Point line(final DiagramView view, final Element entity, final int index) {
     return view.figures().entities().get(entity.getId()).lines().stream().filter(item -> item.index() == index)
                .findFirst().orElseThrow().bounds().center();
   }
@@ -212,12 +213,12 @@ final class SelectionActionsTest {
    * Returns the middle of a link.
    *
    * @param view the view.
-   * @param relation the relation.
+   * @param relationship the relation.
    *
    * @return the middle of its route.
    */
-  private static Point middle(final DiagramView view, final Relation relation) {
-    return LinkFigure.middle(view.figures().links().get(relation.getId()).points());
+  private static Point middle(final DiagramView view, final Relationship relationship) {
+    return LinkFigure.middle(view.figures().links().get(relationship.getId()).points());
   }
 
   /**
@@ -291,8 +292,8 @@ final class SelectionActionsTest {
   @DisplayName("Align: the selected classifiers and notes are aligned, from the context menu")
   void testAlign(final FxRobot robot) {
     final Project project = twoClasses();
-    final Entity a = project.getModel().getEntities().getFirst();
-    final Entity b = project.getModel().getEntities().getLast();
+    final Classifier a = project.getModel().getClassifiers().getFirst();
+    final Classifier b = project.getModel().getClassifiers().getLast();
     link(project, new Binary(project.getModel().nextId(), AggregationKind.NONE, a, b));
     project.getDiagrams().getFirst().addNote(new Note(1, "N", new Rectangle(RIGHT, TOP, WIDTH, WIDTH),
                                                       Rgb.WHITE, List.of()));
@@ -322,8 +323,8 @@ final class SelectionActionsTest {
   @DisplayName("Align: the links of the selection are left in place, only the classifiers are aligned")
   void testAlignWithLinks(final FxRobot robot) {
     final Project project = twoClasses();
-    final Entity a = project.getModel().getEntities().getFirst();
-    final Entity b = project.getModel().getEntities().getLast();
+    final Classifier a = project.getModel().getClassifiers().getFirst();
+    final Classifier b = project.getModel().getClassifiers().getLast();
     final Binary binary = link(project, new Binary(project.getModel().nextId(), AggregationKind.NONE, a, b));
     final DiagramView view = show(robot, project);
     robot.interact(() -> {
@@ -346,8 +347,8 @@ final class SelectionActionsTest {
   @DisplayName("Colour: a note or a link selected is coloured from its own colour")
   void testColorOfNoteAndLink(final FxRobot robot) {
     final Project project = twoClasses();
-    final Entity a = project.getModel().getEntities().getFirst();
-    final Entity b = project.getModel().getEntities().getLast();
+    final Classifier a = project.getModel().getClassifiers().getFirst();
+    final Classifier b = project.getModel().getClassifiers().getLast();
     final Dependency uses = link(project, new Dependency(project.getModel().nextId(), a, b));
     final Diagram diagram = project.getDiagrams().getFirst();
     diagram.putEdge(uses.getId(), EdgeLayout.of(Rgb.WHITE));
@@ -374,8 +375,8 @@ final class SelectionActionsTest {
   @DisplayName("Order: the selected classifiers are brought to the front, a change of nothing is not recorded")
   void testOrder(final FxRobot robot) {
     final Project project = twoClasses();
-    final Entity a = project.getModel().getEntities().getFirst();
-    final Entity b = project.getModel().getEntities().getLast();
+    final Classifier a = project.getModel().getClassifiers().getFirst();
+    final Classifier b = project.getModel().getClassifiers().getLast();
     final DiagramView view = show(robot, project);
     context(robot, view, center(view, a), "menu.arrange", "menu.order.FRONT");
     robot.interact(() -> view.actions().order(ZOrder.FRONT));
@@ -394,23 +395,23 @@ final class SelectionActionsTest {
   @DisplayName("Reverse: the ends of a relation are exchanged; an n-ary association is not; a refusal is explained")
   void testReverse(final FxRobot robot) {
     final Project project = twoClasses();
-    final ClassModel model = project.getModel();
-    final ClassEntity a = (ClassEntity) model.getEntities().getFirst();
-    final ClassEntity b = (ClassEntity) model.getEntities().getLast();
-    final InterfaceEntity i = place(project, new InterfaceEntity(model.nextId(), "I"), LEFT, LOWER);
-    final ClassEntity c = place(project, new ClassEntity(model.nextId(), "C"), RIGHT, TOP);
-    final Inheritance inheritance = link(project, new Inheritance(model.nextId(), b, a));
+    final UmlModel model = project.getModel();
+    final UmlClass a = (UmlClass) model.getClassifiers().getFirst();
+    final UmlClass b = (UmlClass) model.getClassifiers().getLast();
+    final Interface i = place(project, new Interface(model.nextId(), "I"), LEFT, LOWER);
+    final UmlClass c = place(project, new UmlClass(model.nextId(), "C"), RIGHT, TOP);
+    final Generalization generalization = link(project, new Generalization(model.nextId(), b, a));
     final Binary binary = link(project, new Binary(model.nextId(), AggregationKind.COMPOSITION, a, c));
     final Dependency dependency = link(project, new Dependency(model.nextId(), b, c));
-    final InnerClass inner = link(project, new InnerClass(model.nextId(), i, c));
-    final Inheritance realization = link(project, new Inheritance(model.nextId(), c, i));
+    final Nesting inner = link(project, new Nesting(model.nextId(), i, c));
+    final InterfaceRealization realization = link(project, new InterfaceRealization(model.nextId(), c, i));
     final Multi multi = model.add(new Multi(model.nextId(), List.of(a, b, c)));
     final DiagramView view = show(robot, project);
-    robot.interact(() -> view.selection().setAll(Selected.element(inheritance.getId())));
+    robot.interact(() -> view.selection().setAll(Selected.element(generalization.getId())));
     context(robot, view, null, null, "menu.reverse");
-    for (final Relation relation : List.of(binary, dependency, inner, realization, multi)) {
+    for (final Relationship relationship : List.of(binary, dependency, inner, realization, multi)) {
       robot.interact(() -> {
-        view.selection().setAll(Selected.element(relation.getId()));
+        view.selection().setAll(Selected.element(relationship.getId()));
         view.actions().reverseSelection();
       });
     }
@@ -419,13 +420,13 @@ final class SelectionActionsTest {
       view.actions().reverseSelection();
     });
     assertAll(
-        () -> assertSame(a, inheritance.getChild()),
-        () -> assertSame(c, binary.getFirst().getEntity()),
+        () -> assertSame(a, generalization.getSpecific()),
+        () -> assertSame(c, binary.getFirst().getEndType()),
         () -> assertSame(c, dependency.getSource()),
-        () -> assertSame(c, inner.getChild()),
-        () -> assertSame(c, realization.getChild()),
-        () -> assertEquals(ValidationError.INTERFACE_INHERITS_CLASS, refusals.getFirst().getError()),
-        () -> assertEquals(List.of(a, b, c), multi.getEntities()),
+        () -> assertSame(c, inner.getNestedClassifier()),
+        () -> assertSame(c, realization.getSpecific()),
+        () -> assertEquals(ValidationError.INTERFACE_REALIZATION_ENDS, refusals.getFirst().getError()),
+        () -> assertEquals(List.of(a, b, c), multi.getClassifiers()),
         () -> assertEquals(List.of("action.reverse", "action.reverse", "action.reverse", "action.reverse"),
                            recorded));
   }
@@ -439,8 +440,8 @@ final class SelectionActionsTest {
   @DisplayName("Note: a new note is attached to a classifier or to a link, from the context menu")
   void testNoteAttached(final FxRobot robot) {
     final Project project = twoClasses();
-    final Entity a = project.getModel().getEntities().getFirst();
-    final Entity b = project.getModel().getEntities().getLast();
+    final Classifier a = project.getModel().getClassifiers().getFirst();
+    final Classifier b = project.getModel().getClassifiers().getLast();
     final Dependency uses = link(project, new Dependency(project.getModel().nextId(), a, b));
     final DiagramView view = show(robot, project);
     context(robot, view, center(view, a), null, "menu.note.attached");
@@ -466,8 +467,8 @@ final class SelectionActionsTest {
   @DisplayName("Zoom: the selection fits in the viewport, at most 100 %")
   void testZoomToSelection(final FxRobot robot) {
     final Project project = twoClasses();
-    final Entity a = project.getModel().getEntities().getFirst();
-    final Entity b = project.getModel().getEntities().getLast();
+    final Classifier a = project.getModel().getClassifiers().getFirst();
+    final Classifier b = project.getModel().getClassifiers().getLast();
     final Dependency uses = link(project, new Dependency(project.getModel().nextId(), a, b));
     final DiagramView view = show(robot, project);
     robot.interact(() -> {
@@ -499,26 +500,26 @@ final class SelectionActionsTest {
   @DisplayName("Members: static, abstract, up and down from the context menu of a member")
   void testMembers(final FxRobot robot) {
     final Project project = twoClasses();
-    final ClassModel model = project.getModel();
-    final ClassEntity a = (ClassEntity) model.getEntities().getFirst();
-    final Attribute size = new Attribute("size", new Type("int"));
+    final UmlModel model = project.getModel();
+    final UmlClass a = (UmlClass) model.getClassifiers().getFirst();
+    final Property size = new Property("size", new Type("int"));
     a.addAttribute(size);
-    a.addAttribute(new Attribute("name", new Type("String")));
-    final Method grow = new Method("grow", Type.VOID, Visibility.PUBLIC);
-    a.addMethod(grow);
-    a.addMethod(Method.constructor("A", Visibility.PUBLIC));
-    final InterfaceEntity i = place(project, new InterfaceEntity(model.nextId(), "I"), LEFT, LOWER);
-    i.addMethod(new Method("run", Type.VOID, Visibility.PUBLIC));
-    final EnumEntity e = place(project, new EnumEntity(model.nextId(), "E"), RIGHT, TOP);
-    final EnumValue red = new EnumValue("RED");
-    e.addValue(red);
-    e.addValue(new EnumValue("GREEN"));
+    a.addAttribute(new Property("name", new Type("String")));
+    final Operation grow = new Operation("grow", Type.VOID, Visibility.PUBLIC);
+    a.addOperation(grow);
+    a.addOperation(Operation.constructor("A", Visibility.PUBLIC));
+    final Interface i = place(project, new Interface(model.nextId(), "I"), LEFT, LOWER);
+    i.addOperation(new Operation("run", Type.VOID, Visibility.PUBLIC));
+    final Enumeration e = place(project, new Enumeration(model.nextId(), "E"), RIGHT, TOP);
+    final EnumerationLiteral red = new EnumerationLiteral("RED");
+    e.addLiteral(red);
+    e.addLiteral(new EnumerationLiteral("GREEN"));
     final DiagramView view = show(robot, project);
     final List<String> attribute = context(robot, view, line(view, a, 0), null, "menu.member.static");
     context(robot, view, line(view, a, 0), null, "menu.member.down");
     context(robot, view, line(view, a, 2), null, "menu.member.abstract");
     final int refused = refusals.size();
-    context(robot, view, line(view, a, EntityFigure.NAME), null, "menu.abstract");
+    context(robot, view, line(view, a, ClassifierFigure.NAME), null, "menu.abstract");
     context(robot, view, line(view, a, 2), null, "menu.member.abstract");
     context(robot, view, line(view, a, 2), null, "menu.member.static");
     final List<String> constructor = context(robot, view, line(view, a, MEMBER_ITEMS), null, null);
@@ -534,7 +535,7 @@ final class SelectionActionsTest {
         () -> assertTrue(grow.isStatic()),
         () -> assertEquals("Move up", constructor.getFirst()),
         () -> assertEquals(List.of("Static", "Move up"), operation.subList(0, 2)),
-        () -> assertEquals(1, e.getValues().indexOf(red)),
+        () -> assertEquals(1, e.getLiterals().indexOf(red)),
         () -> assertTrue(recorded.containsAll(List.of("action.edit.attribute", "action.move.member",
                                                       "action.edit.properties", "action.edit.method"))));
   }
@@ -549,33 +550,33 @@ final class SelectionActionsTest {
   @DisplayName("Members: the flags set are cleared and the members moved up, from the context menu")
   void testMembersBack(final FxRobot robot) {
     final Project project = twoClasses();
-    final ClassEntity a = (ClassEntity) project.getModel().getEntities().getFirst();
+    final UmlClass a = (UmlClass) project.getModel().getClassifiers().getFirst();
     a.setAbstract(true);
-    final Attribute size = new Attribute("size", new Type("int"));
+    final Property size = new Property("size", new Type("int"));
     size.setStatic(true);
     a.addAttribute(size);
-    final Attribute name = new Attribute("name", new Type("String"));
+    final Property name = new Property("name", new Type("String"));
     a.addAttribute(name);
-    final Method grow = new Method("grow", Type.VOID, Visibility.PUBLIC);
+    final Operation grow = new Operation("grow", Type.VOID, Visibility.PUBLIC);
     grow.setStatic(true);
-    a.addMethod(grow);
-    final Method shrink = new Method("shrink", Type.VOID, Visibility.PUBLIC);
+    a.addOperation(grow);
+    final Operation shrink = new Operation("shrink", Type.VOID, Visibility.PUBLIC);
     shrink.setAbstract(true);
-    a.addMethod(shrink);
+    a.addOperation(shrink);
     final DiagramView view = show(robot, project);
     context(robot, view, line(view, a, 0), null, "menu.member.static");
     context(robot, view, line(view, a, 2), null, "menu.member.static");
     context(robot, view, line(view, a, MEMBER_ITEMS), null, "menu.member.abstract");
     context(robot, view, line(view, a, MEMBER_ITEMS), null, "menu.member.up");
     context(robot, view, line(view, a, 1), null, "menu.member.up");
-    context(robot, view, line(view, a, EntityFigure.NAME), null, "menu.abstract");
+    context(robot, view, line(view, a, ClassifierFigure.NAME), null, "menu.abstract");
     assertAll(
         () -> assertFalse(size.isStatic()),
         () -> assertFalse(grow.isStatic()),
         () -> assertFalse(shrink.isAbstract()),
         () -> assertFalse(a.isAbstract()),
         () -> assertEquals(List.of(name, size), a.getAttributes()),
-        () -> assertEquals(List.of(shrink, grow), a.getMethods()));
+        () -> assertEquals(List.of(shrink, grow), a.getOperations()));
   }
 
   /**
@@ -587,10 +588,10 @@ final class SelectionActionsTest {
   @DisplayName("Reverse: the context menu of an n-ary association does not offer the reversal")
   void testMultiMenu(final FxRobot robot) {
     final Project project = twoClasses();
-    final ClassModel model = project.getModel();
-    final Entity a = model.getEntities().getFirst();
-    final Entity b = model.getEntities().getLast();
-    final ClassEntity c = place(project, new ClassEntity(model.nextId(), "C"), LEFT, LOWER);
+    final UmlModel model = project.getModel();
+    final Classifier a = model.getClassifiers().getFirst();
+    final Classifier b = model.getClassifiers().getLast();
+    final UmlClass c = place(project, new UmlClass(model.nextId(), "C"), LEFT, LOWER);
     final Multi multi = model.add(new Multi(model.nextId(), List.of(a, b, c)));
     project.getDiagrams().getFirst().putMulti(multi.getId(), new MultiLayout(Rectangle.EMPTY, Rgb.BLACK, Map.of()));
     final DiagramView view = show(robot, project);
@@ -611,28 +612,28 @@ final class SelectionActionsTest {
   @DisplayName("Overrides: the operations chosen are added to the child, from the context menu or the selection")
   void testOverrides(final FxRobot robot) {
     final Project project = twoClasses();
-    final ClassModel model = project.getModel();
-    final ClassEntity a = (ClassEntity) model.getEntities().getFirst();
-    final ClassEntity b = (ClassEntity) model.getEntities().getLast();
-    a.addMethod(new Method("draw", Type.VOID, Visibility.PUBLIC));
-    final Inheritance inheritance = link(project, new Inheritance(model.nextId(), b, a));
+    final UmlModel model = project.getModel();
+    final UmlClass a = (UmlClass) model.getClassifiers().getFirst();
+    final UmlClass b = (UmlClass) model.getClassifiers().getLast();
+    a.addOperation(new Operation("draw", Type.VOID, Visibility.PUBLIC));
+    final Generalization generalization = link(project, new Generalization(model.nextId(), b, a));
     final DiagramView view = show(robot, project);
-    robot.interact(() -> view.actions().overrides(inheritance));
+    robot.interact(() -> view.actions().overrides(generalization));
     final List<List<Overrides.Candidate>> offered = new ArrayList<>();
     robot.interact(() -> view.actions().setOverridesChooser(candidates -> {
       offered.add(candidates);
-      return Optional.of(candidates.stream().map(Overrides.Candidate::method).toList());
+      return Optional.of(candidates.stream().map(Overrides.Candidate::operation).toList());
     }));
-    context(robot, view, middle(view, inheritance), null, "menu.overrides");
+    context(robot, view, middle(view, generalization), null, "menu.overrides");
     robot.interact(() -> {
-      view.selection().setAll(Selected.element(a.getId()), Selected.element(inheritance.getId()));
+      view.selection().setAll(Selected.element(a.getId()), Selected.element(generalization.getId()));
       view.actions().overridesOfSelection();
       view.selection().setAll(Selected.element(a.getId()));
       view.actions().overridesOfSelection();
     });
     final SelectionActions actions = view.actions();
     assertAll(
-        () -> assertEquals(List.of("draw"), b.getMethods().stream().map(Method::getName).toList()),
+        () -> assertEquals(List.of("draw"), b.getOperations().stream().map(Operation::getName).toList()),
         () -> assertEquals(2, offered.size()),
         () -> assertTrue(offered.getLast().getFirst().present()),
         () -> assertEquals(List.of("action.overrides"), recorded),

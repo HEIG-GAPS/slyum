@@ -39,7 +39,7 @@ final class Archives {
   }
 
   /**
-   * Returns a document of a project of the current format version, with its display.
+   * Returns a document of a project of the format version 2, the last one of the alphas, with its display.
    *
    * @param model the elements of the model.
    * @param diagrams the diagrams.
@@ -47,7 +47,7 @@ final class Archives {
    * @return the document.
    */
   static String project(final String model, final String diagrams) {
-    return document(String.valueOf(ProjectFormat.FORMAT_VERSION),
+    return document(String.valueOf(ProjectFormat.LEGACY_VERSION),
                     DISPLAY + "<model>" + model + "</model>" + diagrams);
   }
 

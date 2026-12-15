@@ -11,17 +11,18 @@ import ch.heig.sipa.slyum.model.project.EdgeLayout;
 import ch.heig.sipa.slyum.model.project.NodeLayout;
 import ch.heig.sipa.slyum.model.project.Project;
 import ch.heig.sipa.slyum.model.uml.ClassDisplay;
-import ch.heig.sipa.slyum.model.uml.ClassEntity;
-import ch.heig.sipa.slyum.model.uml.ClassModel;
-import ch.heig.sipa.slyum.model.uml.Entity;
-import ch.heig.sipa.slyum.model.uml.EntityDisplay;
-import ch.heig.sipa.slyum.model.uml.Inheritance;
-import ch.heig.sipa.slyum.model.uml.InterfaceEntity;
-import ch.heig.sipa.slyum.model.uml.Method;
+import ch.heig.sipa.slyum.model.uml.UmlClass;
+import ch.heig.sipa.slyum.model.uml.UmlModel;
+import ch.heig.sipa.slyum.model.uml.Classifier;
+import ch.heig.sipa.slyum.model.uml.ClassifierDisplay;
+import ch.heig.sipa.slyum.model.uml.Generalization;
+import ch.heig.sipa.slyum.model.uml.Interface;
+import ch.heig.sipa.slyum.model.uml.InterfaceRealization;
+import ch.heig.sipa.slyum.model.uml.Operation;
 import ch.heig.sipa.slyum.model.uml.ParametersView;
-import ch.heig.sipa.slyum.model.uml.Relation;
+import ch.heig.sipa.slyum.model.uml.Relationship;
 import ch.heig.sipa.slyum.model.uml.Type;
-import ch.heig.sipa.slyum.model.uml.UmlElement;
+import ch.heig.sipa.slyum.model.uml.Element;
 import ch.heig.sipa.slyum.model.uml.ViewEntity;
 import ch.heig.sipa.slyum.model.uml.Visibility;
 import ch.heig.sipa.slyum.persistence.ProjectFormat;
@@ -247,7 +248,7 @@ final class MainWindowTest {
   private static List<String> classifiers(final FxRobot robot) {
     final TreeView<Object> tree = robot.lookup("#tree").queryAs(TreeView.class);
     final TreeItem<Object> entities = tree.getRoot().getChildren().get(1);
-    return entities.getChildren().stream().map(item -> ((ch.heig.sipa.slyum.model.uml.UmlElement) item.getValue())
+    return entities.getChildren().stream().map(item -> ((Element) item.getValue())
         .getName()).toList();
   }
 
@@ -1137,10 +1138,10 @@ final class MainWindowTest {
     final ProjectTree tree = robot.lookup("#tree").queryAs(ProjectTree.class);
     final ch.heig.sipa.slyum.model.project.Project project =
         (ch.heig.sipa.slyum.model.project.Project) tree.getRoot().getValue();
-    final ch.heig.sipa.slyum.model.uml.Entity shown = project.getModel().getEntities().getFirst();
+    final Classifier shown = project.getModel().getClassifiers().getFirst();
     robot.interact(() -> {
       project.addDiagram(new Diagram("Other")).addNote(new ch.heig.sipa.slyum.model.project.Note(
-          project.nextNoteId(), "Shared", new ch.heig.sipa.slyum.geometry.Rectangle(0, 0, 1, 1),
+          project.nextId(), "Shared", new ch.heig.sipa.slyum.geometry.Rectangle(0, 0, 1, 1),
           ch.heig.sipa.slyum.geometry.Rgb.WHITE, List.of()));
       view.diagram().hide(shown.getId());
       tree.show(project);
@@ -1234,15 +1235,15 @@ final class MainWindowTest {
   void testSearch(final FxRobot robot) {
     window(robot, AppContext.OsKind.LINUX);
     final DiagramView view = createClass(robot);
-    final ch.heig.sipa.slyum.model.uml.ClassModel model =
+    final UmlModel model =
         ((ch.heig.sipa.slyum.model.project.Project) robot.lookup("#tree").queryAs(ProjectTree.class).getRoot()
                                                          .getValue()).getModel();
-    final int first = model.getEntities().getFirst().getId();
+    final int first = model.getClassifiers().getFirst().getId();
     final int second = model.nextId();
     robot.interact(() -> {
-      model.add(new ch.heig.sipa.slyum.model.uml.ClassEntity(second, "ClasseÉtudiant"));
+      model.add(new UmlClass(second, "ClasseÉtudiant"));
       view.diagram().putNode(second, new NodeLayout(new Rectangle(X, X + X + X, X, 0), Rgb.WHITE,
-                                                    ch.heig.sipa.slyum.model.uml.EntityDisplay.DEFAULT));
+                                                    ClassifierDisplay.DEFAULT));
       view.refresh();
     });
     final TextField field = robot.lookup("#search").queryAs(TextField.class);
@@ -1720,22 +1721,23 @@ final class MainWindowTest {
    * Returns a project of one diagram showing classifiers in a row, linked by the relations given.
    *
    * @param entities the classifiers, of a new model.
-   * @param relations the relations between them, of the same model.
+   * @param relationships the relations between them, of the same model.
    *
    * @return the project.
    */
-  private static Project project(final List<Entity> entities, final List<Relation> relations) {
+  private static Project project(final List<Classifier> entities, final List<Relationship> relationships) {
     final Project project = new Project("Shapes");
     final Diagram diagram = project.addDiagram(new Diagram("Main"));
     double x = X;
-    for (final Entity entity : entities) {
-      project.getModel().add(entity);
-      diagram.putNode(entity.getId(), new NodeLayout(new Rectangle(x, X, X, X), Rgb.WHITE, EntityDisplay.DEFAULT));
+    for (final Classifier classifier : entities) {
+      project.getModel().add(classifier);
+      diagram.putNode(classifier.getId(), new NodeLayout(new Rectangle(x, X, X, X), Rgb.WHITE,
+                                                         ClassifierDisplay.DEFAULT));
       x += 2 * X;
     }
-    for (final Relation relation : relations) {
-      project.getModel().add(relation);
-      diagram.putEdge(relation.getId(), EdgeLayout.of(Rgb.BLACK));
+    for (final Relationship relationship : relationships) {
+      project.getModel().add(relationship);
+      diagram.putEdge(relationship.getId(), EdgeLayout.of(Rgb.BLACK));
     }
     return project;
   }
@@ -1794,16 +1796,16 @@ final class MainWindowTest {
   @Test
   @DisplayName("A file changed by another program is opened again on request, as Slyum 5; a file only touched is not")
   void testExternalChange(final FxRobot robot) throws Exception {
-    final ClassModel model = new ClassModel();
-    final Project first = project(List.of(new ClassEntity(model.nextId(), "A")), List.of());
+    final UmlModel model = new UmlModel();
+    final Project first = project(List.of(new UmlClass(model.nextId(), "A")), List.of());
     final MainWindow window = opened(robot, first, "Changed.slyum");
     final Path file = folder.resolve("Changed.slyum");
     checkFile(robot, window);
     touch(file);
     checkFile(robot, window);
     final int unchanged = natives.questions().size();
-    final ClassModel other = new ClassModel();
-    ProjectFormat.save(project(List.of(new ClassEntity(other.nextId(), "A"), new ClassEntity(other.nextId(), "B")),
+    final UmlModel other = new UmlModel();
+    ProjectFormat.save(project(List.of(new UmlClass(other.nextId(), "A"), new UmlClass(other.nextId(), "B")),
                                List.of()), file);
     touch(file);
     natives.answer(true);
@@ -1870,10 +1872,10 @@ final class MainWindowTest {
   @Test
   @DisplayName("A refusal is explained by a message or a notice; a new project takes the display of the settings")
   void testRefusal(final FxRobot robot) throws Exception {
-    final ClassModel model = new ClassModel();
-    final ClassEntity c = new ClassEntity(model.nextId(), "C");
-    final InterfaceEntity i = new InterfaceEntity(model.nextId(), "I");
-    final Inheritance realization = new Inheritance(model.nextId(), c, i);
+    final UmlModel model = new UmlModel();
+    final UmlClass c = new UmlClass(model.nextId(), "C");
+    final Interface i = new Interface(model.nextId(), "I");
+    final InterfaceRealization realization = new InterfaceRealization(model.nextId(), c, i);
     final Drawing quiet = new Drawing(
         Rgb.WHITE, Rgb.WHITE, null, Drawing.MAX_OPACITY, Drawing.FONT_SIZE, Drawing.Jumps.NONE,
         1, true, false, new ClassDisplay(ViewEntity.NOTHING, ParametersView.NAME, false, false));
@@ -1892,9 +1894,9 @@ final class MainWindowTest {
     UiSupport.menu(robot, "menu.file.save");
     UiSupport.await(() -> Files.isRegularFile(folder.resolve("New.slyum")));
     assertAll(
-        () -> assertTrue(messages.getFirst().startsWith("An interface cannot inherit from a class")),
+        () -> assertTrue(messages.getFirst().startsWith("An interface is realized by a class only")),
         () -> assertEquals(messages.size(), natives.notices().size()),
-        () -> assertTrue(notice.startsWith("Not created: An interface cannot inherit from a class")),
+        () -> assertTrue(notice.startsWith("Not created: An interface is realized by a class only")),
         () -> assertEquals(quiet.display(), ProjectFormat.open(folder.resolve("New.slyum")).getDisplay()));
   }
 
@@ -1909,21 +1911,21 @@ final class MainWindowTest {
   @Test
   @DisplayName("Overrides: the operations of the parent are chosen in check boxes and added to the child")
   void testOverrides(final FxRobot robot) throws Exception {
-    final ClassModel model = new ClassModel();
-    final ClassEntity a = new ClassEntity(model.nextId(), "A");
+    final UmlModel model = new UmlModel();
+    final UmlClass a = new UmlClass(model.nextId(), "A");
     a.setAbstract(true);
-    final Method area = new Method("area", Type.VOID, Visibility.PUBLIC);
+    final Operation area = new Operation("area", Type.VOID, Visibility.PUBLIC);
     area.setAbstract(true);
-    a.addMethod(area);
-    a.addMethod(new Method("move", Type.VOID, Visibility.PUBLIC));
-    final ClassEntity b = new ClassEntity(model.nextId(), "B");
-    final ClassEntity e = new ClassEntity(model.nextId(), "E");
-    final Inheritance inheritance = new Inheritance(model.nextId(), b, a);
-    final Inheritance empty = new Inheritance(model.nextId(), a, e);
-    opened(robot, project(List.of(a, b, e), List.of(inheritance, empty)), "Overrides.slyum");
+    a.addOperation(area);
+    a.addOperation(new Operation("move", Type.VOID, Visibility.PUBLIC));
+    final UmlClass b = new UmlClass(model.nextId(), "B");
+    final UmlClass e = new UmlClass(model.nextId(), "E");
+    final Generalization generalization = new Generalization(model.nextId(), b, a);
+    final Generalization empty = new Generalization(model.nextId(), a, e);
+    opened(robot, project(List.of(a, b, e), List.of(generalization, empty)), "Overrides.slyum");
     final DiagramView view = view(robot);
     final List<String> boxes = new ArrayList<>();
-    robot.interact(() -> view.selection().setAll(Selected.element(inheritance.getId())));
+    robot.interact(() -> view.selection().setAll(Selected.element(generalization.getId())));
     natives.answer(false);
     UiSupport.menu(robot, "menu.diagram.overrides");
     natives.answer(alert -> {
@@ -1938,12 +1940,12 @@ final class MainWindowTest {
     UiSupport.menu(robot, "menu.diagram.overrides");
     UiSupport.menu(robot, "menu.file.save");
     UiSupport.await(() -> "“Overrides.slyum” saved.".equals(UiSupport.text(robot, "status")));
-    final UmlElement child = ProjectFormat.open(folder.resolve("Overrides.slyum")).getModel().find(b.getId())
+    final Element child = ProjectFormat.open(folder.resolve("Overrides.slyum")).getModel().find(b.getId())
                                           .orElseThrow();
     assertAll(
         () -> assertEquals(List.of("+ area () — A, abstract: to implement", "+ move () — A"), boxes),
         () -> assertEquals(List.of("area", "move"),
-                           ((ClassEntity) child).getMethods().stream().map(Method::getName).toList()),
+                           ((UmlClass) child).getOperations().stream().map(Operation::getName).toList()),
         () -> assertEquals(List.of("Nothing to redefine"), natives.headers()));
   }
 
@@ -1957,9 +1959,9 @@ final class MainWindowTest {
   @Test
   @DisplayName("Menus: the selection is aligned, brought to the front and zoomed from the menus")
   void testArrangeMenus(final FxRobot robot) throws Exception {
-    final ClassModel model = new ClassModel();
-    final ClassEntity a = new ClassEntity(model.nextId(), "A");
-    final ClassEntity b = new ClassEntity(model.nextId(), "B");
+    final UmlModel model = new UmlModel();
+    final UmlClass a = new UmlClass(model.nextId(), "A");
+    final UmlClass b = new UmlClass(model.nextId(), "B");
     opened(robot, project(List.of(a, b), List.of()), "Arranged.slyum");
     final DiagramView view = view(robot);
     robot.interact(() -> {

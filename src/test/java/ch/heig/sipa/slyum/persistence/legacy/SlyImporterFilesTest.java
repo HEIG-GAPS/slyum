@@ -2,9 +2,9 @@ package ch.heig.sipa.slyum.persistence.legacy;
 
 import ch.heig.sipa.slyum.model.project.Diagram;
 import ch.heig.sipa.slyum.model.project.Project;
-import ch.heig.sipa.slyum.model.uml.Entity;
+import ch.heig.sipa.slyum.model.uml.Classifier;
 import ch.heig.sipa.slyum.model.uml.Multi;
-import ch.heig.sipa.slyum.model.uml.UmlElement;
+import ch.heig.sipa.slyum.model.uml.Element;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -63,13 +63,13 @@ final class SlyImporterFilesTest {
     final List<Diagram> diagrams = project.getDiagrams();
     assertAll(
         () -> assertFalse(diagrams.isEmpty(), "diagrams"),
-        () -> assertFalse(project.getModel().getEntities().isEmpty(), "classifiers"),
+        () -> assertFalse(project.getModel().getClassifiers().isEmpty(), "classifiers"),
         () -> assertTrue(diagrams.stream().allMatch(diagram -> diagram.getNodes().keySet().stream()
-            .allMatch(id -> project.getModel().find(id).filter(Entity.class::isInstance).isPresent())), "nodes"),
+            .allMatch(id -> project.getModel().find(id).filter(Classifier.class::isInstance).isPresent())), "nodes"),
         () -> assertTrue(diagrams.stream().allMatch(diagram -> diagram.getEdges().keySet().stream()
-            .allMatch(id -> project.getModel().find(id).isPresent())), "edges"),
+            .allMatch(id -> project.getModel().find(Math.abs(id)).isPresent())), "edges"),
         () -> assertTrue(diagrams.stream().allMatch(diagram -> diagram.getMultis().keySet().stream()
-            .allMatch(id -> project.getModel().find(id).map(UmlElement.class::cast)
+            .allMatch(id -> project.getModel().find(id).map(Element.class::cast)
                                    .filter(Multi.class::isInstance).isPresent())), "n-ary associations"));
   }
 

@@ -17,9 +17,9 @@ import ch.heig.sipa.slyum.model.project.Note;
 import ch.heig.sipa.slyum.model.project.DiagramType;
 import ch.heig.sipa.slyum.model.project.Project;
 import ch.heig.sipa.slyum.model.project.ZOrder;
-import ch.heig.sipa.slyum.model.uml.Method;
+import ch.heig.sipa.slyum.model.uml.Operation;
 import ch.heig.sipa.slyum.model.uml.ModelException;
-import ch.heig.sipa.slyum.model.uml.UmlElement;
+import ch.heig.sipa.slyum.model.uml.Element;
 import ch.heig.sipa.slyum.persistence.ProjectFormat;
 import ch.heig.sipa.slyum.persistence.Drawing;
 import ch.heig.sipa.slyum.persistence.Settings;
@@ -136,13 +136,13 @@ final class MainWindow {
   }
 
   /**
-   * A project read from its file, with the content of the file, kept to tell a real change of the file by another
-   * program from a mere change of its time.
+   * A project read from its file, with its format version and the corrections of its conversion, and the content of
+   * the file, kept to tell a real change of the file by another program from a mere change of its time.
    *
-   * @param project the project.
+   * @param loaded the project, its format version and the corrections of its conversion.
    * @param content the bytes of the file, read-only.
    */
-  private record Opened(Project project, ByteBuffer content) {
+  private record Opened(ProjectFormat.Loaded loaded, ByteBuffer content) {
   }
 
   /** The window. */
@@ -1007,6 +1007,7 @@ final class MainWindow {
     if (tabs.getTabs().isEmpty() && !project.getDiagrams().isEmpty()) {
       openDiagram(project.getDiagrams().getFirst());
     }
+    project.getSelectedDiagram().filter(Diagram::isOpen).ifPresent(this::openDiagram);
     tree.show(project);
     selectionChanged();
   }
@@ -1154,7 +1155,7 @@ final class MainWindow {
    * Shows the properties of the selection of the current view.
    */
   private void selectionChanged() {
-    final List<UmlElement> selection = view().map(DiagramView::selectedElements).orElse(List.of());
+    final List<Element> selection = view().map(DiagramView::selectedElements).orElse(List.of());
     properties.show(session.project(), view().map(DiagramView::diagram).orElse(null), selection);
     diagramCommands.label(renameDiagramItem, deleteDiagramItem);
     updateZoom();
@@ -1230,7 +1231,7 @@ final class MainWindow {
       if (element instanceof Note note) {
         view.revealNote(note.id());
       } else {
-        view.reveal(((UmlElement) element).getId());
+        view.reveal(((Element) element).getId());
       }
     });
   }
@@ -1328,7 +1329,8 @@ final class MainWindow {
   }
 
   /**
-   * Opens a project file or a file of Slyum 5.x in place of the current project.
+   * Opens a project file or a file of Slyum 5.x in place of the current project; a project file of an older format
+   * version is converted once the user accepts it, its corrections listed.
    *
    * @param file the file.
    */
@@ -1338,13 +1340,15 @@ final class MainWindow {
       return;
     }
     loading.show(messages.get("loading.open", file.getFileName().toString()));
-    worker.submit(() -> {
-      final Project project = ProjectFormat.open(file);
-      return new Opened(project, KnownFile.contentOf(file));
-    }, opened -> {
-      setSession(new Session(opened.project(), file, null));
+    worker.submit(() -> new Opened(ProjectFormat.load(file), KnownFile.contentOf(file)), opened -> {
+      loading.hide();
+      if (opened.loaded().converted() && !dialogs.confirm("convertAlpha", file.getFileName().toString())) {
+        return;
+      }
+      setSession(new Session(opened.loaded().project(), file, null));
       known.known(file, opened.content());
       remember(file);
+      showNotices(opened.loaded().notices());
     }, loading::hide);
   }
 
@@ -1370,22 +1374,20 @@ final class MainWindow {
       setSession(new Session(result.project(), null, file));
       loading.hide();
       notice("convert.done", ((Path) done[1]).getFileName().toString());
-      if (!result.notices().isEmpty()) {
-        dialogs.information("convert.notices", describe(result.notices()));
-      }
+      showNotices(result.notices());
     }, loading::hide);
   }
 
   /**
-   * Describes the corrections of an import for the user.
+   * Shows the corrections of the conversion of an older file, one line per correction, if there are any.
    *
    * @param notices the corrections.
-   *
-   * @return one line per correction.
    */
-  private String describe(final List<Notice> notices) {
-    return notices.stream().map(notice -> messages.get("notice." + notice.kind().name(), notice.subject()))
-                  .collect(Collectors.joining("\n"));
+  private void showNotices(final List<Notice> notices) {
+    if (!notices.isEmpty()) {
+      dialogs.information("convert.notices", notices.stream().map(notice -> messages.get(
+          "notice." + notice.kind().name(), notice.arguments())).collect(Collectors.joining("\n")));
+    }
   }
 
   /**
@@ -1518,7 +1520,9 @@ final class MainWindow {
    * @param proceed the action, not run if the user cancels or the save fails.
    */
   private void whenClosable(final Runnable proceed) {
+    session.project().setSelectedDiagram(view().map(DiagramView::diagram).orElse(null));
     if (!session.isModified()) {
+      rememberSelectedDiagram();
       proceed.run();
       return;
     }
@@ -1537,8 +1541,27 @@ final class MainWindow {
     if (answer.get() == save) {
       save(proceed);
     } else {
+      rememberSelectedDiagram();
       proceed.run();
     }
+  }
+
+  /**
+   * Writes silently the diagram in front into the file of the project, so that the project opens again on it
+   * (decided by the maintainer on 2026-12-11), without the changes abandoned: the file is read again, its diagram of
+   * the same name selected, and it is saved again in the background when the selection changes. Nothing happens for a
+   * project never saved, a file of an older format version (never converted without the user), a file that cannot be
+   * written or a failure, which nothing shows. The content written is known, so that it is not taken for a change by
+   * another program when the project stays open (the next file refused or not readable).
+   */
+  private void rememberSelectedDiagram() {
+    final Path file = session.file();
+    final String name = view().map(view -> view.diagram().getName()).orElse(null);
+    if (file == null || name == null || !Files.isWritable(file)) {
+      return;
+    }
+    worker.submit(() -> SelectedDiagram.write(file, name), written -> written.ifPresent(
+        contents -> known.rewritten(file, contents.before(), contents.after())));
   }
 
   /**
@@ -1744,7 +1767,7 @@ final class MainWindow {
    *
    * @throws java.io.IOException if the file cannot be written.
    */
-  private static void writeAtomically(final Path file, final byte[] bytes) throws IOException {
+  static void writeAtomically(final Path file, final byte[] bytes) throws IOException {
     final Path temporary = Files.createTempFile(file.toAbsolutePath().getParent(), ".slyum-", ".tmp");
     try {
       Files.write(temporary, bytes);
@@ -1858,7 +1881,7 @@ final class MainWindow {
    *
    * @return the operations chosen, or nothing if the user cancelled or there is nothing to choose.
    */
-  private Optional<List<Method>> chooseOverrides(final List<Overrides.Candidate> candidates) {
+  private Optional<List<Operation>> chooseOverrides(final List<Overrides.Candidate> candidates) {
     if (candidates.isEmpty()) {
       dialogs.information("overrides.none");
       return Optional.empty();
@@ -1868,19 +1891,19 @@ final class MainWindow {
     content.setId("overrides");
     final List<CheckBox> boxes = new ArrayList<>();
     for (final Overrides.Candidate candidate : candidates) {
-      final Method method = candidate.method();
+      final Operation operation = candidate.operation();
       final CheckBox box = new CheckBox(messages.get(
-          method.isAbstract() ? "overrides.item.abstract" : "overrides.item", candidate.owner().getName(),
-          method.toEditText()));
+          operation.isAbstract() ? "overrides.item.abstract" : "overrides.item", candidate.owner().getName(),
+          operation.toEditText()));
       box.setSelected(candidate.present());
-      box.setUserData(method);
+      box.setUserData(operation);
       boxes.add(box);
     }
     content.getChildren().addAll(boxes);
     if (!dialogs.panel("overrides.title", new ScrollPane(content), "overrides.action")) {
       return Optional.empty();
     }
-    return Optional.of(boxes.stream().filter(CheckBox::isSelected).map(box -> (Method) box.getUserData()).toList());
+    return Optional.of(boxes.stream().filter(CheckBox::isSelected).map(box -> (Operation) box.getUserData()).toList());
   }
 
   // *******************************************************************************************************************

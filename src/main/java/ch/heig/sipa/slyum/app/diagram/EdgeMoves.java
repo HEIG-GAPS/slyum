@@ -5,12 +5,11 @@ import ch.heig.sipa.slyum.geometry.Rectangle;
 import ch.heig.sipa.slyum.model.project.Diagram;
 import ch.heig.sipa.slyum.model.project.EdgeLayout;
 import ch.heig.sipa.slyum.model.uml.AssociationClass;
-import ch.heig.sipa.slyum.model.uml.ClassModel;
+import ch.heig.sipa.slyum.model.uml.UmlModel;
 import ch.heig.sipa.slyum.model.uml.Multi;
-import ch.heig.sipa.slyum.model.uml.Relation;
-import ch.heig.sipa.slyum.model.uml.UmlElement;
+import ch.heig.sipa.slyum.model.uml.Relationship;
 import ch.heig.sipa.slyum.render.uml.ClassDiagramFigures;
-import ch.heig.sipa.slyum.render.uml.EntityFigure;
+import ch.heig.sipa.slyum.render.uml.ClassifierFigure;
 import ch.heig.sipa.slyum.render.uml.LinkFigure;
 
 import java.util.ArrayList;
@@ -65,22 +64,54 @@ final class EdgeMoves {
   }
 
   /**
-   * Tells whether the first end of a link follows the moved classifiers: the source of a relation, or the association
-   * of an association class when both ends of the association moved, its line then moving as a whole (otherwise the
-   * diagram projects the end of the dashed line on the association again, which keeps it in place when the
-   * association moves along its own direction).
+   * Tells whether the first end of a link follows the moved classifiers: the source of a relation or of the
+   * association of an association class; for the dashed line of an association class ({@link Diagram#classLineKey}),
+   * its association when both its ends moved, its line then moving as a whole (otherwise the diagram projects the end
+   * of the dashed line on the association again, which keeps it in place when the association moves along its own
+   * direction).
    *
    * @param model the model of the diagram.
-   * @param element the element of the link: a relation, or an association class for its dashed line.
+   * @param key the key of the link in the diagram.
    * @param moved the identifiers of the classifiers and diamonds moved.
    *
    * @return {@code true} if the first end of the link moves with the classifiers.
    */
-  static boolean firstEndMoved(final ClassModel model, final UmlElement element, final Set<Integer> moved) {
-    if (element instanceof AssociationClass associationClass) {
-      return followsMoved(model, associationClass.getAssociation().getId(), moved);
+  static boolean firstEndMoved(final UmlModel model, final int key, final Set<Integer> moved) {
+    if (key < 0) {
+      return relationOf(model, -key).filter(relation -> bothEndsMoved(relation, moved)).isPresent();
     }
-    return element instanceof Relation relation && moved.contains(relation.getSource().getId());
+    return relationOf(model, key).filter(relation -> moved.contains(relation.getSource().getId())).isPresent();
+  }
+
+  /**
+   * Tells whether the last end of a link follows the moved classifiers: the target of a relation or of the association
+   * of an association class; the class of the dashed line of an association class.
+   *
+   * @param model the model of the diagram.
+   * @param key the key of the link in the diagram.
+   * @param moved the identifiers of the classifiers and diamonds moved.
+   *
+   * @return {@code true} if the last end of the link moves with the classifiers.
+   */
+  static boolean lastEndMoved(final UmlModel model, final int key, final Set<Integer> moved) {
+    if (key < 0) {
+      return moved.contains(-key);
+    }
+    return relationOf(model, key).filter(relation -> moved.contains(relation.getTarget().getId())).isPresent();
+  }
+
+  /**
+   * Returns the relation drawn by a link: a relation, or the association of an association class.
+   *
+   * @param model the model of the diagram.
+   * @param id the identifier of the element.
+   *
+   * @return the relation, or nothing for another element.
+   */
+  static Optional<Relationship> relationOf(final UmlModel model, final int id) {
+    return model.find(id).map(element -> element instanceof AssociationClass associationClass
+        ? associationClass.getAssociation() : element).filter(Relationship.class::isInstance)
+                .map(Relationship.class::cast);
   }
 
   /**
@@ -93,22 +124,21 @@ final class EdgeMoves {
    *
    * @return {@code true} if the element moves.
    */
-  static boolean followsMoved(final ClassModel model, final int id, final Set<Integer> moved) {
-    return moved.contains(id)
-        || (model.find(id).orElse(null) instanceof Relation relation && bothEndsMoved(relation, moved));
+  static boolean followsMoved(final UmlModel model, final int id, final Set<Integer> moved) {
+    return moved.contains(id) || relationOf(model, id).filter(relation -> bothEndsMoved(relation, moved)).isPresent();
   }
 
   /**
    * Tells whether a relation, not an n-ary association, has both its ends moved, its line then moving as a whole.
    *
-   * @param relation the relation.
+   * @param relationship the relation.
    * @param moved the identifiers of the classifiers and diamonds moved.
    *
    * @return {@code true} if it is not a {@link Multi} and both its ends are moved.
    */
-  private static boolean bothEndsMoved(final Relation relation, final Set<Integer> moved) {
-    return !(relation instanceof Multi) && moved.contains(relation.getSource().getId())
-           && moved.contains(relation.getTarget().getId());
+  private static boolean bothEndsMoved(final Relationship relationship, final Set<Integer> moved) {
+    return !(relationship instanceof Multi) && moved.contains(relationship.getSource().getId())
+           && moved.contains(relationship.getTarget().getId());
   }
 
   /**
@@ -242,22 +272,22 @@ final class EdgeMoves {
    *     (a rectangle of size zero) and the classifier of an association class; the note and the element of the line
    *     of a note (a rectangle of size zero at its last point for a link). The line is drawn, so are its ends.
    */
-  static Rectangle[] nodesOf(final ClassDiagramFigures figures, final Diagram diagram, final ClassModel model,
+  static Rectangle[] nodesOf(final ClassDiagramFigures figures, final Diagram diagram, final UmlModel model,
                              final Selected line, final LinkFigure link) {
-    final Map<Integer, EntityFigure> entities = figures.entities();
+    final Map<Integer, ClassifierFigure> entities = figures.entities();
     if (line.is(Selected.Kind.NOTE_LINE)) {
       final int target = diagram.getNotes().get(line.note()).links().get(line.link()).elementId();
-      final Rectangle element = Optional.ofNullable(entities.get(target)).map(EntityFigure::bounds)
+      final Rectangle element = Optional.ofNullable(entities.get(target)).map(ClassifierFigure::bounds)
                                         .or(() -> Optional.ofNullable(figures.diamonds().get(target)))
                                         .orElseGet(() -> around(link.points().getLast()));
       return new Rectangle[] {figures.notes().get(line.note()).bounds(), element};
     }
     if (line.is(Selected.Kind.LINE)) {
-      return new Rectangle[] {around(link.points().getFirst()), entities.get(line.id()).bounds()};
+      return new Rectangle[] {around(link.points().getFirst()), entities.get(-line.id()).bounds()};
     }
-    final Relation relation = (Relation) model.find(line.id()).orElseThrow();
-    return new Rectangle[] {entities.get(relation.getSource().getId()).bounds(),
-                            entities.get(relation.getTarget().getId()).bounds()};
+    final Relationship relationship = relationOf(model, line.id()).orElseThrow();
+    return new Rectangle[] {entities.get(relationship.getSource().getId()).bounds(),
+                            entities.get(relationship.getTarget().getId()).bounds()};
   }
 
   /**

@@ -6,18 +6,19 @@ import ch.heig.sipa.slyum.model.project.Diagram;
 import ch.heig.sipa.slyum.model.project.NodeLayout;
 import ch.heig.sipa.slyum.model.project.Project;
 import ch.heig.sipa.slyum.model.uml.AggregationKind;
-import ch.heig.sipa.slyum.model.uml.Attribute;
+import ch.heig.sipa.slyum.model.uml.AssociationClass;
+import ch.heig.sipa.slyum.model.uml.Property;
 import ch.heig.sipa.slyum.model.uml.Binary;
-import ch.heig.sipa.slyum.model.uml.ClassEntity;
-import ch.heig.sipa.slyum.model.uml.ClassModel;
+import ch.heig.sipa.slyum.model.uml.UmlClass;
+import ch.heig.sipa.slyum.model.uml.UmlModel;
 import ch.heig.sipa.slyum.model.uml.Dependency;
-import ch.heig.sipa.slyum.model.uml.Entity;
-import ch.heig.sipa.slyum.model.uml.EntityDisplay;
-import ch.heig.sipa.slyum.model.uml.EnumEntity;
-import ch.heig.sipa.slyum.model.uml.EnumValue;
-import ch.heig.sipa.slyum.model.uml.Inheritance;
-import ch.heig.sipa.slyum.model.uml.InterfaceEntity;
-import ch.heig.sipa.slyum.model.uml.Method;
+import ch.heig.sipa.slyum.model.uml.Classifier;
+import ch.heig.sipa.slyum.model.uml.ClassifierDisplay;
+import ch.heig.sipa.slyum.model.uml.Enumeration;
+import ch.heig.sipa.slyum.model.uml.EnumerationLiteral;
+import ch.heig.sipa.slyum.model.uml.Generalization;
+import ch.heig.sipa.slyum.model.uml.Interface;
+import ch.heig.sipa.slyum.model.uml.Operation;
 import ch.heig.sipa.slyum.model.uml.ModelListener;
 import ch.heig.sipa.slyum.model.uml.Multi;
 import ch.heig.sipa.slyum.model.uml.Multiplicity;
@@ -25,7 +26,7 @@ import ch.heig.sipa.slyum.model.uml.Navigation;
 import ch.heig.sipa.slyum.model.uml.Parameter;
 import ch.heig.sipa.slyum.model.uml.ParametersView;
 import ch.heig.sipa.slyum.model.uml.Type;
-import ch.heig.sipa.slyum.model.uml.UmlElement;
+import ch.heig.sipa.slyum.model.uml.Element;
 import ch.heig.sipa.slyum.model.uml.ViewEntity;
 import ch.heig.sipa.slyum.model.uml.Visibility;
 import javafx.event.ActionEvent;
@@ -121,7 +122,7 @@ final class PropertiesPanelTest {
    *
    * @return the controls of the form, in their order.
    */
-  private List<Node> show(final FxRobot robot, final Project project, final List<UmlElement> selection) {
+  private List<Node> show(final FxRobot robot, final Project project, final List<Element> selection) {
     robot.interact(() -> panel.show(project, project.getDiagrams().stream().findFirst().orElse(null), selection));
     return ((GridPane) panel.getContent()).getChildren();
   }
@@ -183,8 +184,8 @@ final class PropertiesPanelTest {
       boxes.getLast().setValue(null);
       checks.forEach(check -> check.setSelected(!check.isSelected()));
     });
-    final ClassModel model = project.getModel();
-    final ClassEntity a = new ClassEntity(model.nextId(), "A");
+    final UmlModel model = project.getModel();
+    final UmlClass a = new UmlClass(model.nextId(), "A");
     model.add(a);
     final String several = ((Label) show(robot, project, List.of(a, a)).getFirst()).getText();
     assertAll(
@@ -236,10 +237,10 @@ final class PropertiesPanelTest {
   @DisplayName("The form of a classifier edits its name, its visibility and its abstraction")
   void testEntity(final FxRobot robot) {
     final Project project = new Project("P");
-    final ClassModel model = project.getModel();
-    final ClassEntity a = new ClassEntity(model.nextId(), "A");
-    final InterfaceEntity i = new InterfaceEntity(model.nextId(), "I");
-    final EnumEntity e = new EnumEntity(model.nextId(), "E");
+    final UmlModel model = project.getModel();
+    final UmlClass a = new UmlClass(model.nextId(), "A");
+    final Interface i = new Interface(model.nextId(), "I");
+    final Enumeration e = new Enumeration(model.nextId(), "E");
     model.add(a);
     model.add(i);
     model.add(e);
@@ -273,14 +274,14 @@ final class PropertiesPanelTest {
   @DisplayName("The form of a class shown in a diagram chooses its compartments: the project's or one of four")
   void testCompartments(final FxRobot robot) {
     final Project project = new Project("P");
-    final ClassModel model = project.getModel();
+    final UmlModel model = project.getModel();
     final Diagram diagram = project.addDiagram(new Diagram("Domain"));
-    final ClassEntity a = new ClassEntity(model.nextId(), "A");
-    final EnumEntity e = new EnumEntity(model.nextId(), "E");
+    final UmlClass a = new UmlClass(model.nextId(), "A");
+    final Enumeration e = new Enumeration(model.nextId(), "E");
     model.add(a);
     model.add(e);
-    diagram.putNode(a.getId(), new NodeLayout(new Rectangle(0, 0, 0, 0), Rgb.WHITE, EntityDisplay.DEFAULT));
-    diagram.putNode(e.getId(), new NodeLayout(new Rectangle(0, 0, 0, 0), Rgb.WHITE, EntityDisplay.DEFAULT));
+    diagram.putNode(a.getId(), new NodeLayout(new Rectangle(0, 0, 0, 0), Rgb.WHITE, ClassifierDisplay.DEFAULT));
+    diagram.putNode(e.getId(), new NodeLayout(new Rectangle(0, 0, 0, 0), Rgb.WHITE, ClassifierDisplay.DEFAULT));
     final List<Node> form = show(robot, project, List.of(a));
     @SuppressWarnings("unchecked")
     final ComboBox<Optional<ViewEntity>> compartments = all(form, ComboBox.class).getLast();
@@ -310,8 +311,8 @@ final class PropertiesPanelTest {
   @DisplayName("A choice cleared in the form changes nothing and records nothing")
   void testChoiceCleared(final FxRobot robot) {
     final Project project = new Project("P");
-    final ClassModel model = project.getModel();
-    final ClassEntity a = new ClassEntity(model.nextId(), "A");
+    final UmlModel model = project.getModel();
+    final UmlClass a = new UmlClass(model.nextId(), "A");
     model.add(a);
     final Visibility before = a.getVisibility();
     final List<Node> form = show(robot, project, List.of(a));
@@ -333,12 +334,12 @@ final class PropertiesPanelTest {
   @DisplayName("#84: a rename notifies the model once and records one action")
   void testRenameNotifiedOnce(final FxRobot robot) {
     final Project project = new Project("P");
-    final ClassModel model = project.getModel();
-    final ClassEntity a = model.add(new ClassEntity(model.nextId(), "A"));
-    final List<UmlElement> changes = new ArrayList<>();
+    final UmlModel model = project.getModel();
+    final UmlClass a = model.add(new UmlClass(model.nextId(), "A"));
+    final List<Element> changes = new ArrayList<>();
     model.addListener(new ModelListener() {
       @Override
-      public void elementChanged(final UmlElement element) {
+      public void elementChanged(final Element element) {
         changes.add(element);
       }
     });
@@ -363,9 +364,9 @@ final class PropertiesPanelTest {
   @DisplayName("Multiplicity: a cardinality is chosen or typed; a value rejected is shown as an error until corrected")
   void testBinary(final FxRobot robot) {
     final Project project = new Project("P");
-    final ClassModel model = project.getModel();
-    final ClassEntity a = new ClassEntity(model.nextId(), "A");
-    final ClassEntity b = new ClassEntity(model.nextId(), "B");
+    final UmlModel model = project.getModel();
+    final UmlClass a = new UmlClass(model.nextId(), "A");
+    final UmlClass b = new UmlClass(model.nextId(), "B");
     model.add(a);
     model.add(b);
     final Binary binary = new Binary(model.nextId(), AggregationKind.NONE, a, b);
@@ -399,17 +400,42 @@ final class PropertiesPanelTest {
     assertAll(
         () -> assertEquals("Unnamed relation", ((Label) form.getFirst()).getText()),
         () -> assertEquals("owns", title),
-        () -> assertEquals("owner", binary.getRoles().getFirst().getName()),
+        () -> assertEquals("owner", binary.getMemberEnds().getFirst().getName()),
         () -> assertEquals(List.of("1", "0..1", "0..*", "1..*"), offered),
         () -> assertTrue(first.isEditable()),
         () -> assertTrue(error),
         () -> assertFalse(first.getStyleClass().contains("error")),
-        () -> assertEquals("0..1", binary.getRoles().getFirst().getMultiplicity().toString()),
-        () -> assertEquals("2..5", binary.getRoles().getLast().getMultiplicity().toString()),
+        () -> assertEquals("0..1", binary.getMemberEnds().getFirst().getMultiplicity().toString()),
+        () -> assertEquals("2..5", binary.getMemberEnds().getLast().getMultiplicity().toString()),
         () -> assertEquals(AggregationKind.COMPOSITION, binary.getKind()),
         () -> assertEquals(Navigation.FIRST_TO_SECOND, binary.getNavigation()),
         () -> assertEquals(List.of("action.edit.role", "action.edit.multiplicity", "action.edit.multiplicity",
                                    "action.edit.properties", "action.edit.properties"), recorded));
+  }
+
+  /**
+   * The form of an association class is the one of a class followed by the fields of its association, but its name,
+   * the association class having one name: its kind, its navigability, its roles and their cardinalities.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Association class: its form edits the class and its association, with one name")
+  void testAssociationClass(final FxRobot robot) {
+    final Project project = new Project("P");
+    final UmlModel model = project.getModel();
+    final UmlClass a = model.add(new UmlClass(model.nextId(), "A"));
+    final UmlClass b = model.add(new UmlClass(model.nextId(), "B"));
+    final AssociationClass job = model.add(new AssociationClass(model.nextId(), "Job", a, b));
+    final List<Node> form = show(robot, project, List.of(job));
+    @SuppressWarnings("unchecked")
+    final ComboBox<Object> kind = all(form, ComboBox.class).stream().map(box -> (ComboBox<Object>) box)
+        .filter(box -> box.getValue() == AggregationKind.NONE).findFirst().orElseThrow();
+    robot.interact(() -> kind.setValue(AggregationKind.AGGREGATION));
+    assertAll(
+        () -> assertEquals("Job", ((Label) form.getFirst()).getText()),
+        () -> assertEquals(AggregationKind.AGGREGATION, job.getAssociation().getKind()),
+        () -> assertEquals(List.of("action.edit.properties"), recorded));
   }
 
   /**
@@ -423,9 +449,9 @@ final class PropertiesPanelTest {
   @DisplayName("Composition: a kind rejected by the model is shown as an error and the previous kind kept")
   void testKindRejected(final FxRobot robot) {
     final Project project = new Project("P");
-    final ClassModel model = project.getModel();
-    final ClassEntity a = model.add(new ClassEntity(model.nextId(), "A"));
-    final ClassEntity b = model.add(new ClassEntity(model.nextId(), "B"));
+    final UmlModel model = project.getModel();
+    final UmlClass a = model.add(new UmlClass(model.nextId(), "A"));
+    final UmlClass b = model.add(new UmlClass(model.nextId(), "B"));
     final Binary binary = model.add(new Binary(model.nextId(), AggregationKind.NONE, a, b));
     binary.getFirst().setMultiplicity(Multiplicity.ZERO_OR_MORE);
     final List<Node> form = show(robot, project, List.of(binary));
@@ -459,12 +485,12 @@ final class PropertiesPanelTest {
   @DisplayName("N-ary association: its form edits its name, and the role and the cardinality of each class")
   void testMulti(final FxRobot robot) {
     final Project project = new Project("P");
-    final ClassModel model = project.getModel();
-    final List<ClassEntity> classes = new ArrayList<>();
+    final UmlModel model = project.getModel();
+    final List<UmlClass> classes = new ArrayList<>();
     for (final String name : List.of("A", "B", "C")) {
-      classes.add(model.add(new ClassEntity(model.nextId(), name)));
+      classes.add(model.add(new UmlClass(model.nextId(), name)));
     }
-    final Multi multi = model.add(new Multi(model.nextId(), classes.stream().map(Entity.class::cast).toList()));
+    final Multi multi = model.add(new Multi(model.nextId(), classes.stream().map(Classifier.class::cast).toList()));
     final List<Node> form = show(robot, project, List.of(multi));
     final List<TextField> fields = all(form, TextField.class);
     enter(robot, fields.getFirst(), "sale");
@@ -479,8 +505,8 @@ final class PropertiesPanelTest {
         () -> assertEquals(1 + classes.size(), fields.size()),
         () -> assertEquals(classes.size(), all(form, ComboBox.class).size()),
         () -> assertEquals("sale", multi.getName()),
-        () -> assertEquals("buyer", multi.getRoles().get(1).getName()),
-        () -> assertEquals("0..*", multi.getRoles().get(2).getMultiplicity().toString()),
+        () -> assertEquals("buyer", multi.getMemberEnds().get(1).getName()),
+        () -> assertEquals("0..*", multi.getMemberEnds().get(2).getMultiplicity().toString()),
         () -> assertEquals(List.of("action.rename", "action.edit.role", "action.edit.multiplicity"), recorded));
   }
 
@@ -493,19 +519,20 @@ final class PropertiesPanelTest {
   @DisplayName("The form of a dependency edits its label; a generalization shows its name")
   void testOtherRelations(final FxRobot robot) {
     final Project project = new Project("P");
-    final ClassModel model = project.getModel();
-    final ClassEntity a = new ClassEntity(model.nextId(), "A");
-    final ClassEntity b = new ClassEntity(model.nextId(), "B");
+    final UmlModel model = project.getModel();
+    final UmlClass a = new UmlClass(model.nextId(), "A");
+    final UmlClass b = new UmlClass(model.nextId(), "B");
     model.add(a);
     model.add(b);
     final Dependency dependency = new Dependency(model.nextId(), a, b);
-    final Inheritance inheritance = new Inheritance(model.nextId(), a, b);
+    final Generalization generalization = new Generalization(model.nextId(), a, b);
     model.add(dependency);
-    model.add(inheritance);
+    model.add(generalization);
     enter(robot, all(show(robot, project, List.of(dependency)), TextField.class).getFirst(), "create");
-    final List<Node> form = show(robot, project, List.of(inheritance));
+    final List<Node> form = show(robot, project, List.of(generalization));
     assertAll(
-        () -> assertEquals("create", dependency.getLabel()),
+        () -> assertEquals("«Create»",
+                           model.find(dependency.getId(), Dependency.class).orElseThrow().getLabel()),
         () -> assertEquals(1, form.size()),
         () -> assertEquals(List.of("action.rename"), recorded));
   }
@@ -725,11 +752,11 @@ final class PropertiesPanelTest {
   @DisplayName("Attributes: added, edited in their cells, moved and removed through the model, each change recorded")
   void testAttributes(final FxRobot robot) {
     final Project project = new Project("P");
-    final ClassModel model = project.getModel();
-    final ClassEntity a = new ClassEntity(model.nextId(), "A");
+    final UmlModel model = project.getModel();
+    final UmlClass a = new UmlClass(model.nextId(), "A");
     model.add(a);
     show(robot, project, List.of(a));
-    final TableView<Attribute> table = table("attributes");
+    final TableView<Property> table = table("attributes");
     final boolean empty = button("attributes-up").isDisabled() && button("attributes-down").isDisabled()
                           && button("attributes-remove").isDisabled();
     click(robot, "attributes-add");
@@ -754,11 +781,11 @@ final class PropertiesPanelTest {
     select(robot, table, 1);
     final boolean last = !button("attributes-up").isDisabled() && button("attributes-down").isDisabled();
     click(robot, "attributes-up");
-    final List<String> up = a.getAttributes().stream().map(Attribute::getName).toList();
+    final List<String> up = a.getAttributes().stream().map(Property::getName).toList();
     final int upSelected = table.getSelectionModel().getSelectedIndex();
     click(robot, "attributes-down");
     click(robot, "attributes-remove");
-    final Attribute x = a.getAttributes().getFirst();
+    final Property x = a.getAttributes().getFirst();
     assertAll(
         () -> assertTrue(empty),
         () -> assertTrue(stillEditing),
@@ -772,7 +799,7 @@ final class PropertiesPanelTest {
         () -> assertEquals("x", x.getName()),
         () -> assertEquals("double", x.getType().text()),
         () -> assertEquals(Visibility.PUBLIC, x.getVisibility()),
-        () -> assertTrue(x.isConstant()),
+        () -> assertTrue(x.isReadOnly()),
         () -> assertTrue(x.isStatic()),
         () -> assertEquals(List.of("action.add.attribute", "action.edit.attribute", "action.add.attribute",
                                    "action.edit.attribute", "action.edit.attribute", "action.edit.attribute",
@@ -791,11 +818,11 @@ final class PropertiesPanelTest {
   @DisplayName("Operations and parameters: edited in their tables; an abstract operation needs an abstract class")
   void testMethods(final FxRobot robot) {
     final Project project = new Project("P");
-    final ClassModel model = project.getModel();
-    final ClassEntity a = new ClassEntity(model.nextId(), "A");
+    final UmlModel model = project.getModel();
+    final UmlClass a = new UmlClass(model.nextId(), "A");
     model.add(a);
     show(robot, project, List.of(a));
-    final TableView<Method> methods = table("methods");
+    final TableView<Operation> methods = table("methods");
     final TableView<Parameter> parameters = table("parameters");
     final boolean noOperation = button("parameters-add").isDisabled();
     click(robot, "methods-add");
@@ -824,12 +851,12 @@ final class PropertiesPanelTest {
     final boolean parameterError = inError(parameters);
     select(robot, parameters, 1);
     click(robot, "parameters-up");
-    final String moved = a.getMethods().get(1).getParameters().getFirst().name();
+    final String moved = a.getOperations().get(1).getParameters().getFirst().name();
     click(robot, "parameters-down");
     click(robot, "parameters-remove");
     select(robot, methods, 0);
     click(robot, "methods-remove");
-    final Method run = a.getMethods().getFirst();
+    final Operation run = a.getOperations().getFirst();
     assertAll(
         () -> assertTrue(noOperation),
         () -> assertEquals("run", next),
@@ -837,7 +864,7 @@ final class PropertiesPanelTest {
         () -> assertTrue(error),
         () -> assertTrue(parameterError),
         () -> assertEquals("q", moved),
-        () -> assertEquals(1, a.getMethods().size()),
+        () -> assertEquals(1, a.getOperations().size()),
         () -> assertEquals("run", run.getName()),
         () -> assertEquals("int", run.getReturnType().text()),
         () -> assertEquals(Visibility.PROTECTED, run.getVisibility()),
@@ -861,18 +888,18 @@ final class PropertiesPanelTest {
   @DisplayName("Interface: its attributes are static and its operations abstract, not editable")
   void testInterface(final FxRobot robot) {
     final Project project = new Project("P");
-    final ClassModel model = project.getModel();
-    final InterfaceEntity i = new InterfaceEntity(model.nextId(), "I");
+    final UmlModel model = project.getModel();
+    final Interface i = new Interface(model.nextId(), "I");
     model.add(i);
     show(robot, project, List.of(i));
     click(robot, "attributes-add");
     click(robot, "methods-add");
-    final TableView<Attribute> attributes = table("attributes");
-    final TableView<Method> methods = table("methods");
+    final TableView<Property> attributes = table("attributes");
+    final TableView<Operation> methods = table("methods");
     assertAll(
         () -> assertNull(button("methods-constructor")),
         () -> assertTrue(i.getAttributes().getFirst().isStatic()),
-        () -> assertTrue(i.getMethods().getFirst().isAbstract()),
+        () -> assertTrue(i.getOperations().getFirst().isAbstract()),
         () -> assertTrue(flagDisabled(robot, attributes, 0, STATIC)),
         () -> assertFalse(flagDisabled(robot, attributes, 0, THIRD_FLAG)),
         () -> assertTrue(flagDisabled(robot, methods, 0, THIRD_FLAG)),
@@ -888,11 +915,11 @@ final class PropertiesPanelTest {
   @DisplayName("Enumeration: its literals are added, edited, moved and removed in their table")
   void testValues(final FxRobot robot) {
     final Project project = new Project("P");
-    final ClassModel model = project.getModel();
-    final EnumEntity e = new EnumEntity(model.nextId(), "E");
+    final UmlModel model = project.getModel();
+    final Enumeration e = new Enumeration(model.nextId(), "E");
     model.add(e);
     show(robot, project, List.of(e));
-    final TableView<EnumValue> table = table("values");
+    final TableView<EnumerationLiteral> table = table("values");
     click(robot, "values-add");
     enter(robot, editing(robot, table), "RED");
     click(robot, "values-add");
@@ -906,7 +933,7 @@ final class PropertiesPanelTest {
     click(robot, "values-remove");
     assertAll(
         () -> assertTrue(error),
-        () -> assertEquals(List.of("RED"), e.getValues().stream().map(EnumValue::getValue).toList()),
+        () -> assertEquals(List.of("RED"), e.getLiterals().stream().map(EnumerationLiteral::getName).toList()),
         () -> assertEquals(List.of("action.add.value", "action.edit.value", "action.add.value",
                                    "action.edit.value", "action.move", "action.move", "action.delete"),
                            recorded));
@@ -921,16 +948,16 @@ final class PropertiesPanelTest {
   @DisplayName("Enumeration: Shift+Tab on the first literal validates it and edits no other cell")
   void testShiftTabOnFirst(final FxRobot robot) {
     final Project project = new Project("P");
-    final ClassModel model = project.getModel();
-    final EnumEntity e = new EnumEntity(model.nextId(), "E");
-    e.addValue(new EnumValue("RED"));
+    final UmlModel model = project.getModel();
+    final Enumeration e = new Enumeration(model.nextId(), "E");
+    e.addLiteral(new EnumerationLiteral("RED"));
     model.add(e);
     show(robot, project, List.of(e));
-    final TableView<EnumValue> table = table("values");
+    final TableView<EnumerationLiteral> table = table("values");
     press(robot, edit(robot, table, 0, 0), "BLUE", KeyCode.TAB, true);
     layout(robot, table);
     assertAll(
-        () -> assertEquals("BLUE", e.getValues().getFirst().getValue()),
+        () -> assertEquals("BLUE", e.getLiterals().getFirst().getName()),
         () -> assertTrue(cells(table).noneMatch(TableCell::isEditing)));
   }
 
@@ -943,12 +970,12 @@ final class PropertiesPanelTest {
   @DisplayName("Operations: the return type of a constructor is not edited")
   void testConstructorTypeNotEdited(final FxRobot robot) {
     final Project project = new Project("P");
-    final ClassModel model = project.getModel();
-    final ClassEntity a = new ClassEntity(model.nextId(), "A");
-    a.addMethod(Method.constructor("A", Visibility.PUBLIC));
+    final UmlModel model = project.getModel();
+    final UmlClass a = new UmlClass(model.nextId(), "A");
+    a.addOperation(Operation.constructor("A", Visibility.PUBLIC));
     model.add(a);
     show(robot, project, List.of(a));
-    final TableView<Method> methods = table("methods");
+    final TableView<Operation> methods = table("methods");
     layout(robot, methods);
     robot.interact(() -> startEdit(methods, 0, 1));
     layout(robot, methods);
@@ -965,14 +992,14 @@ final class PropertiesPanelTest {
   @DisplayName("Members: Duplicate inserts a copy of the selected member after it, as Slyum 5.x")
   void testDuplicate(final FxRobot robot) {
     final Project project = new Project("P");
-    final ClassModel model = project.getModel();
-    final ClassEntity a = new ClassEntity(model.nextId(), "A");
-    a.addAttribute(new Attribute("x", new Type("int")));
-    a.addAttribute(new Attribute("y", new Type("int")));
-    a.addMethod(new Method("run", Type.VOID, Visibility.PUBLIC));
-    final EnumEntity e = new EnumEntity(model.nextId(), "E");
-    e.addValue(new EnumValue("RED"));
-    e.addValue(new EnumValue("GREEN"));
+    final UmlModel model = project.getModel();
+    final UmlClass a = new UmlClass(model.nextId(), "A");
+    a.addAttribute(new Property("x", new Type("int")));
+    a.addAttribute(new Property("y", new Type("int")));
+    a.addOperation(new Operation("run", Type.VOID, Visibility.PUBLIC));
+    final Enumeration e = new Enumeration(model.nextId(), "E");
+    e.addLiteral(new EnumerationLiteral("RED"));
+    e.addLiteral(new EnumerationLiteral("GREEN"));
     model.add(a);
     model.add(e);
     show(robot, project, List.of(a));
@@ -989,11 +1016,12 @@ final class PropertiesPanelTest {
     assertAll(
         () -> assertTrue(disabled),
         () -> assertTrue(noParameter),
-        () -> assertEquals(List.of("x", "x", "y"), a.getAttributes().stream().map(Attribute::getName).toList()),
+        () -> assertEquals(List.of("x", "x", "y"), a.getAttributes().stream().map(Property::getName).toList()),
         () -> assertNotSame(a.getAttributes().get(0), a.getAttributes().get(1)),
         () -> assertEquals(1, selectedCopy),
-        () -> assertEquals(List.of("run", "run"), a.getMethods().stream().map(Method::getName).toList()),
-        () -> assertEquals(List.of("RED", "RED", "GREEN"), e.getValues().stream().map(EnumValue::getValue).toList()),
+        () -> assertEquals(List.of("run", "run"), a.getOperations().stream().map(Operation::getName).toList()),
+        () -> assertEquals(List.of("RED", "RED", "GREEN"),
+                           e.getLiterals().stream().map(EnumerationLiteral::getName).toList()),
         () -> assertEquals(List.of("action.duplicate.member", "action.duplicate.member", "action.duplicate.member"),
                            recorded));
   }
@@ -1009,9 +1037,9 @@ final class PropertiesPanelTest {
   @DisplayName("Members: the selection, the focus and the edition survive the rebuild of the panel")
   void testRebuild(final FxRobot robot) {
     final Project project = new Project("P");
-    final ClassModel model = project.getModel();
-    final ClassEntity a = new ClassEntity(model.nextId(), "A");
-    final ClassEntity b = new ClassEntity(model.nextId(), "B");
+    final UmlModel model = project.getModel();
+    final UmlClass a = new UmlClass(model.nextId(), "A");
+    final UmlClass b = new UmlClass(model.nextId(), "B");
     model.add(a);
     model.add(b);
     rebuild = () -> panel.show(project, null, List.of(a));
@@ -1034,7 +1062,7 @@ final class PropertiesPanelTest {
     robot.interact(() -> a.removeAttribute(a.getAttributes().getLast()));
     show(robot, project, List.of(a));
     final int vanished = table("attributes").getSelectionModel().getSelectedIndex();
-    b.addAttribute(new Attribute("w", new Type("int")));
+    b.addAttribute(new Property("w", new Type("int")));
     rebuild = null;
     show(robot, project, List.of(b));
     final int otherSelected = table("attributes").getSelectionModel().getSelectedIndex();
@@ -1052,7 +1080,7 @@ final class PropertiesPanelTest {
         () -> assertEquals(-1, vanished),
         () -> assertEquals(-1, otherSelected),
         () -> assertEquals("v", b.getAttributes().getFirst().getName()),
-        () -> assertEquals(List.of("x"), a.getAttributes().stream().map(Attribute::getName).toList()));
+        () -> assertEquals(List.of("x"), a.getAttributes().stream().map(Property::getName).toList()));
   }
 
 }

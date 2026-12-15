@@ -2,7 +2,7 @@ package ch.heig.sipa.slyum.model.project;
 
 import ch.heig.sipa.slyum.geometry.Rectangle;
 import ch.heig.sipa.slyum.geometry.Rgb;
-import ch.heig.sipa.slyum.model.uml.EntityDisplay;
+import ch.heig.sipa.slyum.model.uml.ClassifierDisplay;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -20,7 +20,7 @@ final class NodeLayoutTest {
   /** The bounds of the node of the tests. */
   private static final Rectangle BOUNDS = new Rectangle(0, 0, SIZE, SIZE);
   /** The layout of the tests. */
-  private static final NodeLayout LAYOUT = new NodeLayout(BOUNDS, Rgb.WHITE, EntityDisplay.DEFAULT);
+  private static final NodeLayout LAYOUT = new NodeLayout(BOUNDS, Rgb.WHITE, ClassifierDisplay.DEFAULT);
 
   /**
    * Each copy changes a single value.
@@ -29,10 +29,10 @@ final class NodeLayoutTest {
   @DisplayName("Node layout: each copy changes a single value")
   void testWith() {
     final Rectangle moved = BOUNDS.translate(SIZE, SIZE);
-    final EntityDisplay hidden = new EntityDisplay(false, false, false, EntityDisplay.EnumValues.HIDE);
+    final ClassifierDisplay hidden = new ClassifierDisplay(false, false, false, ClassifierDisplay.EnumValues.HIDE);
     assertAll(
-        () -> assertEquals(new NodeLayout(moved, Rgb.WHITE, EntityDisplay.DEFAULT), LAYOUT.withBounds(moved)),
-        () -> assertEquals(new NodeLayout(BOUNDS, Rgb.BLACK, EntityDisplay.DEFAULT), LAYOUT.withColor(Rgb.BLACK)),
+        () -> assertEquals(new NodeLayout(moved, Rgb.WHITE, ClassifierDisplay.DEFAULT), LAYOUT.withBounds(moved)),
+        () -> assertEquals(new NodeLayout(BOUNDS, Rgb.BLACK, ClassifierDisplay.DEFAULT), LAYOUT.withColor(Rgb.BLACK)),
         () -> assertEquals(new NodeLayout(BOUNDS, Rgb.WHITE, hidden), LAYOUT.withDisplay(hidden)));
   }
 

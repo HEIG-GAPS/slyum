@@ -10,22 +10,23 @@ import ch.heig.sipa.slyum.model.project.NodeLayout;
 import ch.heig.sipa.slyum.model.project.Note;
 import ch.heig.sipa.slyum.model.project.Project;
 import ch.heig.sipa.slyum.model.project.ZOrder;
-import ch.heig.sipa.slyum.model.uml.Attribute;
+import ch.heig.sipa.slyum.model.uml.Property;
 import ch.heig.sipa.slyum.model.uml.Binary;
 import ch.heig.sipa.slyum.model.uml.Dependency;
-import ch.heig.sipa.slyum.model.uml.Entity;
-import ch.heig.sipa.slyum.model.uml.EnumEntity;
-import ch.heig.sipa.slyum.model.uml.EnumValue;
-import ch.heig.sipa.slyum.model.uml.Inheritance;
-import ch.heig.sipa.slyum.model.uml.InnerClass;
+import ch.heig.sipa.slyum.model.uml.Classifier;
+import ch.heig.sipa.slyum.model.uml.Enumeration;
+import ch.heig.sipa.slyum.model.uml.EnumerationLiteral;
+import ch.heig.sipa.slyum.model.uml.Generalization;
+import ch.heig.sipa.slyum.model.uml.Nesting;
 import ch.heig.sipa.slyum.model.uml.Member;
-import ch.heig.sipa.slyum.model.uml.Method;
+import ch.heig.sipa.slyum.model.uml.Operation;
 import ch.heig.sipa.slyum.model.uml.ModelException;
 import ch.heig.sipa.slyum.model.uml.Multi;
-import ch.heig.sipa.slyum.model.uml.Relation;
-import ch.heig.sipa.slyum.model.uml.SimpleEntity;
+import ch.heig.sipa.slyum.model.uml.Relationship;
+import ch.heig.sipa.slyum.model.uml.SimpleClassifier;
+import ch.heig.sipa.slyum.model.uml.Specialization;
 import ch.heig.sipa.slyum.model.uml.ViewEntity;
-import ch.heig.sipa.slyum.render.uml.EntityFigure;
+import ch.heig.sipa.slyum.render.uml.ClassifierFigure;
 import ch.heig.sipa.slyum.render.uml.LinkFigure;
 
 import java.util.ArrayList;
@@ -72,7 +73,7 @@ public final class SelectionActions {
   /** The view. */
   private final DiagramView view;
   /** Chooses the overrides and implementations of a generalization; by default, nothing is chosen. */
-  private Function<List<Overrides.Candidate>, Optional<List<Method>>> overridesChooser =
+  private Function<List<Overrides.Candidate>, Optional<List<Operation>>> overridesChooser =
       candidates -> Optional.empty();
 
   // *******************************************************************************************************************
@@ -99,10 +100,10 @@ public final class SelectionActions {
     final Project project = view.project();
     final Diagram diagram = view.diagram();
     for (final Selected selected : view.elements()) {
-      diagram.node(selected.id()).ifPresent(node -> project.getModel().find(selected.id())
-          .filter(Entity.class::isInstance).map(Entity.class::cast).ifPresent(entity -> diagram.putNode(
+      diagram.node(selected.id()).ifPresent(node -> project.getModel().find(selected.id(), Classifier.class)
+          .ifPresent(entity -> diagram.putNode(
               selected.id(), node.withBounds(node.bounds().resize(new Dimension(
-                  EntityFigure.preferredWidth(entity, node, project.getDisplay(), view.style(), view.measurer()),
+                  ClassifierFigure.preferredWidth(entity, node, project.getDisplay(), view.style(), view.measurer()),
                   node.bounds().height()))))));
     }
     view.recordAction("action.adjust.width");
@@ -118,7 +119,7 @@ public final class SelectionActions {
   public void showCompartments(final ViewEntity compartments) {
     final Diagram diagram = view.diagram();
     for (final Selected selected : view.elements()) {
-      if (view.project().getModel().find(selected.id()).orElse(null) instanceof SimpleEntity) {
+      if (view.project().getModel().find(selected.id()).orElse(null) instanceof SimpleClassifier) {
         diagram.node(selected.id()).ifPresent(node -> diagram.putNode(
             selected.id(), node.withDisplay(node.display().withCompartments(compartments))));
       }
@@ -304,24 +305,25 @@ public final class SelectionActions {
 
   /**
    * Reverses the selected relation, as "Change orientation" of Slyum 5.x: the classifiers of its ends are exchanged
-   * (a generalization, an inner class, a dependency, a binary association; an n-ary association has no direction),
+   * (a generalization, an inner class, a dependency, a binary association, the one of an association class; an
+   * n-ary association has no direction),
    * its route turned around and its labels placed again; a refusal of the model (an interface inheriting from a
    * class) is explained.
    */
   public void reverseSelection() {
-    final Optional<Relation> relation = view.elements().stream()
-                                            .map(selected -> view.project().getModel().find(selected.id()))
-                                            .flatMap(Optional::stream).filter(Relation.class::isInstance)
-                                            .map(Relation.class::cast).findFirst();
+    final Optional<Relationship> relation = view.elements().stream()
+                                            .map(selected -> EdgeMoves.relationOf(view.project().getModel(),
+                                                                                  selected.id()))
+                                            .flatMap(Optional::stream).findFirst();
     if (relation.isEmpty()) {
       return;
     }
     try {
       switch (relation.get()) {
-        case Inheritance inheritance -> inheritance.reverse();
+        case Generalization generalization -> generalization.reverse();
         case Binary binary -> binary.reverse();
         case Dependency dependency -> dependency.reverse();
-        case InnerClass inner -> inner.reverse();
+        case Nesting inner -> inner.reverse();
         case Multi _ -> {
           return;
         }
@@ -350,7 +352,7 @@ public final class SelectionActions {
         .orElse(Rectangle.EMPTY);
     final Rectangle bounds = Rectangle.of(view.snap(new Point(near.maxX() + NOTE_GAP, near.y())), NEW_NOTE);
     final List<Note.Link> link = List.of(new Note.Link(id, EdgeLayout.of(DiagramView.NEW_LINK_COLOR)));
-    final int index = view.diagram().addNote(new Note(view.project().nextNoteId(), "", bounds,
+    final int index = view.diagram().addNote(new Note(view.project().nextId(), "", bounds,
                                                       DiagramView.NEW_NOTE_COLOR, link));
     view.recordAction("action.add.note");
     view.selection().setAll(Selected.note(index));
@@ -403,15 +405,15 @@ public final class SelectionActions {
   /**
    * Moves a member of a classifier up or down among the members of its kind, records it.
    *
-   * @param entity the classifier.
+   * @param classifier the classifier.
    * @param member the attribute, the operation or the literal.
    * @param offset {@code -1} up, {@code 1} down.
    */
-  void moveMember(final Entity entity, final Member member, final int offset) {
+  void moveMember(final Classifier classifier, final Member member, final int offset) {
     switch (member) {
-      case Attribute attribute -> ((SimpleEntity) entity).moveAttribute(attribute, offset);
-      case Method method -> ((SimpleEntity) entity).moveMethod(method, offset);
-      case EnumValue value -> ((EnumEntity) entity).moveValue(value, offset);
+      case Property property -> ((SimpleClassifier) classifier).moveAttribute(property, offset);
+      case Operation operation -> ((SimpleClassifier) classifier).moveOperation(operation, offset);
+      case EnumerationLiteral value -> ((Enumeration) classifier).moveLiteral(value, offset);
     }
     view.recordAction("action.move.member");
   }
@@ -421,12 +423,12 @@ public final class SelectionActions {
    * {@link #setOverridesChooser} picks the operations, which are added to (or removed from) the child, and the change
    * is recorded.
    *
-   * @param inheritance the generalization.
+   * @param generalization the generalization.
    */
-  public void overrides(final Inheritance inheritance) {
-    final List<Overrides.Candidate> candidates = Overrides.of(view.project().getModel(), inheritance);
+  public void overrides(final Specialization generalization) {
+    final List<Overrides.Candidate> candidates = Overrides.of(view.project().getModel(), generalization);
     overridesChooser.apply(candidates).ifPresent(chosen -> {
-      if (Overrides.apply(inheritance.getChild(), candidates, chosen)) {
+      if (Overrides.apply(generalization.getSpecific(), candidates, chosen)) {
         view.recordAction("action.overrides");
       }
     });
@@ -437,7 +439,7 @@ public final class SelectionActions {
    */
   public void overridesOfSelection() {
     view.elements().stream().map(selected -> view.project().getModel().find(selected.id()))
-        .flatMap(Optional::stream).filter(Inheritance.class::isInstance).map(Inheritance.class::cast).findFirst()
+        .flatMap(Optional::stream).filter(Specialization.class::isInstance).map(Specialization.class::cast).findFirst()
         .ifPresent(this::overrides);
   }
 
@@ -447,7 +449,7 @@ public final class SelectionActions {
    *
    * @param chooser the chooser.
    */
-  public void setOverridesChooser(final Function<List<Overrides.Candidate>, Optional<List<Method>>> chooser) {
+  public void setOverridesChooser(final Function<List<Overrides.Candidate>, Optional<List<Operation>>> chooser) {
     overridesChooser = Objects.requireNonNull(chooser, "chooser");
   }
 

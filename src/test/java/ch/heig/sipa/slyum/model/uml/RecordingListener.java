@@ -24,7 +24,7 @@ final class RecordingListener implements ModelListener {
    * @param element the element added.
    */
   @Override
-  public void elementAdded(final UmlElement element) {
+  public void elementAdded(final Element element) {
     events.add(ADDED + element.getId());
   }
 
@@ -34,7 +34,7 @@ final class RecordingListener implements ModelListener {
    * @param element the element removed.
    */
   @Override
-  public void elementRemoved(final UmlElement element) {
+  public void elementRemoved(final Element element) {
     events.add(REMOVED + element.getId());
   }
 
@@ -44,7 +44,7 @@ final class RecordingListener implements ModelListener {
    * @param element the element changed.
    */
   @Override
-  public void elementChanged(final UmlElement element) {
+  public void elementChanged(final Element element) {
     events.add(CHANGED + element.getId());
   }
 
@@ -66,7 +66,7 @@ final class RecordingListener implements ModelListener {
    *
    * @return the event.
    */
-  static String changed(final UmlElement element) {
+  static String changed(final Element element) {
     return CHANGED + element.getId();
   }
 

@@ -3,12 +3,13 @@ package ch.heig.sipa.slyum.persistence;
 import ch.heig.sipa.slyum.model.project.Diagram;
 import ch.heig.sipa.slyum.model.project.DiagramType;
 import ch.heig.sipa.slyum.model.project.Project;
-import ch.heig.sipa.slyum.model.uml.AggregationKind;
 import ch.heig.sipa.slyum.model.uml.AssociationClass;
-import ch.heig.sipa.slyum.model.uml.Binary;
-import ch.heig.sipa.slyum.model.uml.ClassEntity;
-import ch.heig.sipa.slyum.model.uml.ClassModel;
-import ch.heig.sipa.slyum.model.uml.Inheritance;
+import ch.heig.sipa.slyum.model.uml.Dependency;
+import ch.heig.sipa.slyum.model.uml.Interface;
+import ch.heig.sipa.slyum.model.uml.InterfaceRealization;
+import ch.heig.sipa.slyum.model.uml.UmlClass;
+import ch.heig.sipa.slyum.model.uml.UmlModel;
+import ch.heig.sipa.slyum.model.uml.Generalization;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -227,22 +228,49 @@ final class ProjectFormatTest {
   @DisplayName("Write: a chain of association classes is written in an order the reader accepts, and read back")
   void testAssociationClassChain() throws IOException {
     final Project project = new Project("Library");
-    final ClassModel model = project.getModel();
-    final ClassEntity reader = model.add(new ClassEntity(model.nextId(), "Reader"));
-    final ClassEntity book = model.add(new ClassEntity(model.nextId(), "Book"));
-    final ClassEntity desk = model.add(new ClassEntity(model.nextId(), "Desk"));
-    final Binary borrows = model.add(new Binary(model.nextId(), AggregationKind.NONE, reader, book));
-    final AssociationClass loan = model.add(new AssociationClass(model.nextId(), "Loan", borrows));
-    final Binary handled = model.add(new Binary(model.nextId(), AggregationKind.NONE, loan, desk));
-    final AssociationClass receipt = model.add(new AssociationClass(model.nextId(), "Receipt", handled));
-    model.add(new Inheritance(model.nextId(), receipt, loan));
-    final ClassModel read = ProjectFormat.read(new ByteArrayInputStream(bytes(project))).getModel();
+    final UmlModel model = project.getModel();
+    final UmlClass reader = model.add(new UmlClass(model.nextId(), "Reader"));
+    final UmlClass book = model.add(new UmlClass(model.nextId(), "Book"));
+    final UmlClass desk = model.add(new UmlClass(model.nextId(), "Desk"));
+    final AssociationClass loan = model.add(new AssociationClass(model.nextId(), "Loan", reader, book));
+    final AssociationClass receipt = model.add(new AssociationClass(model.nextId(), "Receipt", loan, desk));
+    model.add(new Generalization(model.nextId(), receipt, loan));
+    final UmlModel read = ProjectFormat.read(new ByteArrayInputStream(bytes(project))).getModel();
     assertAll(
         () -> assertEquals(model.getElements().size(), read.getElements().size()),
-        () -> assertEquals(handled.getId(), ((AssociationClass) read.find(receipt.getId()).orElseThrow())
-            .getAssociation().getId()),
         () -> assertInstanceOf(AssociationClass.class,
-                               ((Binary) read.find(handled.getId()).orElseThrow()).getFirst().getEntity()));
+                               ((AssociationClass) read.find(receipt.getId()).orElseThrow()).getAssociation()
+                                   .getFirst().getEndType()));
+  }
+
+  /**
+   * The kinds of dependency and the realization of an interface are written in the format version 2, which has
+   * neither, so that the reader gives them back: the keyword of the kind in the label, «realize» for a realization,
+   * and the realization of an interface as the generalization of Slyum 5.x.
+   *
+   * @throws IOException if the project cannot be written or read.
+   */
+  @Test
+  @DisplayName("Write: the kinds of dependency and the interface realizations are read back as written")
+  void testDependencyKinds() throws IOException {
+    final Project project = new Project("Library");
+    final UmlModel model = project.getModel();
+    final UmlClass reader = model.add(new UmlClass(model.nextId(), "Reader"));
+    final Interface lending = model.add(new Interface(model.nextId(), "Lending"));
+    final List<Dependency> dependencies = List.of(
+        Dependency.of(model.nextId(), reader, lending, "«Call» borrow"),
+        Dependency.of(model.nextId(), reader, lending, "«realize» plan"),
+        Dependency.of(model.nextId(), reader, lending, "realize"),
+        Dependency.of(model.nextId(), reader, lending, "friend"),
+        Dependency.of(model.nextId(), reader, lending, "«substitute» copy"),
+        new InterfaceRealization(model.nextId(), reader, lending));
+    dependencies.forEach(model::add);
+    final UmlModel read = ProjectFormat.read(new ByteArrayInputStream(bytes(project))).getModel();
+    assertAll(dependencies.stream().map(written -> () -> {
+      final Dependency again = read.find(written.getId(), Dependency.class).orElseThrow();
+      assertEquals(written.getClass(), again.getClass());
+      assertEquals(written.getLabel(), again.getLabel());
+    }));
   }
 
   /**
@@ -337,7 +365,7 @@ final class ProjectFormatTest {
   void testInvalidSchema(@TempDir final Path folder) throws IOException {
     final URL schema = Files.writeString(folder.resolve("broken.xsd"), "not a schema").toUri().toURL();
     assertInstanceOf(SAXException.class,
-                     assertThrows(IOException.class, () -> ProjectFormat.schema(schema)).getCause());
+                     assertThrows(IOException.class, () -> ProjectFormat.schema(List.of(schema))).getCause());
   }
 
   /**

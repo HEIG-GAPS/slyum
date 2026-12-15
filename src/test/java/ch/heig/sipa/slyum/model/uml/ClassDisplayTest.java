@@ -37,12 +37,12 @@ final class ClassDisplayTest {
   @Test
   @DisplayName("A method shows its parameters as the project unless it has its own view")
   void testParametersOf() {
-    final Method method = new Method("run", Type.VOID, Visibility.PUBLIC);
-    final ParametersView byDefault = ClassDisplay.DEFAULT.parametersOf(method);
-    method.setParametersView(ParametersView.NAME);
+    final Operation operation = new Operation("run", Type.VOID, Visibility.PUBLIC);
+    final ParametersView byDefault = ClassDisplay.DEFAULT.parametersOf(operation);
+    operation.setParametersView(ParametersView.NAME);
     assertAll(
         () -> assertEquals(ParametersView.TYPE_AND_NAME, byDefault),
-        () -> assertEquals(ParametersView.NAME, ClassDisplay.DEFAULT.parametersOf(method)));
+        () -> assertEquals(ParametersView.NAME, ClassDisplay.DEFAULT.parametersOf(operation)));
   }
 
 }

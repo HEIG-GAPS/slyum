@@ -1,7 +1,7 @@
 package ch.heig.sipa.slyum.app.diagram;
 
-import ch.heig.sipa.slyum.model.uml.ClassEntity;
-import ch.heig.sipa.slyum.model.uml.EnumEntity;
+import ch.heig.sipa.slyum.model.uml.UmlClass;
+import ch.heig.sipa.slyum.model.uml.Enumeration;
 import ch.heig.sipa.slyum.model.uml.ModelException;
 import ch.heig.sipa.slyum.model.uml.ValidationError;
 import org.junit.jupiter.api.DisplayName;
@@ -25,8 +25,8 @@ final class ToolTest {
   @Test
   @DisplayName("UML 1.4: an enumeration is never an end of a generalization drawn by the tool")
   void testInheritanceOfEnumeration() {
-    final ClassEntity type = new ClassEntity(1, "Shape");
-    final EnumEntity colour = new EnumEntity(2, "Colour");
+    final UmlClass type = new UmlClass(1, "Shape");
+    final Enumeration colour = new Enumeration(2, "Colour");
     final ModelException child = assertThrows(ModelException.class, () -> Tool.INHERITANCE.relation(ID, colour, type));
     final ModelException parent = assertThrows(ModelException.class, () -> Tool.INHERITANCE.relation(ID, type, colour));
     assertAll(

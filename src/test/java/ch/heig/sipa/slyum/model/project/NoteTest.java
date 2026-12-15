@@ -65,4 +65,15 @@ final class NoteTest {
         () -> assertThrows(IllegalArgumentException.class, () -> new Note(0, "", BOUNDS, Rgb.WHITE, List.of())));
   }
 
+  /**
+   * A note has one line per element: the first link to an element is kept, in its order.
+   */
+  @Test
+  @DisplayName("Note: a note has a single link to each element, the first one")
+  void testSingleLink() {
+    final Note.Link other = new Note.Link(2, EdgeLayout.of(Rgb.BLACK));
+    final Note.Link again = new Note.Link(1, EdgeLayout.of(Rgb.WHITE));
+    assertEquals(List.of(LINK, other), NOTE.withLinks(List.of(LINK, other, again)).links());
+  }
+
 }

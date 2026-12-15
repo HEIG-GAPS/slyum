@@ -2,13 +2,13 @@ package ch.heig.sipa.slyum.app.diagram;
 
 import ch.heig.sipa.slyum.model.uml.AggregationKind;
 import ch.heig.sipa.slyum.model.uml.Binary;
-import ch.heig.sipa.slyum.model.uml.Dependency;
-import ch.heig.sipa.slyum.model.uml.Entity;
-import ch.heig.sipa.slyum.model.uml.Inheritance;
-import ch.heig.sipa.slyum.model.uml.InnerClass;
+import ch.heig.sipa.slyum.model.uml.Usage;
+import ch.heig.sipa.slyum.model.uml.Classifier;
+import ch.heig.sipa.slyum.model.uml.Nesting;
 import ch.heig.sipa.slyum.model.uml.ModelException;
-import ch.heig.sipa.slyum.model.uml.Relation;
-import ch.heig.sipa.slyum.model.uml.SimpleEntity;
+import ch.heig.sipa.slyum.model.uml.Relationship;
+import ch.heig.sipa.slyum.model.uml.SimpleClassifier;
+import ch.heig.sipa.slyum.model.uml.Specialization;
 import ch.heig.sipa.slyum.model.uml.ValidationError;
 import javafx.scene.input.KeyCode;
 
@@ -125,11 +125,11 @@ public enum Tool {
    *
    * @throws ModelException if the relation breaks a rule of UML (e.g. an interface inheriting from a class).
    */
-  Relation relation(final int id, final Entity source, final Entity target) {
+  Relationship relation(final int id, final Classifier source, final Classifier target) {
     return switch (this) {
       case INHERITANCE -> inheritance(id, source, target);
-      case INNER_CLASS -> new InnerClass(id, source, target);
-      case DEPENDENCY -> new Dependency(id, source, target);
+      case INNER_CLASS -> new Nesting(id, source, target);
+      case DEPENDENCY -> new Usage(id, source, target);
       case AGGREGATION -> new Binary(id, AggregationKind.AGGREGATION, source, target);
       case COMPOSITION -> new Binary(id, AggregationKind.COMPOSITION, source, target);
       default -> new Binary(id, AggregationKind.NONE, source, target);
@@ -137,22 +137,23 @@ public enum Tool {
   }
 
   /**
-   * Creates a generalization between two classifiers that can inherit: classes, association classes or interfaces.
+   * Creates a generalization between two classifiers that can inherit: classes, association classes or interfaces;
+   * from a class to an interface, the realization of the interface ({@link Specialization#between}).
    *
-   * @param id the identifier of the generalization.
+   * @param id the identifier of the relationship.
    * @param source the child, where the drag started.
    * @param target the parent, where the drag ended.
    *
-   * @return the generalization, not added yet.
+   * @return the generalization or the interface realization, not added yet.
    *
    * @throws ModelException with {@link ValidationError#INTERFACE_INHERITS_CLASS} if one of them is an enumeration, or
    *     if the generalization breaks another rule of UML.
    */
-  private static Inheritance inheritance(final int id, final Entity source, final Entity target) {
-    if (!(source instanceof SimpleEntity child) || !(target instanceof SimpleEntity parent)) {
+  private static Relationship inheritance(final int id, final Classifier source, final Classifier target) {
+    if (!(source instanceof SimpleClassifier child) || !(target instanceof SimpleClassifier parent)) {
       throw new ModelException(ValidationError.INTERFACE_INHERITS_CLASS);
     }
-    return new Inheritance(id, child, parent);
+    return Specialization.between(id, child, parent);
   }
 
 }

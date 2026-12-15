@@ -109,14 +109,16 @@ final class LineDrags {
    * @param point the point pressed, in the diagram.
    * @param hit what is under the point.
    *
-   * @return {@code true} if the point is on a segment of a link or line whose route can be shaped.
+   * @return {@code true} if the point is on a segment of a link or line whose route can be shaped; the box of an
+   *     association class, which has a line too, is moved, not shaped.
    */
   @SuppressWarnings("java:S6878")
   boolean startSegment(final Point point, final ClassDiagramFigures.Hit hit) {
-    if (hit instanceof ClassDiagramFigures.LinkHit link && link.label().isPresent()) {
+    if ((hit instanceof ClassDiagramFigures.LinkHit link && link.label().isPresent())
+        || hit instanceof ClassDiagramFigures.EntityHit) {
       return false;
     }
-    final Selected pressed = view.selectionOf(hit);
+    final Selected pressed = DiagramView.selectionOf(hit);
     final Optional<LinkFigure> link = view.lineOf(pressed);
     if (link.isEmpty()) {
       return false;

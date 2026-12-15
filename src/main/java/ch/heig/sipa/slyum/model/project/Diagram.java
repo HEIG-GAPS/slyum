@@ -1,5 +1,6 @@
 package ch.heig.sipa.slyum.model.project;
 
+import ch.heig.sipa.slyum.model.uml.UmlModel;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -40,6 +41,8 @@ public final class Diagram {
 
   /** The type, fixed when the diagram is created. */
   private final DiagramType type;
+  /** The identifier of the model shown, among the models of the project, fixed when the diagram is created. */
+  private final int modelId;
   /** The version, free text, possibly empty, shown in the title block of the exports. */
   private String version = "";
   /** The name. */
@@ -50,7 +53,10 @@ public final class Diagram {
   private int gridSize = DEFAULT_GRID;
   /** The layouts of the nodes, by identifier of the classifier. */
   private final Map<Integer, NodeLayout> nodes = new LinkedHashMap<>();
-  /** The layouts of the links, by identifier of the relation or of the association class. */
+  /**
+   * The layouts of the links, by identifier of the relation or of the association class (the line of its
+   * association), and the dashed lines of the association classes by {@link #classLineKey}.
+   */
   private final Map<Integer, EdgeLayout> edges = new LinkedHashMap<>();
   /** The layouts of the n-ary associations, by identifier of the association. */
   private final Map<Integer, MultiLayout> multis = new LinkedHashMap<>();
@@ -60,7 +66,8 @@ public final class Diagram {
   private final List<Consumer<Diagram>> listeners = new CopyOnWriteArrayList<>();
 
   /**
-   * Creates an empty diagram of the default type, {@link DiagramType#DEFAULT}.
+   * Creates an empty diagram of the default type, {@link DiagramType#DEFAULT}, showing the first model of the
+   * project.
    *
    * @param name the name of the diagram.
    *
@@ -71,7 +78,7 @@ public final class Diagram {
   }
 
   /**
-   * Creates an empty diagram of a type.
+   * Creates an empty diagram of a type, showing the first model of the project ({@link UmlModel#DEFAULT_ID}).
    *
    * @param name the name of the diagram.
    * @param type the type of the diagram, fixed for its whole life.
@@ -79,8 +86,32 @@ public final class Diagram {
    * @throws NullPointerException if the name or the type is {@code null}.
    */
   public Diagram(final String name, final DiagramType type) {
+    this(name, type, UmlModel.DEFAULT_ID);
+  }
+
+  /**
+   * Creates an empty diagram of a type, showing a model of the project.
+   *
+   * @param name the name of the diagram.
+   * @param type the type of the diagram, fixed for its whole life.
+   * @param modelId the identifier of the model shown, among the models of the project, fixed for the whole life of
+   *                the diagram.
+   *
+   * @throws NullPointerException if the name or the type is {@code null}.
+   */
+  public Diagram(final String name, final DiagramType type, final int modelId) {
     this.name = Objects.requireNonNull(name, "name");
     this.type = Objects.requireNonNull(type, "type");
+    this.modelId = modelId;
+  }
+
+  /**
+   * Returns the identifier of the model shown by the diagram ({@link Project#modelOf(Diagram)}).
+   *
+   * @return the identifier of the model, among the models of the project.
+   */
+  public int getModelId() {
+    return modelId;
   }
 
   /**
@@ -317,8 +348,22 @@ public final class Diagram {
   }
 
   /**
-   * Hides an element of the model: its node, its link or its n-ary association. The lines of the notes attached to
-   * it are kept, not drawn, so that they appear again with the element (issue #116 of GitHub).
+   * Returns the key of the dashed line of an association class among the links of a diagram: the opposite of its
+   * identifier, the identifier itself being the key of the line of its association, so that the diagram keeps the two
+   * lines of the one element apart (decided by the maintainer on 2026-12-11).
+   *
+   * @param id the identifier of the association class.
+   *
+   * @return the key of its dashed line, negative.
+   */
+  public static int classLineKey(final int id) {
+    return -id;
+  }
+
+  /**
+   * Hides an element of the model: its node, its link or its n-ary association, and the dashed line of an
+   * association class. The lines of the notes attached to it are kept, not drawn, so that they appear again with the
+   * element (issue #116 of GitHub).
    *
    * @param id the identifier of the element.
    *
@@ -326,7 +371,9 @@ public final class Diagram {
    */
   public boolean hide(final int id) {
     final boolean node = nodes.remove(id) != null;
-    final boolean edge = edges.remove(id) != null;
+    final boolean line = edges.remove(id) != null;
+    final boolean classLine = edges.remove(classLineKey(id)) != null;
+    final boolean edge = line || classLine;
     final boolean multi = multis.remove(id) != null;
     final boolean shown = node || edge || multi;
     if (shown) {

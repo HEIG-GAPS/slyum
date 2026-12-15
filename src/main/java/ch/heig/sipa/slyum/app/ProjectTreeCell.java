@@ -8,15 +8,20 @@ import ch.heig.sipa.slyum.model.project.Project;
 import ch.heig.sipa.slyum.model.uml.AggregationKind;
 import ch.heig.sipa.slyum.model.uml.AssociationClass;
 import ch.heig.sipa.slyum.model.uml.Binary;
-import ch.heig.sipa.slyum.model.uml.ClassEntity;
+import ch.heig.sipa.slyum.model.uml.UmlClass;
+import ch.heig.sipa.slyum.model.uml.Abstraction;
 import ch.heig.sipa.slyum.model.uml.Dependency;
-import ch.heig.sipa.slyum.model.uml.Entity;
-import ch.heig.sipa.slyum.model.uml.EnumEntity;
-import ch.heig.sipa.slyum.model.uml.Inheritance;
-import ch.heig.sipa.slyum.model.uml.InnerClass;
-import ch.heig.sipa.slyum.model.uml.InterfaceEntity;
+import ch.heig.sipa.slyum.model.uml.Realization;
+import ch.heig.sipa.slyum.model.uml.Substitution;
+import ch.heig.sipa.slyum.model.uml.Usage;
+import ch.heig.sipa.slyum.model.uml.Classifier;
+import ch.heig.sipa.slyum.model.uml.Enumeration;
+import ch.heig.sipa.slyum.model.uml.Generalization;
+import ch.heig.sipa.slyum.model.uml.Nesting;
+import ch.heig.sipa.slyum.model.uml.Interface;
+import ch.heig.sipa.slyum.model.uml.InterfaceRealization;
 import ch.heig.sipa.slyum.model.uml.Multi;
-import ch.heig.sipa.slyum.model.uml.UmlElement;
+import ch.heig.sipa.slyum.model.uml.Element;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
@@ -45,20 +50,27 @@ final class ProjectTreeCell extends TreeCell<Object> {
   // Attributes
   // *******************************************************************************************************************
 
+  /** The key of the tool of the dependencies, which creates every kind of dependency. */
+  private static final String DEPENDENCY_TOOL = "tool.dependency";
   /**
    * The key of the tool that creates each kind of element or a note, by the simple name of its class, a binary
    * association apart.
    */
-  private static final Map<String, String> KINDS = Map.of(
-      AssociationClass.class.getSimpleName(), "tool.association_class",
-      ClassEntity.class.getSimpleName(), "tool.class",
-      InterfaceEntity.class.getSimpleName(), "tool.interface",
-      EnumEntity.class.getSimpleName(), "tool.enumeration",
-      Multi.class.getSimpleName(), "tool.multi",
-      Inheritance.class.getSimpleName(), "tool.inheritance",
-      InnerClass.class.getSimpleName(), "tool.inner_class",
-      Dependency.class.getSimpleName(), "tool.dependency",
-      Note.class.getSimpleName(), "tool.note");
+  private static final Map<String, String> KINDS = Map.ofEntries(
+      Map.entry(AssociationClass.class.getSimpleName(), "tool.association_class"),
+      Map.entry(UmlClass.class.getSimpleName(), "tool.class"),
+      Map.entry(Interface.class.getSimpleName(), "tool.interface"),
+      Map.entry(Enumeration.class.getSimpleName(), "tool.enumeration"),
+      Map.entry(Multi.class.getSimpleName(), "tool.multi"),
+      Map.entry(Generalization.class.getSimpleName(), "tool.inheritance"),
+      Map.entry(InterfaceRealization.class.getSimpleName(), "tool.inheritance"),
+      Map.entry(Nesting.class.getSimpleName(), "tool.inner_class"),
+      Map.entry(Dependency.class.getSimpleName(), DEPENDENCY_TOOL),
+      Map.entry(Usage.class.getSimpleName(), DEPENDENCY_TOOL),
+      Map.entry(Abstraction.class.getSimpleName(), DEPENDENCY_TOOL),
+      Map.entry(Realization.class.getSimpleName(), DEPENDENCY_TOOL),
+      Map.entry(Substitution.class.getSimpleName(), DEPENDENCY_TOOL),
+      Map.entry(Note.class.getSimpleName(), "tool.note"));
   /** The key of the tool that creates a binary association, by its kind. */
   private static final Map<AggregationKind, String> BINARY_KINDS = Map.of(
       AggregationKind.NONE, "tool.association",
@@ -129,7 +141,7 @@ final class ProjectTreeCell extends TreeCell<Object> {
       if (isAddable(getItem())) {
         final Dragboard dragboard = startDragAndDrop(TransferMode.COPY);
         final String content = (getItem() instanceof Note note) ? (DiagramView.NOTE_PREFIX + note.id())
-                                                                : String.valueOf(((Entity) getItem()).getId());
+                                                                : String.valueOf(((Classifier) getItem()).getId());
         dragboard.setContent(Map.of(DiagramView.ELEMENT, content));
         event.consume();
       }
@@ -191,7 +203,7 @@ final class ProjectTreeCell extends TreeCell<Object> {
    * @return {@code true} for a classifier or a note.
    */
   private static boolean isAddable(final Object item) {
-    return item instanceof Entity || item instanceof Note;
+    return item instanceof Classifier || item instanceof Note;
   }
 
   /**
@@ -222,7 +234,7 @@ final class ProjectTreeCell extends TreeCell<Object> {
       case Diagram diagram -> diagram.getName();
       case Note note -> note.text().isBlank() ? messages.get("tree.unnamed.note")
                                               : note.text().strip().lines().findFirst().orElseThrow();
-      case UmlElement element -> element.getName().isEmpty() ? messages.get("tree.unnamed.relation")
+      case Element element -> element.getName().isEmpty() ? messages.get("tree.unnamed.relation")
                                                               : element.getName();
       default -> item.toString();
     };

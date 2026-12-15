@@ -4,8 +4,8 @@ import ch.heig.sipa.slyum.model.project.Diagram;
 import ch.heig.sipa.slyum.model.project.DiagramType;
 import ch.heig.sipa.slyum.model.project.Note;
 import ch.heig.sipa.slyum.model.project.Project;
-import ch.heig.sipa.slyum.model.uml.Relation;
-import ch.heig.sipa.slyum.model.uml.UmlElement;
+import ch.heig.sipa.slyum.model.uml.Relationship;
+import ch.heig.sipa.slyum.model.uml.Element;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 import javafx.scene.input.KeyCode;
@@ -78,7 +78,7 @@ final class ProjectTree extends TreeView<Object> {
     });
     setOnKeyPressed(event -> keyPressed(event.getCode()));
     getSelectionModel().selectedItemProperty().addListener((observable, before, after) -> {
-      if (after != null && (after.getValue() instanceof UmlElement || after.getValue() instanceof Note)) {
+      if (after != null && (after.getValue() instanceof Element || after.getValue() instanceof Note)) {
         reveal.accept(after.getValue());
       }
     });
@@ -160,16 +160,16 @@ final class ProjectTree extends TreeView<Object> {
    */
   void show(final Project project) {
     final Collator collator = Collator.getInstance(messages.locale());
-    final Comparator<UmlElement> byName = Comparator.comparing(UmlElement::getName, collator);
+    final Comparator<Element> byName = Comparator.comparing(Element::getName, collator);
     final TreeItem<Object> root = new TreeItem<>(project);
     final TreeItem<Object> diagrams = new TreeItem<>(messages.get("tree.diagrams"));
     diagramsGroup = diagrams;
     project.getDiagrams().forEach(diagram -> diagrams.getChildren().add(new TreeItem<>(diagram)));
     final TreeItem<Object> entities = new TreeItem<>(messages.get("tree.entities"));
-    project.getModel().getEntities().stream().sorted(byName)
+    project.getModel().getClassifiers().stream().sorted(byName)
            .forEach(entity -> entities.getChildren().add(new TreeItem<>(entity)));
     final TreeItem<Object> relations = new TreeItem<>(messages.get("tree.relations"));
-    project.getModel().getRelations().stream().map(Relation.class::cast).sorted(byName)
+    project.getModel().getRelationships().stream().map(Relationship.class::cast).sorted(byName)
            .forEach(relation -> relations.getChildren().add(new TreeItem<>(relation)));
     final TreeItem<Object> notes = new TreeItem<>(messages.get("tree.notes"));
     project.getNotes().forEach(note -> notes.getChildren().add(new TreeItem<>(note)));

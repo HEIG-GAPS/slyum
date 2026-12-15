@@ -1,16 +1,17 @@
 package ch.heig.sipa.slyum.model.uml;
 
 /**
- * A member of a classifier: an attribute, a method or a literal of an enumeration. A member has no identity of its
- * own: it is identified by its place in its classifier, and its changes are reported as changes of its classifier.
+ * A member of a classifier: a property (an attribute, or an end of an association), an operation or a literal of an
+ * enumeration. A member has no identity of its own: it is identified by its place in its classifier (or in its
+ * association, for an end), and its changes are reported as changes of its classifier (or of its association).
  *
  * <p>Not thread-safe, as its model.</p>
  */
 @SuppressWarnings({"java:S118", "java:S1694"})
-public abstract sealed class Member permits Attribute, Method, EnumValue {
+public abstract sealed class Member permits Property, Operation, EnumerationLiteral {
 
   /** The classifier holding the member, or {@code null} while it is not added. */
-  private Entity owner;
+  private Classifier owner;
 
   /**
    * Creates a member not yet added to a classifier.
@@ -24,7 +25,7 @@ public abstract sealed class Member permits Attribute, Method, EnumValue {
    *
    * @return the classifier, or {@code null} while the member is not added.
    */
-  public final Entity getOwner() {
+  public final Classifier getOwner() {
     return owner;
   }
 
@@ -33,14 +34,15 @@ public abstract sealed class Member permits Attribute, Method, EnumValue {
    *
    * @param newOwner the classifier, or {@code null} when the member is removed.
    */
-  final void setOwner(final Entity newOwner) {
+  final void setOwner(final Classifier newOwner) {
     this.owner = newOwner;
   }
 
   /**
-   * Reports a change of the member as a change of its classifier.
+   * Reports a change of the member as a change of its classifier; an association end reports it as a change of its
+   * association ({@link Property}).
    */
-  final void changed() {
+  void changed() {
     if (owner != null) {
       owner.changed();
     }

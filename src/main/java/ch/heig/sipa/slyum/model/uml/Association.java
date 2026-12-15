@@ -7,15 +7,15 @@ import java.util.Optional;
 
 /**
  * An association: a binary association between two classifiers, or an n-ary association joining several classifiers
- * through a diamond (§2.2 of AGENTS.md). It has a name and one {@link Role} per end.
+ * through a diamond (§2.2 of AGENTS.md). It has a name and one {@link Property} per end.
  *
  * <p>Not thread-safe, as its model.</p>
  */
 @SuppressWarnings("java:S118")
-public abstract sealed class Association extends Relation permits Binary, Multi {
+public abstract sealed class Association extends Relationship permits Binary, Multi {
 
   /** The ends, in order. */
-  private final List<Role> roles = new ArrayList<>();
+  private final List<Property> roles = new ArrayList<>();
   /** The name, possibly empty. */
   private String name = "";
 
@@ -27,7 +27,7 @@ public abstract sealed class Association extends Relation permits Binary, Multi 
    *
    * @throws IllegalArgumentException if the identifier is not positive, or a role belongs to an association.
    */
-  Association(final int id, final List<Role> ends) {
+  Association(final int id, final List<Property> ends) {
     super(id);
     ends.forEach(this::attach);
   }
@@ -59,19 +59,19 @@ public abstract sealed class Association extends Relation permits Binary, Multi 
    *
    * @return the roles, in order, unmodifiable.
    */
-  public final List<Role> getRoles() {
+  public final List<Property> getMemberEnds() {
     return List.copyOf(roles);
   }
 
   /**
    * Returns the role of a classifier.
    *
-   * @param entity the classifier.
+   * @param classifier the classifier.
    *
    * @return its first role in this association, or nothing if it is not an end.
    */
-  public final Optional<Role> roleOf(final Entity entity) {
-    return roles.stream().filter(role -> role.getEntity() == entity).findFirst();
+  public final Optional<Property> memberEndOf(final Classifier classifier) {
+    return roles.stream().filter(role -> role.getEndType() == classifier).findFirst();
   }
 
   /**
@@ -80,8 +80,8 @@ public abstract sealed class Association extends Relation permits Binary, Multi 
    * @return the source.
    */
   @Override
-  public final Entity getSource() {
-    return roles.getFirst().getEntity();
+  public final Classifier getSource() {
+    return roles.getFirst().getEndType();
   }
 
   /**
@@ -90,8 +90,8 @@ public abstract sealed class Association extends Relation permits Binary, Multi 
    * @return the target.
    */
   @Override
-  public final Entity getTarget() {
-    return roles.getLast().getEntity();
+  public final Classifier getTarget() {
+    return roles.getLast().getEndType();
   }
 
   /**
@@ -100,8 +100,8 @@ public abstract sealed class Association extends Relation permits Binary, Multi 
    * @return the classifiers, in order, unmodifiable.
    */
   @Override
-  public final List<Entity> getEntities() {
-    return roles.stream().map(Role::getEntity).toList();
+  public final List<Classifier> getClassifiers() {
+    return roles.stream().map(Property::getEndType).toList();
   }
 
   /**
@@ -111,7 +111,7 @@ public abstract sealed class Association extends Relation permits Binary, Multi 
    *
    * @throws IllegalArgumentException if the role belongs to an association.
    */
-  final void attach(final Role role) {
+  final void attach(final Property role) {
     if (role.getAssociation() != null) {
       throw new IllegalArgumentException("The role already belongs to an association.");
     }
@@ -126,7 +126,7 @@ public abstract sealed class Association extends Relation permits Binary, Multi 
    *
    * @return {@code true} if the role belonged to this association and is detached.
    */
-  final boolean detach(final Role role) {
+  final boolean detach(final Property role) {
     if (!roles.remove(role)) {
       return false;
     }
@@ -146,11 +146,12 @@ public abstract sealed class Association extends Relation permits Binary, Multi 
   /**
    * Replaces a classifier at the ends of this association, role by role, without check.
    *
-   * @param entity the classifier replaced.
+   * @param classifier the classifier replaced.
    * @param replacement the classifier that replaces it.
    */
   @Override
-  final void replaceEntity(final Entity entity, final SimpleEntity replacement) {
-    getRoles().stream().filter(role -> role.getEntity() == entity).forEach(role -> role.replaceEntity(replacement));
+  final void replaceClassifier(final Classifier classifier, final SimpleClassifier replacement) {
+    getMemberEnds().stream().filter(end -> end.getEndType() == classifier)
+                   .forEach(end -> end.replaceEndType(replacement));
   }
 }

@@ -3,20 +3,20 @@ package ch.heig.sipa.slyum.app.diagram;
 import ch.heig.sipa.slyum.geometry.Rectangle;
 import ch.heig.sipa.slyum.model.project.Note;
 import ch.heig.sipa.slyum.model.project.Project;
-import ch.heig.sipa.slyum.model.uml.Attribute;
+import ch.heig.sipa.slyum.model.uml.Property;
+import ch.heig.sipa.slyum.model.uml.AssociationClass;
 import ch.heig.sipa.slyum.model.uml.Binary;
 import ch.heig.sipa.slyum.model.uml.Dependency;
-import ch.heig.sipa.slyum.model.uml.Entity;
-import ch.heig.sipa.slyum.model.uml.EnumValue;
+import ch.heig.sipa.slyum.model.uml.Classifier;
+import ch.heig.sipa.slyum.model.uml.EnumerationLiteral;
 import ch.heig.sipa.slyum.model.uml.Member;
-import ch.heig.sipa.slyum.model.uml.Method;
+import ch.heig.sipa.slyum.model.uml.Operation;
 import ch.heig.sipa.slyum.model.uml.Multi;
 import ch.heig.sipa.slyum.model.uml.Multiplicity;
 import ch.heig.sipa.slyum.model.uml.Names;
-import ch.heig.sipa.slyum.model.uml.Role;
-import ch.heig.sipa.slyum.model.uml.UmlElement;
+import ch.heig.sipa.slyum.model.uml.Element;
 import ch.heig.sipa.slyum.render.uml.ClassDiagramFigures;
-import ch.heig.sipa.slyum.render.uml.EntityFigure;
+import ch.heig.sipa.slyum.render.uml.ClassifierFigure;
 import ch.heig.sipa.slyum.render.uml.LinkFigure;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
@@ -91,7 +91,7 @@ final class InlineEdits {
   void edit(final ClassDiagramFigures.Hit hit) {
     switch (hit) {
       case ClassDiagramFigures.EntityHit entity ->
-          entity.line().filter(found -> found.index() != EntityFigure.STEREOTYPE)
+          entity.line().filter(found -> found.index() != ClassifierFigure.STEREOTYPE)
                 .ifPresent(found -> editEntityLine(entity.id(), found));
       case ClassDiagramFigures.LinkHit link -> editLink(link);
       case ClassDiagramFigures.MultiLabelHit label -> editMultiLabel(label);
@@ -108,28 +108,28 @@ final class InlineEdits {
    * @param id the identifier of the classifier.
    * @param line the line.
    */
-  void editEntityLine(final int id, final EntityFigure.Line line) {
-    final Entity entity = (Entity) project().getModel().find(id).orElseThrow();
-    if (line.index() == EntityFigure.NAME) {
-      opener.open(new TextField(entity.getName()), line.bounds(), text -> entity.setName(Names.sanitize(text)),
+  void editEntityLine(final int id, final ClassifierFigure.Line line) {
+    final Classifier classifier = (Classifier) project().getModel().find(id).orElseThrow();
+    if (line.index() == ClassifierFigure.NAME) {
+      opener.open(new TextField(classifier.getName()), line.bounds(), text -> classifier.setName(Names.sanitize(text)),
                   ACTION_RENAME);
       return;
     }
-    final Member member = entity.getMembers().get(line.index());
+    final Member member = classifier.getMembers().get(line.index());
     switch (member) {
-      case Attribute attribute -> opener.open(new TextField(attribute.toEditText()), line.bounds(),
-                                              attribute::setText, "action.edit.attribute");
-      case Method method -> opener.open(new TextField(method.toEditText()), line.bounds(), method::setText,
+      case Property property -> opener.open(new TextField(property.toEditText()), line.bounds(),
+                                              property::setText, "action.edit.attribute");
+      case Operation operation -> opener.open(new TextField(operation.toEditText()), line.bounds(), operation::setText,
                                         "action.edit.method");
-      case EnumValue value -> opener.open(new TextField(value.getValue()), line.bounds(),
-                                          text -> value.setValue(Names.sanitize(text)), "action.edit.value");
+      case EnumerationLiteral value -> opener.open(new TextField(value.getName()), line.bounds(),
+                                          text -> value.setName(Names.sanitize(text)), "action.edit.value");
     }
   }
 
   /**
    * Opens the edition of a label of a link: the name of an association or of a dependency, a role, a multiplicity.
-   * Only the binary associations and the dependencies have labels (see {@link ClassDiagramFigures}), and a link of
-   * the figures is always an element of the model.
+   * Only the binary associations, those of the association classes (without name) and the dependencies have labels
+   * (see {@link ClassDiagramFigures}), and a link of the figures is always an element of the model.
    *
    * @param link the link and its label.
    */
@@ -138,13 +138,18 @@ final class InlineEdits {
       return;
     }
     final LinkFigure.Label label = link.label().get();
-    final UmlElement element = project().getModel().find(link.id()).orElseThrow();
+    final Element element = project().getModel().find(link.id()).orElseThrow();
     if (element instanceof Binary binary) {
       editBinaryLabel(binary, label);
       return;
     }
+    if (element instanceof AssociationClass associationClass) {
+      editBinaryLabel(associationClass.getAssociation(), label);
+      return;
+    }
     final Dependency dependency = (Dependency) element;
-    opener.open(new TextField(dependency.getLabel()), label.bounds(), dependency::setLabel, ACTION_RENAME);
+    opener.open(new TextField(dependency.getLabel()), label.bounds(),
+                text -> project().getModel().relabel(dependency, text), ACTION_RENAME);
   }
 
   /**
@@ -158,7 +163,7 @@ final class InlineEdits {
       opener.open(new TextField(binary.getName()), label.bounds(), binary::setName, ACTION_RENAME);
       return;
     }
-    editRole(binary.getRoles().get(label.end()), label);
+    editRole(binary.getMemberEnds().get(label.end()), label);
   }
 
   /**
@@ -169,7 +174,7 @@ final class InlineEdits {
    */
   private void editMultiLabel(final ClassDiagramFigures.MultiLabelHit hit) {
     final Multi multi = (Multi) project().getModel().find(hit.id()).orElseThrow();
-    multi.getRoles().stream().filter(role -> role.getEntity().getId() == hit.entityId()).findFirst()
+    multi.getMemberEnds().stream().filter(role -> role.getEndType().getId() == hit.entityId()).findFirst()
          .ifPresent(role -> editRole(role, hit.label()));
   }
 
@@ -179,7 +184,7 @@ final class InlineEdits {
    * @param role the role.
    * @param label the label: {@link LinkFigure.LabelKind#ROLE} or {@link LinkFigure.LabelKind#MULTIPLICITY}.
    */
-  private void editRole(final Role role, final LinkFigure.Label label) {
+  private void editRole(final Property role, final LinkFigure.Label label) {
     if (label.kind() == LinkFigure.LabelKind.ROLE) {
       opener.open(new TextField(role.getName()), label.bounds(), text -> role.setName(Names.sanitize(text)),
                   ACTION_ROLE);

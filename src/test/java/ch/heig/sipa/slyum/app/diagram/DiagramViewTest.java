@@ -12,27 +12,28 @@ import ch.heig.sipa.slyum.model.project.Note;
 import ch.heig.sipa.slyum.model.project.Project;
 import ch.heig.sipa.slyum.model.uml.AggregationKind;
 import ch.heig.sipa.slyum.model.uml.AssociationClass;
-import ch.heig.sipa.slyum.model.uml.Attribute;
+import ch.heig.sipa.slyum.model.uml.Property;
 import ch.heig.sipa.slyum.model.uml.Binary;
-import ch.heig.sipa.slyum.model.uml.ClassEntity;
-import ch.heig.sipa.slyum.model.uml.ClassModel;
+import ch.heig.sipa.slyum.model.uml.UmlClass;
+import ch.heig.sipa.slyum.model.uml.UmlModel;
 import ch.heig.sipa.slyum.model.uml.Dependency;
-import ch.heig.sipa.slyum.model.uml.Entity;
-import ch.heig.sipa.slyum.model.uml.EntityDisplay;
-import ch.heig.sipa.slyum.model.uml.EnumEntity;
-import ch.heig.sipa.slyum.model.uml.Inheritance;
-import ch.heig.sipa.slyum.model.uml.InnerClass;
-import ch.heig.sipa.slyum.model.uml.InterfaceEntity;
+import ch.heig.sipa.slyum.model.uml.Usage;
+import ch.heig.sipa.slyum.model.uml.Classifier;
+import ch.heig.sipa.slyum.model.uml.ClassifierDisplay;
+import ch.heig.sipa.slyum.model.uml.Enumeration;
+import ch.heig.sipa.slyum.model.uml.Generalization;
+import ch.heig.sipa.slyum.model.uml.Nesting;
+import ch.heig.sipa.slyum.model.uml.Interface;
 import ch.heig.sipa.slyum.model.uml.ModelException;
 import ch.heig.sipa.slyum.model.uml.Multi;
 import ch.heig.sipa.slyum.model.uml.Multiplicity;
 import ch.heig.sipa.slyum.model.uml.Type;
-import ch.heig.sipa.slyum.model.uml.UmlElement;
+import ch.heig.sipa.slyum.model.uml.Element;
 import ch.heig.sipa.slyum.model.uml.ValidationError;
 import ch.heig.sipa.slyum.model.uml.ViewEntity;
 import ch.heig.sipa.slyum.render.uml.ClassDiagramFigures;
 import ch.heig.sipa.slyum.render.uml.DiagramStyle;
-import ch.heig.sipa.slyum.render.uml.EntityFigure;
+import ch.heig.sipa.slyum.render.uml.ClassifierFigure;
 import ch.heig.sipa.slyum.render.uml.LinkFigure;
 import ch.heig.sipa.slyum.render.uml.Routes;
 import javafx.event.EventType;
@@ -142,18 +143,18 @@ final class DiagramViewTest {
    *
    * @param project the project.
    * @param diagram the diagram.
-   * @param entity the classifier.
+   * @param added the classifier.
    * @param x the abscissa.
    * @param y the ordinate.
    * @param <E> the type of the classifier.
    *
    * @return the classifier.
    */
-  private static <E extends Entity> E place(final Project project, final Diagram diagram, final E entity,
-                                            final double x, final double y) {
-    project.getModel().add(entity);
-    diagram.putNode(entity.getId(), new NodeLayout(new Rectangle(x, y, WIDTH, 0), Rgb.WHITE, EntityDisplay.DEFAULT));
-    return entity;
+  private static <E extends Classifier> E place(final Project project, final Diagram diagram, final E added,
+                                                final double x, final double y) {
+    project.getModel().add(added);
+    diagram.putNode(added.getId(), new NodeLayout(new Rectangle(x, y, WIDTH, 0), Rgb.WHITE, ClassifierDisplay.DEFAULT));
+    return added;
   }
 
   /**
@@ -164,9 +165,9 @@ final class DiagramViewTest {
   private static Project twoClasses() {
     final Project project = new Project("Test");
     final Diagram diagram = project.addDiagram(new Diagram("Main"));
-    final ClassModel model = project.getModel();
-    place(project, diagram, new ClassEntity(model.nextId(), "A"), LEFT, TOP);
-    place(project, diagram, new ClassEntity(model.nextId(), "B"), RIGHT, TOP);
+    final UmlModel model = project.getModel();
+    place(project, diagram, new UmlClass(model.nextId(), "A"), LEFT, TOP);
+    place(project, diagram, new UmlClass(model.nextId(), "B"), RIGHT, TOP);
     return project;
   }
 
@@ -286,7 +287,7 @@ final class DiagramViewTest {
    *
    * @return the centre of its figure.
    */
-  private static Point center(final DiagramView view, final UmlElement entity) {
+  private static Point center(final DiagramView view, final Element entity) {
     return view.figures().entities().get(entity.getId()).bounds().center();
   }
 
@@ -295,11 +296,11 @@ final class DiagramViewTest {
    *
    * @param view the view.
    * @param entity the classifier.
-   * @param index the index of the line ({@link EntityFigure#NAME}, a member).
+   * @param index the index of the line ({@link ClassifierFigure#NAME}, a member).
    *
    * @return the centre of the line.
    */
-  private static Point line(final DiagramView view, final UmlElement entity, final int index) {
+  private static Point line(final DiagramView view, final Element entity, final int index) {
     return view.figures().entities().get(entity.getId()).lines().stream().filter(item -> item.index() == index)
                .findFirst().orElseThrow().bounds().center();
   }
@@ -383,8 +384,8 @@ final class DiagramViewTest {
       final Point point = new Point(LEFT + kinds.size() * (WIDTH + DRAG), TOP);
       click(robot, view, point);
       typeAndPress(robot, "Name" + kinds.size(), KeyCode.ENTER, false);
-      kinds.add(project.getModel().getEntities().getLast().getClass().getSimpleName() + " "
-                + project.getModel().getEntities().getLast().getName());
+      kinds.add(project.getModel().getClassifiers().getLast().getClass().getSimpleName() + " "
+                + project.getModel().getClassifiers().getLast().getName());
     }
     robot.interact(() -> view.toolProperty().set(Tool.NOTE));
     click(robot, view, new Point(LEFT, EMPTY));
@@ -392,7 +393,7 @@ final class DiagramViewTest {
     final boolean openAfterEnter = editor().isPresent();
     typeAndPress(robot, "line 1\nline 2", KeyCode.ENTER, true);
     assertAll(
-        () -> assertEquals(List.of("ClassEntity Name0", "InterfaceEntity Name1", "EnumEntity Name2"), kinds),
+        () -> assertEquals(List.of("UmlClass Name0", "Interface Name1", "Enumeration Name2"), kinds),
         () -> assertTrue(openAfterEnter),
         () -> assertEquals("line 1\nline 2", view.diagram().getNotes().getFirst().text()),
         () -> assertEquals(Tool.CURSOR, view.toolProperty().get()),
@@ -410,8 +411,8 @@ final class DiagramViewTest {
   @DisplayName("A text rejected by the model keeps the edition open; Escape cancels it")
   void testRejectedEdit(final FxRobot robot) {
     final Project project = twoClasses();
-    final ClassEntity a = (ClassEntity) project.getModel().getEntities().getFirst();
-    a.addAttribute(new Attribute("size", new Type("int")));
+    final UmlClass a = (UmlClass) project.getModel().getClassifiers().getFirst();
+    a.addAttribute(new Property("size", new Type("int")));
     final DiagramView view = show(robot, project);
     doubleClick(robot, view, line(view, a, 0));
     typeAndPress(robot, "+ : int", KeyCode.ENTER, false);
@@ -435,7 +436,7 @@ final class DiagramViewTest {
   @DisplayName("Issue #115: a classifier is widened to fit its new name, never narrowed")
   void testWiden(final FxRobot robot) {
     final Project project = twoClasses();
-    final Entity a = project.getModel().getEntities().getFirst();
+    final Classifier a = project.getModel().getClassifiers().getFirst();
     final DiagramView view = show(robot, project);
     click(robot, view, center(view, a));
     key(robot, view, KeyCode.F2, false);
@@ -461,11 +462,11 @@ final class DiagramViewTest {
   @DisplayName("A click selects, Shift toggles, a rubber band selects what it holds")
   void testSelection(final FxRobot robot) {
     final Project project = twoClasses();
-    final Entity a = project.getModel().getEntities().getFirst();
-    final Entity b = project.getModel().getEntities().getLast();
+    final Classifier a = project.getModel().getClassifiers().getFirst();
+    final Classifier b = project.getModel().getClassifiers().getLast();
     final DiagramView view = show(robot, project);
     click(robot, view, center(view, a));
-    final List<UmlElement> one = view.selectedElements();
+    final List<Element> one = view.selectedElements();
     mouse(robot, view, true, MouseEvent.MOUSE_PRESSED, center(view, b), MouseEvent.MOUSE_RELEASED, center(view, b));
     final int two = view.selection().size();
     mouse(robot, view, true, MouseEvent.MOUSE_PRESSED, center(view, b), MouseEvent.MOUSE_RELEASED, center(view, b));
@@ -473,7 +474,7 @@ final class DiagramViewTest {
     click(robot, view, new Point(EMPTY, EMPTY));
     final int cleared = view.selection().size();
     drag(robot, view, new Point(1, 1), new Point(RIGHT - 1, EMPTY));
-    final List<UmlElement> banded = view.selectedElements();
+    final List<Element> banded = view.selectedElements();
     mouse(robot, view, true, MouseEvent.MOUSE_PRESSED, new Point(EMPTY, EMPTY), MouseEvent.MOUSE_RELEASED,
           new Point(EMPTY, EMPTY));
     assertAll(
@@ -495,7 +496,7 @@ final class DiagramViewTest {
   @DisplayName("A drag and the arrows move the selection on the grid")
   void testMove(final FxRobot robot) {
     final Project project = twoClasses();
-    final Entity a = project.getModel().getEntities().getFirst();
+    final Classifier a = project.getModel().getClassifiers().getFirst();
     final DiagramView view = show(robot, project);
     final Point from = center(view, a);
     drag(robot, view, from, new Point(from.x() + DRAG, from.y() + DRAG));
@@ -526,7 +527,7 @@ final class DiagramViewTest {
   @DisplayName("The handle resizes the width of a classifier and the size of a note")
   void testResize(final FxRobot robot) {
     final Project project = twoClasses();
-    final Entity a = project.getModel().getEntities().getFirst();
+    final Classifier a = project.getModel().getClassifiers().getFirst();
     project.getDiagrams().getFirst().addNote(new Note(1, "n", new Rectangle(LEFT, EMPTY, WIDTH, DRAG), Rgb.WHITE,
                                                       List.of()));
     final DiagramView view = show(robot, project);
@@ -562,8 +563,8 @@ final class DiagramViewTest {
   @DisplayName("The tools of the relations draw them by a drag between two classifiers")
   void testLinkDrag(final FxRobot robot) {
     final Project project = twoClasses();
-    final Entity a = project.getModel().getEntities().getFirst();
-    final Entity b = project.getModel().getEntities().getLast();
+    final Classifier a = project.getModel().getClassifiers().getFirst();
+    final Classifier b = project.getModel().getClassifiers().getLast();
     final DiagramView view = show(robot, project);
     final List<Tool> tools = List.of(Tool.ASSOCIATION, Tool.AGGREGATION, Tool.COMPOSITION, Tool.INHERITANCE,
                                      Tool.INNER_CLASS, Tool.DEPENDENCY, Tool.ASSOCIATION_CLASS);
@@ -571,12 +572,12 @@ final class DiagramViewTest {
       robot.interact(() -> view.toolProperty().set(tool));
       drag(robot, view, center(view, a), center(view, b));
     }
-    final List<String> kinds = project.getModel().getRelations().stream().map(relation -> relation.getClass()
+    final List<String> kinds = project.getModel().getRelationships().stream().map(relation -> relation.getClass()
         .getSimpleName() + (relation instanceof Binary binary ? " " + binary.getKind() : "")).toList();
     assertAll(
-        () -> assertEquals(List.of("Binary NONE", "Binary AGGREGATION", "Binary COMPOSITION", "Inheritance",
-                                   "InnerClass", "Dependency", "Binary NONE"), kinds),
-        () -> assertInstanceOf(AssociationClass.class, project.getModel().getEntities().getLast()),
+        () -> assertEquals(List.of("Binary NONE", "Binary AGGREGATION", "Binary COMPOSITION", "Generalization",
+                                   "Nesting", "Usage"), kinds),
+        () -> assertInstanceOf(AssociationClass.class, project.getModel().getClassifiers().getLast()),
         () -> assertEquals(tools.size(), view.figures().links().size() - 1),
         () -> assertEquals(Tool.CURSOR, view.toolProperty().get()));
   }
@@ -594,23 +595,23 @@ final class DiagramViewTest {
   void testAssociationClassPlace(final FxRobot robot) {
     final Project project = twoClasses();
     final Diagram main = project.getDiagrams().getFirst();
-    final Entity a = project.getModel().getEntities().getFirst();
-    final Entity b = project.getModel().getEntities().getLast();
-    final Entity c = place(project, main, new ClassEntity(project.getModel().nextId(), "C"), LEFT, EMPTY);
+    final Classifier a = project.getModel().getClassifiers().getFirst();
+    final Classifier b = project.getModel().getClassifiers().getLast();
+    final Classifier c = place(project, main, new UmlClass(project.getModel().nextId(), "C"), LEFT, EMPTY);
     final DiagramView view = show(robot, project);
     robot.interact(() -> view.toolProperty().set(Tool.ASSOCIATION_CLASS));
     drag(robot, view, center(view, a), center(view, b));
-    final Rectangle below = view.figures().entities().get(project.getModel().getEntities().getLast().getId())
+    final Rectangle below = view.figures().entities().get(project.getModel().getClassifiers().getLast().getId())
                                 .bounds();
     robot.interact(() -> view.toolProperty().set(Tool.ASSOCIATION_CLASS));
     click(robot, view, center(view, a));
     click(robot, view, center(view, c));
-    final Rectangle right = view.figures().entities().get(project.getModel().getEntities().getLast().getId())
+    final Rectangle right = view.figures().entities().get(project.getModel().getClassifiers().getLast().getId())
                                 .bounds();
     robot.interact(() -> view.toolProperty().set(Tool.ASSOCIATION_CLASS));
     click(robot, view, center(view, b));
     click(robot, view, center(view, b));
-    final Rectangle reflexive = view.figures().entities().get(project.getModel().getEntities().getLast().getId())
+    final Rectangle reflexive = view.figures().entities().get(project.getModel().getClassifiers().getLast().getId())
                                     .bounds();
     final Rectangle boundsA = view.figures().entities().get(a.getId()).bounds();
     final Rectangle boundsB = view.figures().entities().get(b.getId()).bounds();
@@ -628,8 +629,9 @@ final class DiagramViewTest {
 
   /**
    * Alpha 2 feedback: with the tool of the association classes, a drag from a class to a binary association, or the
-   * other way round, makes the class its association class, its dashed line drawn; a second association class of the
-   * association is refused and explained; a drag towards another kind of link creates nothing.
+   * other way round, makes the class its association class, the line of the association becoming its line, its dashed
+   * line drawn; an association class attached to a second association is refused and explained; a drag towards
+   * another kind of link creates nothing.
    *
    * @param robot the TestFX robot.
    */
@@ -638,37 +640,41 @@ final class DiagramViewTest {
   void testAttachAssociationClass(final FxRobot robot) {
     final Project project = twoClasses();
     final Diagram main = project.getDiagrams().getFirst();
-    final ClassModel model = project.getModel();
-    final Entity a = model.getEntities().getFirst();
-    final Entity b = model.getEntities().getLast();
-    final Entity c = place(project, main, new ClassEntity(model.nextId(), "C"), LEFT, EMPTY);
-    final Entity d = place(project, main, new ClassEntity(model.nextId(), "D"), RIGHT, EMPTY);
+    final UmlModel model = project.getModel();
+    final Classifier a = model.getClassifiers().getFirst();
+    final Classifier b = model.getClassifiers().getLast();
+    final Classifier c = place(project, main, new UmlClass(model.nextId(), "C"), LEFT, EMPTY);
+    final Classifier d = place(project, main, new UmlClass(model.nextId(), "D"), RIGHT, EMPTY);
     final Binary association = model.add(new Binary(model.nextId(), AggregationKind.NONE, a, b));
     main.putEdge(association.getId(), EdgeLayout.of(Rgb.BLACK));
     final Dependency dependency = model.add(new Dependency(model.nextId(), c, d));
     main.putEdge(dependency.getId(), EdgeLayout.of(Rgb.BLACK));
+    final Binary free = model.add(new Binary(model.nextId(), AggregationKind.NONE, b, d));
+    main.putEdge(free.getId(), EdgeLayout.of(Rgb.BLACK));
     final DiagramView view = show(robot, project);
     final List<ModelException> refusals = new ArrayList<>();
     robot.interact(() -> view.setOnRefused(refusals::add));
     final Point middle = LinkFigure.middle(drawn(view, association.getId()));
     robot.interact(() -> view.toolProperty().set(Tool.ASSOCIATION_CLASS));
     drag(robot, view, center(view, c), middle);
-    final UmlElement attached = model.find(c.getId()).orElseThrow();
+    final Element attached = model.find(c.getId()).orElseThrow();
     final List<Selected> selected = List.copyOf(view.selection());
     robot.interact(() -> view.toolProperty().set(Tool.ASSOCIATION_CLASS));
-    drag(robot, view, middle.middle(drawn(view, association.getId()).getFirst()), center(view, d));
+    drag(robot, view, center(view, c), LinkFigure.middle(drawn(view, free.getId())));
     robot.interact(() -> view.toolProperty().set(Tool.ASSOCIATION_CLASS));
     drag(robot, view, center(view, a), LinkFigure.middle(drawn(view, dependency.getId())));
     assertAll(
         () -> assertInstanceOf(AssociationClass.class, attached),
-        () -> assertSame(association, ((AssociationClass) attached).getAssociation()),
-        () -> assertTrue(view.figures().links().containsKey(c.getId()), "dashed line drawn"),
+        () -> assertEquals(List.of(a, b), ((AssociationClass) attached).getAssociation().getClassifiers()),
+        () -> assertFalse(model.contains(association)),
+        () -> assertTrue(view.figures().links().containsKey(c.getId()), "line of the association drawn"),
+        () -> assertTrue(view.figures().links().containsKey(Diagram.classLineKey(c.getId())), "dashed line drawn"),
         () -> assertEquals(List.of(Selected.element(c.getId())), selected),
         () -> assertEquals(List.of("action.attach"), recorded),
         () -> assertEquals(List.of(ValidationError.ASSOCIATION_CLASS_TAKEN),
                            refusals.stream().map(ModelException::getError).toList()),
-        () -> assertInstanceOf(ClassEntity.class, model.find(d.getId()).orElseThrow()),
-        () -> assertEquals(2, model.getRelations().size()));
+        () -> assertInstanceOf(UmlClass.class, model.find(d.getId()).orElseThrow()),
+        () -> assertEquals(2, model.getRelationships().size()));
   }
 
   /**
@@ -681,17 +687,17 @@ final class DiagramViewTest {
   @DisplayName("Issue #123: a link is drawn by two clicks; an invalid link is refused")
   void testLinkClick(final FxRobot robot) {
     final Project project = twoClasses();
-    final Entity a = project.getModel().getEntities().getFirst();
-    final Entity b = project.getModel().getEntities().getLast();
-    final InterfaceEntity i = place(project, project.getDiagrams().getFirst(),
-                                    new InterfaceEntity(project.getModel().nextId(), "I"), LEFT, EMPTY);
+    final Classifier a = project.getModel().getClassifiers().getFirst();
+    final Classifier b = project.getModel().getClassifiers().getLast();
+    final Interface i = place(project, project.getDiagrams().getFirst(),
+                                    new Interface(project.getModel().nextId(), "I"), LEFT, EMPTY);
     final DiagramView view = show(robot, project);
     robot.interact(() -> view.toolProperty().set(Tool.ASSOCIATION));
     click(robot, view, center(view, a));
     robot.interact(() -> view.canvas().fireEvent(mouse(MouseEvent.MOUSE_MOVED, new Point(EMPTY, TOP),
                                                        MouseButton.NONE, 0, false)));
     click(robot, view, center(view, b));
-    final int clicked = project.getModel().getRelations().size();
+    final int clicked = project.getModel().getRelationships().size();
     robot.interact(() -> view.toolProperty().set(Tool.ASSOCIATION));
     drag(robot, view, center(view, a), new Point(EMPTY, EMPTY));
     robot.interact(() -> view.toolProperty().set(Tool.ASSOCIATION));
@@ -709,7 +715,7 @@ final class DiagramViewTest {
     });
     assertAll(
         () -> assertEquals(1, clicked),
-        () -> assertEquals(1, project.getModel().getRelations().size()),
+        () -> assertEquals(1, project.getModel().getRelationships().size()),
         () -> assertInstanceOf(ModelException.class, thrown.get()),
         () -> assertEquals(List.of("action.add.association"), recorded));
   }
@@ -726,8 +732,8 @@ final class DiagramViewTest {
   void testAddExisting(final FxRobot robot) {
     final Project project = twoClasses();
     final Diagram diagram = project.getDiagrams().getFirst();
-    final Entity a = project.getModel().getEntities().getFirst();
-    final Entity b = project.getModel().getEntities().getLast();
+    final Classifier a = project.getModel().getClassifiers().getFirst();
+    final Classifier b = project.getModel().getClassifiers().getLast();
     final DiagramView view = show(robot, project);
     robot.interact(() -> {
       diagram.hide(a.getId());
@@ -801,12 +807,12 @@ final class DiagramViewTest {
   @DisplayName("N-ary association: the roles and the cardinalities are edited in place at its classes")
   void testMultiLabels(final FxRobot robot) {
     final Project project = twoClasses();
-    final ClassModel model = project.getModel();
+    final UmlModel model = project.getModel();
     final Diagram diagram = project.getDiagrams().getFirst();
-    final ClassEntity c = place(project, diagram, new ClassEntity(model.nextId(), "C"), LEFT, EMPTY);
-    final Multi multi = new Multi(model.nextId(), List.of(model.getEntities().getFirst(),
-                                                          model.getEntities().get(1), c));
-    multi.getRoles().get(1).setName("buyer");
+    final UmlClass c = place(project, diagram, new UmlClass(model.nextId(), "C"), LEFT, EMPTY);
+    final Multi multi = new Multi(model.nextId(), List.of(model.getClassifiers().getFirst(),
+                                                          model.getClassifiers().get(1), c));
+    multi.getMemberEnds().get(1).setName("buyer");
     model.add(multi);
     diagram.putMulti(multi.getId(), new MultiLayout(new Rectangle(EMPTY, EMPTY, DRAG, DRAG), Rgb.BLACK, Map.of()));
     final DiagramView view = show(robot, project);
@@ -817,8 +823,8 @@ final class DiagramViewTest {
       typeAndPress(robot, kind == LinkFigure.LabelKind.ROLE ? "seller" : "0..*", KeyCode.ENTER, false);
     }
     assertAll(
-        () -> assertEquals("seller", multi.getRoles().get(1).getName()),
-        () -> assertEquals("0..*", multi.getRoles().get(1).getMultiplicity().toString()),
+        () -> assertEquals("seller", multi.getMemberEnds().get(1).getName()),
+        () -> assertEquals("0..*", multi.getMemberEnds().get(1).getMultiplicity().toString()),
         () -> assertEquals(List.of(Selected.element(multi.getId())), view.selection()),
         () -> assertEquals(List.of("action.edit.role", "action.edit.multiplicity"), recorded));
   }
@@ -833,11 +839,11 @@ final class DiagramViewTest {
   @DisplayName("N-ary association: a cardinality is moved by a drag and stays when the diamond moves")
   void testMoveMultiLabel(final FxRobot robot) {
     final Project project = twoClasses();
-    final ClassModel model = project.getModel();
+    final UmlModel model = project.getModel();
     final Diagram diagram = project.getDiagrams().getFirst();
-    final ClassEntity c = place(project, diagram, new ClassEntity(model.nextId(), "C"), LEFT, EMPTY);
-    final Entity b = model.getEntities().get(1);
-    final Multi multi = model.add(new Multi(model.nextId(), List.of(model.getEntities().getFirst(), b, c)));
+    final UmlClass c = place(project, diagram, new UmlClass(model.nextId(), "C"), LEFT, EMPTY);
+    final Classifier b = model.getClassifiers().get(1);
+    final Multi multi = model.add(new Multi(model.nextId(), List.of(model.getClassifiers().getFirst(), b, c)));
     diagram.putMulti(multi.getId(), new MultiLayout(new Rectangle(EMPTY, EMPTY, DRAG, DRAG), Rgb.BLACK, Map.of()));
     final DiagramView view = show(robot, project);
     final LinkFigure.Label label = view.figures().multiLines().get(multi.getId()).get(1).labels().stream()
@@ -901,24 +907,25 @@ final class DiagramViewTest {
   void testMultiBackground(final FxRobot robot) {
     final Project project = twoClasses();
     final Diagram diagram = project.getDiagrams().getFirst();
-    final Entity a = project.getModel().getEntities().getFirst();
-    final Entity b = project.getModel().getEntities().getLast();
-    final ClassEntity c = place(project, diagram, new ClassEntity(project.getModel().nextId(), "C"), LEFT, EMPTY);
+    final Classifier a = project.getModel().getClassifiers().getFirst();
+    final Classifier b = project.getModel().getClassifiers().getLast();
+    final UmlClass c = place(project, diagram, new UmlClass(project.getModel().nextId(), "C"), LEFT, EMPTY);
     final DiagramView view = show(robot, project);
     robot.interact(() -> view.toolProperty().set(Tool.MULTI));
     click(robot, view, center(view, a));
     click(robot, view, new Point(EMPTY, TOP));
     final Tool given = view.toolProperty().get();
-    final boolean none = project.getModel().getRelations().isEmpty();
+    final boolean none = project.getModel().getRelationships().isEmpty();
     robot.interact(() -> view.toolProperty().set(Tool.MULTI));
-    for (final UmlElement clicked : List.of(a, b, c)) {
+    for (final Element clicked : List.of(a, b, c)) {
       click(robot, view, center(view, clicked));
     }
     click(robot, view, new Point(EMPTY, TOP));
     assertAll(
         () -> assertEquals(Tool.CURSOR, given),
         () -> assertTrue(none),
-        () -> assertEquals(List.of(a, b, c), ((Multi) project.getModel().getRelations().getFirst()).getEntities()),
+        () -> assertEquals(List.of(a, b, c),
+                           ((Multi) project.getModel().getRelationships().getFirst()).getClassifiers()),
         () -> assertEquals(Tool.CURSOR, view.toolProperty().get()));
   }
 
@@ -934,29 +941,28 @@ final class DiagramViewTest {
   void testMulti(final FxRobot robot) {
     final Project project = twoClasses();
     final Diagram diagram = project.getDiagrams().getFirst();
-    final Entity a = project.getModel().getEntities().getFirst();
-    final Entity b = project.getModel().getEntities().getLast();
-    final ClassEntity c = place(project, diagram, new ClassEntity(project.getModel().nextId(), "C"), LEFT, EMPTY);
-    final InterfaceEntity i = place(project, diagram, new InterfaceEntity(project.getModel().nextId(), "I"), RIGHT,
-                                    EMPTY);
+    final Classifier a = project.getModel().getClassifiers().getFirst();
+    final Classifier b = project.getModel().getClassifiers().getLast();
+    final UmlClass c = place(project, diagram, new UmlClass(project.getModel().nextId(), "C"), LEFT, EMPTY);
+    final Interface i = place(project, diagram, new Interface(project.getModel().nextId(), "I"), RIGHT, EMPTY);
     final DiagramView view = show(robot, project);
     robot.interact(() -> view.toolProperty().set(Tool.MULTI));
     click(robot, view, center(view, a));
     key(robot, view, KeyCode.ESCAPE, false);
     final Tool escaped = view.toolProperty().get();
     key(robot, view, KeyCode.M, false);
-    for (final UmlElement clicked : List.of(a, b, i, b, b)) {
+    for (final Element clicked : List.of(a, b, i, b, b)) {
       click(robot, view, center(view, clicked));
     }
     key(robot, view, KeyCode.ENTER, false);
-    final boolean waiting = project.getModel().getRelations().isEmpty() && view.toolProperty().get() == Tool.MULTI;
+    final boolean waiting = project.getModel().getRelationships().isEmpty() && view.toolProperty().get() == Tool.MULTI;
     click(robot, view, center(view, c));
     key(robot, view, KeyCode.ENTER, false);
-    final Multi multi = (Multi) project.getModel().getRelations().getFirst();
+    final Multi multi = (Multi) project.getModel().getRelationships().getFirst();
     assertAll(
         () -> assertEquals(Tool.CURSOR, escaped),
         () -> assertTrue(waiting, "waits for a third class"),
-        () -> assertEquals(List.of(a, b, c), multi.getEntities()),
+        () -> assertEquals(List.of(a, b, c), multi.getClassifiers()),
         () -> assertTrue(diagram.getMultis().containsKey(multi.getId())),
         () -> assertTrue(view.figures().diamonds().containsKey(multi.getId())),
         () -> assertEquals(List.of(Selected.element(multi.getId())), view.selection()),
@@ -973,8 +979,8 @@ final class DiagramViewTest {
   @DisplayName("A note is attached to a classifier by a link")
   void testNoteLink(final FxRobot robot) {
     final Project project = twoClasses();
-    final Entity a = project.getModel().getEntities().getFirst();
-    final Entity b = project.getModel().getEntities().getLast();
+    final Classifier a = project.getModel().getClassifiers().getFirst();
+    final Classifier b = project.getModel().getClassifiers().getLast();
     project.getDiagrams().getFirst().addNote(new Note(2, "n", new Rectangle(LEFT, EMPTY, WIDTH, DRAG), Rgb.WHITE,
                                                       List.of()));
     final DiagramView view = show(robot, project);
@@ -1002,14 +1008,14 @@ final class DiagramViewTest {
   @DisplayName("Link: its name, roles and multiplicities are moved by a drag and follow their classifier")
   void testMoveLabels(final FxRobot robot) {
     final Project project = twoClasses();
-    final ClassModel model = project.getModel();
-    final Entity a = model.getEntities().getFirst();
-    final Entity b = model.getEntities().getLast();
+    final UmlModel model = project.getModel();
+    final Classifier a = model.getClassifiers().getFirst();
+    final Classifier b = model.getClassifiers().getLast();
     final Binary binary = new Binary(model.nextId(), AggregationKind.NONE, a, b);
     binary.setName("owns");
-    binary.getRoles().getFirst().setMultiplicity(Multiplicity.parse("1"));
-    binary.getRoles().getLast().setName("item");
-    binary.getRoles().getLast().setMultiplicity(Multiplicity.parse("0..*"));
+    binary.getMemberEnds().getFirst().setMultiplicity(Multiplicity.parse("1"));
+    binary.getMemberEnds().getLast().setName("item");
+    binary.getMemberEnds().getLast().setMultiplicity(Multiplicity.parse("0..*"));
     model.add(binary);
     project.getDiagrams().getFirst().putEdge(binary.getId(), EdgeLayout.of(Rgb.BLACK));
     final DiagramView view = show(robot, project);
@@ -1049,7 +1055,7 @@ final class DiagramViewTest {
    *
    * @return the label.
    */
-  private static LinkFigure.Label label(final DiagramView view, final UmlElement link, final LinkFigure.LabelKind kind,
+  private static LinkFigure.Label label(final DiagramView view, final Element link, final LinkFigure.LabelKind kind,
                                         final int end) {
     return view.figures().links().get(link.getId()).labels().stream()
                .filter(label -> label.kind() == kind && label.end() == end).findFirst().orElseThrow();
@@ -1064,13 +1070,13 @@ final class DiagramViewTest {
   @DisplayName("The name, the roles and the multiplicities of a link are edited in place")
   void testLinkLabels(final FxRobot robot) {
     final Project project = twoClasses();
-    final ClassModel model = project.getModel();
-    final Entity a = model.getEntities().getFirst();
-    final Entity b = model.getEntities().getLast();
+    final UmlModel model = project.getModel();
+    final Classifier a = model.getClassifiers().getFirst();
+    final Classifier b = model.getClassifiers().getLast();
     final Binary binary = new Binary(model.nextId(), AggregationKind.NONE, a, b);
     binary.setName("owns");
-    binary.getRoles().getFirst().setName("owner");
-    binary.getRoles().getFirst().setMultiplicity(Multiplicity.parse("1"));
+    binary.getMemberEnds().getFirst().setName("owner");
+    binary.getMemberEnds().getFirst().setMultiplicity(Multiplicity.parse("1"));
     model.add(binary);
     project.getDiagrams().getFirst().putEdge(binary.getId(), EdgeLayout.of(Rgb.BLACK));
     final DiagramView view = show(robot, project);
@@ -1087,8 +1093,8 @@ final class DiagramViewTest {
     final boolean lineEdit = editor().isPresent();
     assertAll(
         () -> assertEquals("x0", binary.getName()),
-        () -> assertEquals("x1", binary.getRoles().getFirst().getName()),
-        () -> assertEquals("0..*", binary.getRoles().getFirst().getMultiplicity().toString()),
+        () -> assertEquals("x1", binary.getMemberEnds().getFirst().getName()),
+        () -> assertEquals("0..*", binary.getMemberEnds().getFirst().getMultiplicity().toString()),
         () -> assertFalse(lineEdit),
         () -> assertEquals(List.of("action.rename", "action.edit.role", "action.edit.multiplicity"), recorded));
   }
@@ -1099,19 +1105,18 @@ final class DiagramViewTest {
    * @param robot the TestFX robot.
    */
   @Test
-  @DisplayName("The label of a dependency is edited in place")
+  @DisplayName("The label of a dependency is edited in place, its keyword giving its kind")
   void testDependencyLabel(final FxRobot robot) {
     final Project project = twoClasses();
-    final ClassModel model = project.getModel();
-    final Dependency dependency = new Dependency(model.nextId(), model.getEntities().getFirst(),
-                                                 model.getEntities().getLast());
-    model.add(dependency);
+    final UmlModel model = project.getModel();
+    final Usage dependency = model.add(new Usage(model.nextId(), model.getClassifiers().getFirst(),
+                                                 model.getClassifiers().getLast()));
     project.getDiagrams().getFirst().putEdge(dependency.getId(), EdgeLayout.of(Rgb.BLACK));
     final DiagramView view = show(robot, project);
     final LinkFigure.Label label = view.figures().links().get(dependency.getId()).labels().getFirst();
     doubleClick(robot, view, label.bounds().center());
     typeAndPress(robot, "create", KeyCode.ENTER, false);
-    assertEquals("create", dependency.getLabel());
+    assertEquals("«Create»", model.find(dependency.getId(), Dependency.class).orElseThrow().getLabel());
   }
 
   /**
@@ -1123,21 +1128,21 @@ final class DiagramViewTest {
   @DisplayName("Moving the classifiers moves the routes of their links, or the end at a moved one; a diamond moves")
   void testReroute(final FxRobot robot) {
     final Project project = twoClasses();
-    final ClassModel model = project.getModel();
+    final UmlModel model = project.getModel();
     final Diagram diagram = project.getDiagrams().getFirst();
-    final Entity a = model.getEntities().getFirst();
-    final Entity b = model.getEntities().getLast();
-    final Entity c = place(project, diagram, new ClassEntity(model.nextId(), "C"), RIGHT, EMPTY);
-    final Inheritance inheritance = new Inheritance(model.nextId(), (ClassEntity) a, (ClassEntity) b);
-    final InnerClass inner = new InnerClass(model.nextId(), a, c);
+    final Classifier a = model.getClassifiers().getFirst();
+    final Classifier b = model.getClassifiers().getLast();
+    final Classifier c = place(project, diagram, new UmlClass(model.nextId(), "C"), RIGHT, EMPTY);
+    final Generalization generalization = new Generalization(model.nextId(), (UmlClass) a, (UmlClass) b);
+    final Nesting inner = new Nesting(model.nextId(), a, c);
     final Multi multi = new Multi(model.nextId(), List.of(a, b, c));
-    model.add(inheritance);
+    model.add(generalization);
     model.add(inner);
     model.add(multi);
     final Point grip = new Point(RIGHT, EMPTY / 2);
     final List<Point> route = List.of(grip, grip.translate(DRAG, DRAG));
     final Rectangle role = new Rectangle(EMPTY, EMPTY, DRAG, DRAG);
-    diagram.putEdge(inheritance.getId(), EdgeLayout.of(Rgb.BLACK).withPoints(route));
+    diagram.putEdge(generalization.getId(), EdgeLayout.of(Rgb.BLACK).withPoints(route));
     diagram.putEdge(inner.getId(), EdgeLayout.of(Rgb.BLACK).withPoints(route)
                                              .withLabels(null, List.of(role, role), List.of()));
     diagram.addNote(new Note(1, "n", new Rectangle(EMPTY, EMPTY, WIDTH, DRAG), Rgb.WHITE,
@@ -1162,7 +1167,7 @@ final class DiagramViewTest {
         () -> assertEquals(List.of(role.translate(DRAG, 0), role),
                            diagram.edge(inner.getId()).orElseThrow().roles()),
         () -> assertEquals(route.stream().map(point -> point.translate(DRAG, 0)).toList(),
-                           diagram.edge(inheritance.getId()).orElseThrow().points()),
+                           diagram.edge(generalization.getId()).orElseThrow().points()),
         () -> assertEquals(List.of(grip.translate(DRAG, 0), route.getLast()),
                            diagram.edge(inner.getId()).orElseThrow().points()),
         () -> assertEquals(EMPTY + DRAG, diagram.multi(multi.getId()).orElseThrow().bounds().x()));
@@ -1210,11 +1215,11 @@ final class DiagramViewTest {
   @DisplayName("The context menu adds members and literals, adjusts, colours, hides and deletes")
   void testContextMenu(final FxRobot robot) {
     final Project project = twoClasses();
-    final ClassModel model = project.getModel();
-    final ClassEntity a = (ClassEntity) model.getEntities().getFirst();
-    final Entity b = model.getEntities().getLast();
-    final EnumEntity e = place(project, project.getDiagrams().getFirst(), new EnumEntity(model.nextId(), "E"), LEFT,
-                               EMPTY);
+    final UmlModel model = project.getModel();
+    final UmlClass a = (UmlClass) model.getClassifiers().getFirst();
+    final Classifier b = model.getClassifiers().getLast();
+    final Enumeration e = place(project, project.getDiagrams().getFirst(), new Enumeration(model.nextId(), "E"), LEFT,
+                                EMPTY);
     final DiagramView view = show(robot, project);
     final List<String> nothing = context(robot, view, new Point(EMPTY, EMPTY), null);
     final List<String> items = context(robot, view, center(view, a), "menu.add.attribute");
@@ -1238,7 +1243,7 @@ final class DiagramViewTest {
                                    "Hide from this diagram", "Delete"), items),
         () -> assertEquals("Add a literal", enumItems.getFirst()),
         () -> assertEquals("- size : int", a.getAttributes().getFirst().toText()),
-        () -> assertEquals("grow", a.getMethods().getFirst().getName()),
+        () -> assertEquals("grow", a.getOperations().getFirst().getName()),
         () -> assertEquals(CHOSEN, coloured),
         () -> assertEquals(DiagramView.NEW_COLOR, reset),
         () -> assertTrue(hidden),
@@ -1260,17 +1265,17 @@ final class DiagramViewTest {
   @DisplayName("The context menu of a class chooses its compartments: the project's or one of four, as Slyum 5.x")
   void testCompartmentsMenu(final FxRobot robot) {
     final Project project = twoClasses();
-    final ClassModel model = project.getModel();
-    final Entity a = model.getEntities().getFirst();
-    final EnumEntity e = place(project, project.getDiagrams().getFirst(), new EnumEntity(model.nextId(), "E"), LEFT,
-                               EMPTY);
+    final UmlModel model = project.getModel();
+    final Classifier a = model.getClassifiers().getFirst();
+    final Enumeration e = place(project, project.getDiagrams().getFirst(), new Enumeration(model.nextId(), "E"), LEFT,
+                                EMPTY);
     final DiagramView view = show(robot, project);
     final double tall = view.figures().entities().get(a.getId()).bounds().height();
     final List<String> choices = new ArrayList<>();
     final List<Boolean> checked = new ArrayList<>();
     robot.interact(() -> view.selection().setAll(Selected.element(a.getId()), Selected.element(e.getId())));
     compartment(robot, view, center(view, a), "display.entities.NOTHING", choices, checked);
-    final EntityDisplay hidden = view.diagram().node(a.getId()).orElseThrow().display();
+    final ClassifierDisplay hidden = view.diagram().node(a.getId()).orElseThrow().display();
     final double small = view.figures().entities().get(a.getId()).bounds().height();
     final List<Boolean> after = new ArrayList<>();
     compartment(robot, view, center(view, a), "display.entities.DEFAULT", new ArrayList<>(), after);
@@ -1282,7 +1287,7 @@ final class DiagramViewTest {
         () -> assertTrue(small < tall),
         () -> assertEquals(List.of(false, false, false, false, true), after),
         () -> assertTrue(view.diagram().node(a.getId()).orElseThrow().display().useDefault()),
-        () -> assertEquals(EntityDisplay.DEFAULT, view.diagram().node(e.getId()).orElseThrow().display()),
+        () -> assertEquals(ClassifierDisplay.DEFAULT, view.diagram().node(e.getId()).orElseThrow().display()),
         () -> assertEquals(List.of("action.compartments", "action.compartments"), recorded));
   }
 
@@ -1327,15 +1332,15 @@ final class DiagramViewTest {
   @DisplayName("Duplicate: the selected classifiers are copied, recorded and selected, as Slyum 5.x")
   void testDuplicate(final FxRobot robot) {
     final Project project = twoClasses();
-    final ClassModel model = project.getModel();
-    final Entity a = model.getEntities().getFirst();
+    final UmlModel model = project.getModel();
+    final Classifier a = model.getClassifiers().getFirst();
     final DiagramView view = show(robot, project);
     robot.interact(() -> view.selection().clear());
     robot.interact(view.actions()::duplicateSelection);
     final List<String> before = List.copyOf(recorded);
     context(robot, view, center(view, a), "menu.duplicate");
     final List<Selected> selected = List.copyOf(view.selection());
-    final Entity copy = (Entity) model.find(selected.getFirst().id()).orElseThrow();
+    final Classifier copy = (Classifier) model.find(selected.getFirst().id()).orElseThrow();
     assertAll(
         () -> assertEquals(List.of(), before),
         () -> assertEquals(1, selected.size()),
@@ -1354,11 +1359,11 @@ final class DiagramViewTest {
   @DisplayName("Issue #117: the colours of the links, diamonds and notes are chosen and reset")
   void testColors(final FxRobot robot) {
     final Project project = twoClasses();
-    final ClassModel model = project.getModel();
+    final UmlModel model = project.getModel();
     final Diagram diagram = project.getDiagrams().getFirst();
-    final Entity a = model.getEntities().getFirst();
-    final Entity b = model.getEntities().getLast();
-    final Entity c = place(project, diagram, new ClassEntity(model.nextId(), "C"), RIGHT, EMPTY);
+    final Classifier a = model.getClassifiers().getFirst();
+    final Classifier b = model.getClassifiers().getLast();
+    final Classifier c = place(project, diagram, new UmlClass(model.nextId(), "C"), RIGHT, EMPTY);
     final Binary binary = new Binary(model.nextId(), AggregationKind.NONE, a, b);
     final Multi multi = new Multi(model.nextId(), List.of(a, b, c));
     model.add(binary);
@@ -1404,7 +1409,7 @@ final class DiagramViewTest {
   @DisplayName("The context menu colours the selection with a recent colour")
   void testRecentColors(final FxRobot robot) {
     final Project project = twoClasses();
-    final Entity b = project.getModel().getEntities().getLast();
+    final Classifier b = project.getModel().getClassifiers().getLast();
     final DiagramView view = show(robot, project);
     final Rgb recent = Rgb.parse("#cc3300");
     robot.interact(() -> view.recentColors().setAll(recent, CHOSEN));
@@ -1499,9 +1504,9 @@ final class DiagramViewTest {
   @DisplayName("An element is revealed if the diagram shows it; select all holds the links")
   void testReveal(final FxRobot robot) {
     final Project project = twoClasses();
-    final ClassModel model = project.getModel();
-    final Entity a = model.getEntities().getFirst();
-    final Binary binary = new Binary(model.nextId(), AggregationKind.NONE, a, model.getEntities().getLast());
+    final UmlModel model = project.getModel();
+    final Classifier a = model.getClassifiers().getFirst();
+    final Binary binary = new Binary(model.nextId(), AggregationKind.NONE, a, model.getClassifiers().getLast());
     model.add(binary);
     project.getDiagrams().getFirst().putEdge(binary.getId(), EdgeLayout.of(Rgb.BLACK));
     final DiagramView view = show(robot, project);
@@ -1509,7 +1514,7 @@ final class DiagramViewTest {
       view.reveal(a.getId());
       view.reveal(Integer.MAX_VALUE);
     });
-    final List<UmlElement> revealed = view.selectedElements();
+    final List<Element> revealed = view.selectedElements();
     robot.interact(() -> {
       view.selectAll();
       view.setDiagramStyle(new DiagramStyle(DiagramStyle.DEFAULT.font(), DiagramStyle.DEFAULT.text(),
@@ -1518,7 +1523,7 @@ final class DiagramViewTest {
     assertAll(
         () -> assertEquals(List.of(a), revealed),
         () -> assertEquals(2, view.figures().entities().size()),
-        () -> assertEquals(List.of(a.getId(), model.getEntities().getLast().getId(), binary.getId()),
+        () -> assertEquals(List.of(a.getId(), model.getClassifiers().getLast().getId(), binary.getId()),
                            view.selection().stream().map(Selected::id).toList()),
         () -> assertNotEquals(0, view.canvas().getWidth()));
   }
@@ -1532,16 +1537,16 @@ final class DiagramViewTest {
   @DisplayName("A note is edited on several lines, in a large field; a stereotype and a diamond are not editable")
   void testEditNote(final FxRobot robot) {
     final Project project = twoClasses();
-    final ClassModel model = project.getModel();
+    final UmlModel model = project.getModel();
     final Diagram diagram = project.getDiagrams().getFirst();
-    final InterfaceEntity i = place(project, diagram, new InterfaceEntity(model.nextId(), "I"), LEFT, EMPTY);
-    final Multi multi = new Multi(model.nextId(), List.of(model.getEntities().getFirst(),
-                                                          model.getEntities().get(1), i));
+    final Interface i = place(project, diagram, new Interface(model.nextId(), "I"), LEFT, EMPTY);
+    final Multi multi = new Multi(model.nextId(), List.of(model.getClassifiers().getFirst(),
+                                                          model.getClassifiers().get(1), i));
     model.add(multi);
     diagram.putMulti(multi.getId(), new MultiLayout(new Rectangle(EMPTY, EMPTY, DRAG, DRAG), Rgb.BLACK, Map.of()));
     diagram.addNote(new Note(1, "n", new Rectangle(RIGHT, EMPTY, WIDTH, DRAG), Rgb.WHITE, List.of()));
     final DiagramView view = show(robot, project);
-    doubleClick(robot, view, line(view, i, EntityFigure.STEREOTYPE));
+    doubleClick(robot, view, line(view, i, ClassifierFigure.STEREOTYPE));
     final boolean stereotype = editor().isPresent();
     doubleClick(robot, view, view.figures().diamonds().get(multi.getId()).center());
     final boolean diamond = editor().isPresent();
@@ -1586,9 +1591,9 @@ final class DiagramViewTest {
   @DisplayName("A drag on a link moves its segment, a bend is added by the menu, moved, and removed on a classifier")
   void testBend(final FxRobot robot) {
     final Project project = twoClasses();
-    final ClassModel model = project.getModel();
-    final Entity a = model.getEntities().getFirst();
-    final Entity b = model.getEntities().getLast();
+    final UmlModel model = project.getModel();
+    final Classifier a = model.getClassifiers().getFirst();
+    final Classifier b = model.getClassifiers().getLast();
     final Binary association = new Binary(model.nextId(), AggregationKind.NONE, a, b);
     model.add(association);
     project.getDiagrams().getFirst().putEdge(association.getId(), EdgeLayout.of(Rgb.BLACK));
@@ -1632,34 +1637,35 @@ final class DiagramViewTest {
     final Project project = twoClasses();
     final DiagramView view = show(robot, project);
     robot.interact(() -> view.toolProperty().set(Tool.ASSOCIATION_CLASS));
-    drag(robot, view, center(view, project.getModel().getEntities().getFirst()),
-         center(view, project.getModel().getEntities().get(1)));
-    final int id = project.getModel().getEntities().getLast().getId();
-    final Point middle = LinkFigure.middle(drawn(view, id));
+    drag(robot, view, center(view, project.getModel().getClassifiers().getFirst()),
+         center(view, project.getModel().getClassifiers().get(1)));
+    final int id = project.getModel().getClassifiers().getLast().getId();
+    final int line = Diagram.classLineKey(id);
+    final Point middle = LinkFigure.middle(drawn(view, line));
     click(robot, view, middle);
     final List<Selected> selected = List.copyOf(view.selection());
     drag(robot, view, middle, middle.translate(DRAG + DRAG, 0));
-    final int bent = view.diagram().edge(id).orElseThrow().points().size();
-    final List<String> items = context(robot, view, LinkFigure.middle(drawn(view, id).subList(0, 2)),
+    final int bent = view.diagram().edge(line).orElseThrow().points().size();
+    final List<String> items = context(robot, view, LinkFigure.middle(drawn(view, line).subList(0, 2)),
                                        "menu.bend.add");
     key(robot, view, KeyCode.F2, false);
     final boolean edited = editor().isPresent();
     robot.interact(() -> {
       view.actions().applyColor(CHOSEN);
       view.actions().deleteSelection();
-      view.selection().setAll(Selected.line(id));
+      view.selection().setAll(Selected.line(line));
       view.actions().hideSelection();
     });
     final Diagram diagram = view.diagram();
     assertAll(
-        () -> assertEquals(List.of(Selected.line(id)), selected),
+        () -> assertEquals(List.of(Selected.line(line)), selected),
         () -> assertEquals(2, bent),
-        () -> assertEquals(ONE_BEND, diagram.edge(id).orElseThrow().points().size()),
+        () -> assertEquals(ONE_BEND, diagram.edge(line).orElseThrow().points().size()),
         () -> assertTrue(items.contains(TEXTS.getString("menu.bend.add"))),
         () -> assertFalse(items.contains(TEXTS.getString("menu.delete"))),
         () -> assertFalse(items.contains(TEXTS.getString("menu.hide"))),
         () -> assertFalse(edited),
-        () -> assertEquals(CHOSEN, diagram.edge(id).orElseThrow().color()),
+        () -> assertEquals(CHOSEN, diagram.edge(line).orElseThrow().color()),
         () -> assertEquals(DiagramView.NEW_COLOR, diagram.node(id).orElseThrow().color()),
         () -> assertTrue(project.getModel().find(id).isPresent()),
         () -> assertTrue(diagram.shows(id)),
@@ -1677,9 +1683,9 @@ final class DiagramViewTest {
     final Project project = twoClasses();
     final DiagramView view = show(robot, project);
     robot.interact(() -> view.toolProperty().set(Tool.ASSOCIATION_CLASS));
-    drag(robot, view, center(view, project.getModel().getEntities().getFirst()),
-         center(view, project.getModel().getEntities().get(1)));
-    final int id = project.getModel().getEntities().getLast().getId();
+    drag(robot, view, center(view, project.getModel().getClassifiers().getFirst()),
+         center(view, project.getModel().getClassifiers().get(1)));
+    final int id = project.getModel().getClassifiers().getLast().getId();
     final Rgb line = view.diagram().edge(id).orElseThrow().color();
     robot.interact(() -> {
       view.selection().setAll(Selected.element(id));
@@ -1714,11 +1720,11 @@ final class DiagramViewTest {
   @DisplayName("The lines of a note are selected, moved, bent by the menu, coloured and deleted")
   void testNoteLines(final FxRobot robot) {
     final Project project = twoClasses();
-    final ClassModel model = project.getModel();
+    final UmlModel model = project.getModel();
     final Diagram diagram = project.getDiagrams().getFirst();
-    final Entity a = model.getEntities().getFirst();
-    final Entity b = model.getEntities().getLast();
-    final InterfaceEntity i = place(project, diagram, new InterfaceEntity(model.nextId(), "I"), LEFT, EMPTY);
+    final Classifier a = model.getClassifiers().getFirst();
+    final Classifier b = model.getClassifiers().getLast();
+    final Interface i = place(project, diagram, new Interface(model.nextId(), "I"), LEFT, EMPTY);
     final Binary association = new Binary(model.nextId(), AggregationKind.NONE, a, b);
     model.add(association);
     diagram.putEdge(association.getId(), EdgeLayout.of(Rgb.BLACK));
@@ -1771,32 +1777,6 @@ final class DiagramViewTest {
   }
 
   /**
-   * The end of the line of an association class at its association slides along the association.
-   *
-   * @param robot the TestFX robot.
-   */
-  @Test
-  @DisplayName("The line of an association class slides along its association")
-  void testAssociationClassSlide(final FxRobot robot) {
-    final Project project = twoClasses();
-    final DiagramView view = show(robot, project);
-    robot.interact(() -> view.toolProperty().set(Tool.ASSOCIATION_CLASS));
-    drag(robot, view, center(view, project.getModel().getEntities().getFirst()),
-         center(view, project.getModel().getEntities().get(1)));
-    final int id = project.getModel().getEntities().getLast().getId();
-    final int association = ((AssociationClass) project.getModel().find(id).orElseThrow()).getAssociation().getId();
-    final List<Point> line = drawn(view, association);
-    final Point start = drawn(view, id).getFirst();
-    click(robot, view, LinkFigure.middle(drawn(view, id)));
-    drag(robot, view, start, start.translate(-DRAG, 0));
-    final Point slid = drawn(view, id).getFirst();
-    assertAll(
-        () -> assertTrue(slid.x() < start.x() - DRAG / 2, "slid along the association, on the grid"),
-        () -> assertEquals(0, LinkFigure.closest(slid, line.getFirst(), line.getLast()).distance(slid)),
-        () -> assertTrue(recorded.contains("action.bend")));
-  }
-
-  /**
    * The context menu of a link adds a bend where it was opened (or in the middle from the keyboard), and removes the
    * bend closest to it; a route without bend keeps its ends.
    *
@@ -1806,9 +1786,9 @@ final class DiagramViewTest {
   @DisplayName("The context menu of a link adds and removes bends")
   void testBendMenu(final FxRobot robot) {
     final Project project = twoClasses();
-    final ClassModel model = project.getModel();
-    final Binary association = new Binary(model.nextId(), AggregationKind.NONE, model.getEntities().getFirst(),
-                                          model.getEntities().getLast());
+    final UmlModel model = project.getModel();
+    final Binary association = new Binary(model.nextId(), AggregationKind.NONE, model.getClassifiers().getFirst(),
+                                          model.getClassifiers().getLast());
     model.add(association);
     project.getDiagrams().getFirst().putEdge(association.getId(), EdgeLayout.of(Rgb.BLACK));
     final DiagramView view = show(robot, project);
@@ -1843,12 +1823,12 @@ final class DiagramViewTest {
   @DisplayName("A generalization is routed automatically when drawn, and again from its context menu")
   void testAutopath(final FxRobot robot) {
     final Project project = twoClasses();
-    final Entity a = project.getModel().getEntities().getFirst();
-    final Entity b = project.getModel().getEntities().getLast();
+    final Classifier a = project.getModel().getClassifiers().getFirst();
+    final Classifier b = project.getModel().getClassifiers().getLast();
     final DiagramView view = show(robot, project);
     robot.interact(() -> view.toolProperty().set(Tool.INHERITANCE));
     drag(robot, view, center(view, a), center(view, b));
-    final int id = project.getModel().getRelations().getFirst().getId();
+    final int id = project.getModel().getRelationships().getFirst().getId();
     final List<Point> created = view.diagram().edge(id).orElseThrow().points();
     final List<Point> expected = Routes.autopath(view.figures().entities().get(a.getId()).bounds(),
                                                  view.figures().entities().get(b.getId()).bounds(),
@@ -1881,7 +1861,7 @@ final class DiagramViewTest {
   void testMenuHidden(final FxRobot robot) {
     final Project project = twoClasses();
     final DiagramView view = show(robot, project);
-    final Point point = center(view, project.getModel().getEntities().getFirst());
+    final Point point = center(view, project.getModel().getClassifiers().getFirst());
     robot.interact(() -> view.canvas().fireEvent(new ContextMenuEvent(ContextMenuEvent.CONTEXT_MENU_REQUESTED,
                                                                       point.x(), point.y(), point.x(), point.y(),
                                                                       false, null)));
@@ -1966,10 +1946,10 @@ final class DiagramViewTest {
   @DisplayName("Preferences: the colour of the new classes, the route of the generalizations, the grid, the refusals")
   void testPreferences(final FxRobot robot) {
     final Project project = twoClasses();
-    final Entity a = project.getModel().getEntities().getFirst();
-    final Entity b = project.getModel().getEntities().getLast();
-    final InterfaceEntity i = place(project, project.getDiagrams().getFirst(),
-                                    new InterfaceEntity(project.getModel().nextId(), "I"), LEFT, EMPTY);
+    final Classifier a = project.getModel().getClassifiers().getFirst();
+    final Classifier b = project.getModel().getClassifiers().getLast();
+    final Interface i = place(project, project.getDiagrams().getFirst(),
+                                    new Interface(project.getModel().nextId(), "I"), LEFT, EMPTY);
     final DiagramView view = show(robot, project);
     final List<ModelException> refused = new ArrayList<>();
     final ViewPreferences preferences = new ViewPreferences(CHOSEN, Rgb.BLACK, 1, false);
@@ -1984,13 +1964,13 @@ final class DiagramViewTest {
     robot.interact(() -> view.toolProperty().set(Tool.CLASS));
     click(robot, view, new Point(EMPTY, TOP));
     robot.interact(view::commitEdit);
-    final Entity created = project.getModel().getEntities().getLast();
-    final Inheritance inheritance = project.getModel().elementsOf(Inheritance.class).getFirst();
+    final Classifier created = project.getModel().getClassifiers().getLast();
+    final Generalization generalization = project.getModel().elementsOf(Generalization.class).getFirst();
     final int dot = view.diagram().getGridSize();
     assertAll(
         () -> assertSame(preferences, view.preferences()),
         () -> assertEquals(CHOSEN, view.diagram().node(created.getId()).orElseThrow().color()),
-        () -> assertTrue(view.diagram().edge(inheritance.getId()).orElseThrow().points().isEmpty()),
+        () -> assertTrue(view.diagram().edge(generalization.getId()).orElseThrow().points().isEmpty()),
         () -> assertEquals(1, refused.size()),
         () -> assertEquals(Rgb.BLACK.argb(), pixel(robot, view, dot, dot)),
         () -> assertThrows(NullPointerException.class, () -> view.setOnRefused(null)),

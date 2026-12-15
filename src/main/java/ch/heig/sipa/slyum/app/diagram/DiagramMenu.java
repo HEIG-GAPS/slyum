@@ -4,18 +4,18 @@ import ch.heig.sipa.slyum.app.icons.Icons;
 import ch.heig.sipa.slyum.geometry.Point;
 import ch.heig.sipa.slyum.geometry.Rgb;
 import ch.heig.sipa.slyum.model.project.ZOrder;
-import ch.heig.sipa.slyum.model.uml.Attribute;
-import ch.heig.sipa.slyum.model.uml.ClassEntity;
-import ch.heig.sipa.slyum.model.uml.EnumEntity;
-import ch.heig.sipa.slyum.model.uml.Entity;
-import ch.heig.sipa.slyum.model.uml.Inheritance;
-import ch.heig.sipa.slyum.model.uml.InterfaceEntity;
+import ch.heig.sipa.slyum.model.uml.Property;
+import ch.heig.sipa.slyum.model.uml.UmlClass;
+import ch.heig.sipa.slyum.model.uml.Enumeration;
+import ch.heig.sipa.slyum.model.uml.Classifier;
+import ch.heig.sipa.slyum.model.uml.Interface;
 import ch.heig.sipa.slyum.model.uml.Member;
-import ch.heig.sipa.slyum.model.uml.Method;
+import ch.heig.sipa.slyum.model.uml.Operation;
 import ch.heig.sipa.slyum.model.uml.Multi;
-import ch.heig.sipa.slyum.model.uml.Relation;
-import ch.heig.sipa.slyum.model.uml.SimpleEntity;
-import ch.heig.sipa.slyum.model.uml.UmlElement;
+import ch.heig.sipa.slyum.model.uml.Relationship;
+import ch.heig.sipa.slyum.model.uml.SimpleClassifier;
+import ch.heig.sipa.slyum.model.uml.Specialization;
+import ch.heig.sipa.slyum.model.uml.Element;
 import ch.heig.sipa.slyum.model.uml.ViewEntity;
 import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.ContextMenu;
@@ -87,21 +87,21 @@ final class DiagramMenu {
    * constructor), abstract (an operation of a class but a constructor), and its move up or down among the members of
    * its kind.
    *
-   * @param entity the classifier of the member.
+   * @param classifier the classifier of the member.
    * @param member the member.
    */
-  void member(final Entity entity, final Member member) {
+  void member(final Classifier classifier, final Member member) {
     final SelectionActions actions = view.actions();
     switch (member) {
-      case Attribute attribute -> menu.getItems().add(check("menu.member.static", attribute.isStatic(),
-          () -> actions.changeFlag(() -> attribute.setStatic(!attribute.isStatic()), "action.edit.attribute")));
-      case Method method when !method.isConstructor() -> methodFlags(actions, entity, method);
+      case Property property -> menu.getItems().add(check("menu.member.static", property.isStatic(),
+          () -> actions.changeFlag(() -> property.setStatic(!property.isStatic()), "action.edit.attribute")));
+      case Operation operation when !operation.isConstructor() -> methodFlags(actions, classifier, operation);
       default -> {
         // A constructor or a literal has no flag.
       }
     }
-    menu.getItems().addAll(item("menu.member.up", () -> actions.moveMember(entity, member, -1)),
-                           item("menu.member.down", () -> actions.moveMember(entity, member, 1)),
+    menu.getItems().addAll(item("menu.member.up", () -> actions.moveMember(classifier, member, -1)),
+                           item("menu.member.down", () -> actions.moveMember(classifier, member, 1)),
                            new SeparatorMenuItem());
   }
 
@@ -110,15 +110,15 @@ final class DiagramMenu {
    * operations are always abstract.
    *
    * @param actions the actions of the view.
-   * @param entity the classifier of the operation.
-   * @param method the operation, not a constructor.
+   * @param classifier the classifier of the operation.
+   * @param operation the operation, not a constructor.
    */
-  private void methodFlags(final SelectionActions actions, final Entity entity, final Method method) {
-    menu.getItems().add(check("menu.member.static", method.isStatic(),
-        () -> actions.changeFlag(() -> method.setStatic(!method.isStatic()), "action.edit.method")));
-    if (!(entity instanceof InterfaceEntity)) {
-      menu.getItems().add(check("menu.member.abstract", method.isAbstract(),
-          () -> actions.changeFlag(() -> method.setAbstract(!method.isAbstract()), "action.edit.method")));
+  private void methodFlags(final SelectionActions actions, final Classifier classifier, final Operation operation) {
+    menu.getItems().add(check("menu.member.static", operation.isStatic(),
+        () -> actions.changeFlag(() -> operation.setStatic(!operation.isStatic()), "action.edit.method")));
+    if (!(classifier instanceof Interface)) {
+      menu.getItems().add(check("menu.member.abstract", operation.isAbstract(),
+          () -> actions.changeFlag(() -> operation.setAbstract(!operation.isAbstract()), "action.edit.method")));
     }
   }
 
@@ -131,31 +131,31 @@ final class DiagramMenu {
    * @param id the identifier of the element of the first selection.
    * @param element the element of the first selection, or {@code null} for a note or a line.
    */
-  void element(final int id, final UmlElement element) {
+  void element(final int id, final Element element) {
     switch (element) {
-      case SimpleEntity _ -> menu.getItems().addAll(item("menu.add.attribute", () -> view.addMember(id, "attribute")),
-                                                    item("menu.add.method", () -> view.addMember(id, "method")),
-                                                    compartments(id), new SeparatorMenuItem());
-      case EnumEntity _ -> menu.getItems().addAll(item("menu.add.value", () -> view.addMember(id, "value")),
+      case SimpleClassifier _ -> menu.getItems().addAll(
+          item("menu.add.attribute", () -> view.addMember(id, "attribute")),
+          item("menu.add.method", () -> view.addMember(id, "method")), compartments(id), new SeparatorMenuItem());
+      case Enumeration _ -> menu.getItems().addAll(item("menu.add.value", () -> view.addMember(id, "value")),
                                                   new SeparatorMenuItem());
       case null, default -> {
         // The other elements have no member.
       }
     }
     final SelectionActions actions = view.actions();
-    if (element instanceof ClassEntity entity) {
+    if (element instanceof UmlClass entity) {
       menu.getItems().add(check("menu.abstract", entity.isAbstract(), () -> actions.changeFlag(
           () -> entity.setAbstract(!entity.isAbstract()), "action.edit.properties")));
     }
-    if (element instanceof Entity) {
+    if (element instanceof Classifier) {
       menu.getItems().addAll(item("menu.adjust.width", actions::adjustWidth),
                              item("menu.duplicate", actions::duplicateSelection), arrange());
     }
-    if (element instanceof Relation relation && !(relation instanceof Multi)) {
+    if (element instanceof Relationship relationship && !(relationship instanceof Multi)) {
       menu.getItems().add(item("menu.reverse", actions::reverseSelection));
     }
-    if (element instanceof Inheritance inheritance) {
-      menu.getItems().add(item("menu.overrides", () -> actions.overrides(inheritance)));
+    if (element instanceof Specialization specialization) {
+      menu.getItems().add(item("menu.overrides", () -> actions.overrides(specialization)));
     }
     if (element != null) {
       menu.getItems().addAll(item("menu.note.attached", () -> actions.addNoteTo(id)), new SeparatorMenuItem());

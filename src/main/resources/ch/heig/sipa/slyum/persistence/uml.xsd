@@ -1,0 +1,413 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Schema of the UML models of a project of Slyum, format version 3, approved by the
+  maintainer on 2026-12-12 (doc/uml-class-diagram-plan.md, 2.1): the elements carry the names of the metaclasses of
+  UML 2.5.1 (formal/17-12-05), their properties the names of the specification, the values of its enumerations in
+  lower case. It holds the whole class diagram of UML 2.5.1, the parts drawn by the later betas included, so that they
+  do not change it; the other diagrams of UML (6.1.0) add their elements here.
+-->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns="urn:ch.heig.sipa.slyum:uml"
+           targetNamespace="urn:ch.heig.sipa.slyum:uml"
+           elementFormDefault="qualified">
+
+    <!-- Simple types. -->
+
+    <xs:simpleType name="id">
+        <xs:restriction base="xs:positiveInteger"/>
+    </xs:simpleType>
+
+    <xs:simpleType name="visibility">
+        <xs:restriction base="xs:string">
+            <xs:enumeration value="public"/>
+            <xs:enumeration value="protected"/>
+            <xs:enumeration value="private"/>
+            <xs:enumeration value="package"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <!-- A multiplicity in the notation of §7.5.4, without brackets: 1, 0..1, *, 1..*, 2..5. -->
+    <xs:simpleType name="multiplicity">
+        <xs:restriction base="xs:string">
+            <xs:pattern value="([0-9]{1,9}\.\.)?([0-9]{1,9}|\*)"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <!-- A stereotype applied, named by its profile: StandardProfile::Create. -->
+    <xs:simpleType name="stereotype">
+        <xs:restriction base="xs:string">
+            <xs:pattern value="[A-Za-z][A-Za-z0-9]*::[A-Za-z][A-Za-z0-9]*"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="parametersView">
+        <xs:restriction base="xs:string">
+            <xs:enumeration value="DEFAULT"/>
+            <xs:enumeration value="NAME"/>
+            <xs:enumeration value="NOTHING"/>
+            <xs:enumeration value="TYPE"/>
+            <xs:enumeration value="TYPE_AND_NAME"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:complexType name="reference">
+        <xs:attribute name="ref" type="id" use="required"/>
+    </xs:complexType>
+
+    <xs:complexType name="named">
+        <xs:attribute name="name" type="xs:string" use="required"/>
+    </xs:complexType>
+
+    <!-- The display of the class diagrams of the model by default (ch.heig.sipa.slyum.model.uml.ClassDisplay). -->
+    <xs:element name="display">
+        <xs:complexType>
+            <xs:attribute name="entities" use="required">
+                <xs:simpleType>
+                    <xs:restriction base="xs:string">
+                        <xs:enumeration value="ALL"/>
+                        <xs:enumeration value="ONLY_ATTRIBUTES"/>
+                        <xs:enumeration value="ONLY_METHODS"/>
+                        <xs:enumeration value="NOTHING"/>
+                    </xs:restriction>
+                </xs:simpleType>
+            </xs:attribute>
+            <xs:attribute name="parameters" type="parametersView" use="required"/>
+            <xs:attribute name="enumValues" type="xs:boolean" use="required"/>
+            <xs:attribute name="types" type="xs:boolean" use="required"/>
+        </xs:complexType>
+    </xs:element>
+
+    <!-- What the node of a classifier shows (ch.heig.sipa.slyum.model.uml.ClassifierDisplay). -->
+    <xs:element name="compartments">
+        <xs:complexType>
+            <xs:attribute name="useDefault" type="xs:boolean" use="required"/>
+            <xs:attribute name="attributes" type="xs:boolean" use="required"/>
+            <xs:attribute name="operations" type="xs:boolean" use="required"/>
+            <xs:attribute name="literals" use="required">
+                <xs:simpleType>
+                    <xs:restriction base="xs:string">
+                        <xs:enumeration value="DEFAULT"/>
+                        <xs:enumeration value="VISIBLE"/>
+                        <xs:enumeration value="HIDE"/>
+                    </xs:restriction>
+                </xs:simpleType>
+            </xs:attribute>
+        </xs:complexType>
+    </xs:element>
+
+    <!-- Packaged elements: the elements a package owns, in an order where each follows those it refers to. -->
+
+    <xs:group name="packagedElement">
+        <xs:choice>
+            <xs:element ref="package"/>
+            <xs:element ref="class"/>
+            <xs:element ref="associationClass"/>
+            <xs:element ref="interface"/>
+            <xs:element ref="dataType"/>
+            <xs:element ref="primitiveType"/>
+            <xs:element ref="enumeration"/>
+            <xs:element ref="signal"/>
+            <xs:element ref="association"/>
+            <xs:element ref="generalization"/>
+            <xs:element ref="interfaceRealization"/>
+            <xs:element ref="dependency"/>
+            <xs:element ref="usage"/>
+            <xs:element ref="abstraction"/>
+            <xs:element ref="realization"/>
+            <xs:element ref="substitution"/>
+            <xs:element ref="nesting"/>
+            <xs:element ref="constraint"/>
+            <xs:element ref="generalizationSet"/>
+            <xs:element ref="templateBinding"/>
+        </xs:choice>
+    </xs:group>
+
+    <xs:element name="package">
+        <xs:complexType>
+            <xs:group ref="packagedElement" minOccurs="0" maxOccurs="unbounded"/>
+            <xs:attribute name="id" type="id" use="required"/>
+            <xs:attribute name="name" type="xs:string" use="required"/>
+        </xs:complexType>
+    </xs:element>
+
+    <!-- Classifiers. -->
+
+    <xs:complexType name="templateParameter">
+        <xs:attribute name="name" type="xs:string" use="required"/>
+        <xs:attribute name="type" type="xs:string" use="optional" default=""/>
+        <xs:attribute name="default" type="xs:string" use="optional" default=""/>
+    </xs:complexType>
+
+    <xs:complexType name="classifier">
+        <xs:sequence>
+            <xs:element name="templateParameter" type="templateParameter" minOccurs="0" maxOccurs="unbounded"/>
+        </xs:sequence>
+        <xs:attribute name="id" type="id" use="required"/>
+        <xs:attribute name="name" type="xs:string" use="required"/>
+    </xs:complexType>
+
+    <!-- A classifier with attributes and operations: a class, an interface, a data type, a signal (no operation). -->
+    <xs:complexType name="structured">
+        <xs:complexContent>
+            <xs:extension base="classifier">
+                <xs:sequence>
+                    <xs:element name="property" type="property" minOccurs="0" maxOccurs="unbounded"/>
+                    <xs:element name="operation" type="operation" minOccurs="0" maxOccurs="unbounded"/>
+                </xs:sequence>
+                <xs:attribute name="visibility" type="visibility" use="required"/>
+                <xs:attribute name="abstract" type="xs:boolean" use="required"/>
+            </xs:extension>
+        </xs:complexContent>
+    </xs:complexType>
+
+    <xs:complexType name="class">
+        <xs:complexContent>
+            <xs:extension base="structured">
+                <xs:sequence>
+                    <xs:element name="reception" type="reception" minOccurs="0" maxOccurs="unbounded"/>
+                    <xs:element name="port" type="port" minOccurs="0" maxOccurs="unbounded"/>
+                </xs:sequence>
+                <xs:attribute name="active" type="xs:boolean" use="optional" default="false"/>
+            </xs:extension>
+        </xs:complexContent>
+    </xs:complexType>
+
+    <xs:element name="class" type="class"/>
+    <xs:element name="interface" type="structured"/>
+    <xs:element name="dataType" type="structured"/>
+    <xs:element name="primitiveType" type="structured"/>
+    <xs:element name="signal" type="structured"/>
+
+    <!--
+      An association class: one element, a class and its association (decision D17), with its two ends. Until the
+      step M4e of the plan, unpublished, the model keeps its association apart: the attribute association names it
+      and the ends are those of that association.
+    -->
+    <xs:element name="associationClass">
+        <xs:complexType>
+            <xs:complexContent>
+                <xs:extension base="class">
+                    <xs:sequence>
+                        <xs:element name="memberEnd" type="memberEnd" minOccurs="2" maxOccurs="2"/>
+                    </xs:sequence>
+                </xs:extension>
+            </xs:complexContent>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:element name="enumeration">
+        <xs:complexType>
+            <xs:complexContent>
+                <xs:extension base="classifier">
+                    <xs:sequence>
+                        <xs:element name="enumerationLiteral" type="named" minOccurs="0" maxOccurs="unbounded"/>
+                    </xs:sequence>
+                </xs:extension>
+            </xs:complexContent>
+        </xs:complexType>
+    </xs:element>
+
+    <!-- Features. -->
+
+    <xs:attributeGroup name="multiplicityElement">
+        <xs:attribute name="multiplicity" type="multiplicity" use="optional" default="1"/>
+        <xs:attribute name="ordered" type="xs:boolean" use="optional" default="false"/>
+        <xs:attribute name="unique" type="xs:boolean" use="optional" default="true"/>
+    </xs:attributeGroup>
+
+    <!-- The modifiers of a property (§9.5.4). -->
+    <xs:complexType name="propertyBase">
+        <xs:sequence>
+            <xs:element name="redefines" type="named" minOccurs="0" maxOccurs="unbounded"/>
+            <xs:element name="subsets" type="named" minOccurs="0" maxOccurs="unbounded"/>
+            <xs:element name="constraint" type="xs:string" minOccurs="0" maxOccurs="unbounded"/>
+        </xs:sequence>
+        <xs:attribute name="name" type="xs:string" use="required"/>
+        <xs:attribute name="visibility" type="visibility" use="required"/>
+        <xs:attributeGroup ref="multiplicityElement"/>
+        <xs:attribute name="default" type="xs:string" use="optional" default=""/>
+        <xs:attribute name="static" type="xs:boolean" use="optional" default="false"/>
+        <xs:attribute name="readOnly" type="xs:boolean" use="optional" default="false"/>
+        <xs:attribute name="derived" type="xs:boolean" use="optional" default="false"/>
+        <xs:attribute name="union" type="xs:boolean" use="optional" default="false"/>
+        <xs:attribute name="id" type="xs:boolean" use="optional" default="false"/>
+        <xs:attribute name="aggregation" use="optional" default="none">
+            <xs:simpleType>
+                <xs:restriction base="xs:string">
+                    <xs:enumeration value="none"/>
+                    <xs:enumeration value="shared"/>
+                    <xs:enumeration value="composite"/>
+                </xs:restriction>
+            </xs:simpleType>
+        </xs:attribute>
+    </xs:complexType>
+
+    <!-- An attribute: its type written. -->
+    <xs:complexType name="property">
+        <xs:complexContent>
+            <xs:extension base="propertyBase">
+                <xs:attribute name="type" type="xs:string" use="required"/>
+            </xs:extension>
+        </xs:complexContent>
+    </xs:complexType>
+
+    <!-- An end of an association: the classifier at the end, its navigability, its qualifiers. -->
+    <xs:complexType name="memberEnd">
+        <xs:complexContent>
+            <xs:extension base="propertyBase">
+                <xs:sequence>
+                    <xs:element name="qualifier" type="property" minOccurs="0" maxOccurs="unbounded"/>
+                </xs:sequence>
+                <xs:attribute name="type" type="id" use="required"/>
+                <xs:attribute name="navigable" type="xs:boolean" use="optional" default="true"/>
+            </xs:extension>
+        </xs:complexContent>
+    </xs:complexType>
+
+    <xs:complexType name="parameter">
+        <xs:attribute name="name" type="xs:string" use="required"/>
+        <xs:attribute name="type" type="xs:string" use="required"/>
+        <xs:attribute name="direction" use="optional" default="in">
+            <xs:simpleType>
+                <xs:restriction base="xs:string">
+                    <xs:enumeration value="in"/>
+                    <xs:enumeration value="out"/>
+                    <xs:enumeration value="inout"/>
+                </xs:restriction>
+            </xs:simpleType>
+        </xs:attribute>
+        <xs:attributeGroup ref="multiplicityElement"/>
+        <xs:attribute name="default" type="xs:string" use="optional" default=""/>
+        <xs:attribute name="exception" type="xs:boolean" use="optional" default="false"/>
+        <xs:attribute name="stream" type="xs:boolean" use="optional" default="false"/>
+    </xs:complexType>
+
+    <!-- An operation (§9.6.4); without result, it returns nothing; a constructor has StandardProfile::Create. -->
+    <xs:complexType name="operation">
+        <xs:sequence>
+            <xs:element name="parameter" type="parameter" minOccurs="0" maxOccurs="unbounded"/>
+            <xs:element name="result" minOccurs="0">
+                <xs:complexType>
+                    <xs:attribute name="type" type="xs:string" use="required"/>
+                    <xs:attributeGroup ref="multiplicityElement"/>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="raisedException" type="named" minOccurs="0" maxOccurs="unbounded"/>
+            <xs:element name="redefines" type="named" minOccurs="0" maxOccurs="unbounded"/>
+            <xs:element name="constraint" type="xs:string" minOccurs="0" maxOccurs="unbounded"/>
+        </xs:sequence>
+        <xs:attribute name="name" type="xs:string" use="required"/>
+        <xs:attribute name="visibility" type="visibility" use="required"/>
+        <xs:attribute name="static" type="xs:boolean" use="optional" default="false"/>
+        <xs:attribute name="abstract" type="xs:boolean" use="optional" default="false"/>
+        <xs:attribute name="query" type="xs:boolean" use="optional" default="false"/>
+        <xs:attribute name="stereotype" type="stereotype" use="optional"/>
+        <xs:attribute name="parametersView" type="parametersView" use="optional" default="DEFAULT"/>
+    </xs:complexType>
+
+    <xs:complexType name="reception">
+        <xs:sequence>
+            <xs:element name="parameter" type="parameter" minOccurs="0" maxOccurs="unbounded"/>
+        </xs:sequence>
+        <xs:attribute name="name" type="xs:string" use="required"/>
+        <xs:attribute name="visibility" type="visibility" use="required"/>
+    </xs:complexType>
+
+    <xs:complexType name="port">
+        <xs:attribute name="name" type="xs:string" use="required"/>
+        <xs:attribute name="type" type="xs:string" use="required"/>
+        <xs:attribute name="visibility" type="visibility" use="required"/>
+        <xs:attribute name="multiplicity" type="multiplicity" use="optional" default="1"/>
+        <xs:attribute name="service" type="xs:boolean" use="optional" default="true"/>
+        <xs:attribute name="behavior" type="xs:boolean" use="optional" default="false"/>
+        <xs:attribute name="conjugated" type="xs:boolean" use="optional" default="false"/>
+    </xs:complexType>
+
+    <!-- Relationships. -->
+
+    <xs:element name="association">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="memberEnd" type="memberEnd" minOccurs="2" maxOccurs="unbounded"/>
+            </xs:sequence>
+            <xs:attribute name="id" type="id" use="required"/>
+            <xs:attribute name="name" type="xs:string" use="required"/>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:element name="generalization">
+        <xs:complexType>
+            <xs:attribute name="id" type="id" use="required"/>
+            <xs:attribute name="specific" type="id" use="required"/>
+            <xs:attribute name="general" type="id" use="required"/>
+        </xs:complexType>
+    </xs:element>
+
+    <!-- A dependency of any kind: its clients and its suppliers, its name, the stereotype applied to it. -->
+    <xs:complexType name="dependency">
+        <xs:sequence>
+            <xs:element name="client" type="reference" maxOccurs="unbounded"/>
+            <xs:element name="supplier" type="reference" maxOccurs="unbounded"/>
+        </xs:sequence>
+        <xs:attribute name="id" type="id" use="required"/>
+        <xs:attribute name="name" type="xs:string" use="required"/>
+        <xs:attribute name="stereotype" type="stereotype" use="optional"/>
+    </xs:complexType>
+
+    <xs:element name="dependency" type="dependency"/>
+    <xs:element name="usage" type="dependency"/>
+    <xs:element name="abstraction" type="dependency"/>
+    <xs:element name="realization" type="dependency"/>
+    <xs:element name="substitution" type="dependency"/>
+    <xs:element name="interfaceRealization" type="dependency"/>
+
+    <!-- The line of a nested classifier (decision D16): the nested classifier and its owner. -->
+    <xs:element name="nesting">
+        <xs:complexType>
+            <xs:attribute name="id" type="id" use="required"/>
+            <xs:attribute name="nested" type="id" use="required"/>
+            <xs:attribute name="nesting" type="id" use="required"/>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:element name="constraint">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="constrained" type="reference" minOccurs="0" maxOccurs="unbounded"/>
+            </xs:sequence>
+            <xs:attribute name="id" type="id" use="required"/>
+            <xs:attribute name="name" type="xs:string" use="optional" default=""/>
+            <xs:attribute name="specification" type="xs:string" use="required"/>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:element name="generalizationSet">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="generalization" type="reference" maxOccurs="unbounded"/>
+            </xs:sequence>
+            <xs:attribute name="id" type="id" use="required"/>
+            <xs:attribute name="name" type="xs:string" use="optional" default=""/>
+            <xs:attribute name="covering" type="xs:boolean" use="optional" default="false"/>
+            <xs:attribute name="disjoint" type="xs:boolean" use="optional" default="false"/>
+            <xs:attribute name="powertype" type="id" use="optional"/>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:element name="templateBinding">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="substitution" minOccurs="0" maxOccurs="unbounded">
+                    <xs:complexType>
+                        <xs:attribute name="formal" type="xs:string" use="required"/>
+                        <xs:attribute name="actual" type="xs:string" use="required"/>
+                    </xs:complexType>
+                </xs:element>
+            </xs:sequence>
+            <xs:attribute name="id" type="id" use="required"/>
+            <xs:attribute name="bound" type="id" use="required"/>
+            <xs:attribute name="template" type="id" use="required"/>
+        </xs:complexType>
+    </xs:element>
+
+</xs:schema>

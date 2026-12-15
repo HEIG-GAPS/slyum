@@ -1,5 +1,6 @@
 package ch.heig.sipa.slyum.model.uml;
 
+import java.util.List;
 import java.util.regex.Pattern;
 
 /**
@@ -61,6 +62,40 @@ public final class Names {
    */
   public static String sanitize(final String text) {
     return SPACES.matcher(text.strip()).replaceAll("_");
+  }
+
+  /**
+   * Checks a list of names, such as the names of the properties that a property redefines.
+   *
+   * @param names the names.
+   *
+   * @return the names, unmodifiable.
+   *
+   * @throws ModelException with {@link ValidationError#INVALID_NAME} if a name is not valid.
+   * @throws NullPointerException if the list is {@code null}.
+   */
+  public static List<String> checkAll(final List<String> names) {
+    final List<String> checked = List.copyOf(names);
+    checked.forEach(Names::check);
+    return checked;
+  }
+
+  /**
+   * Checks a list of free texts, such as the constraints of a feature, and strips them.
+   *
+   * @param texts the texts, none blank.
+   *
+   * @return the texts stripped, unmodifiable.
+   *
+   * @throws IllegalArgumentException if a text is blank.
+   * @throws NullPointerException if the list or a text is {@code null}.
+   */
+  public static List<String> texts(final List<String> texts) {
+    final List<String> stripped = texts.stream().map(String::strip).toList();
+    if (stripped.stream().anyMatch(String::isEmpty)) {
+      throw new IllegalArgumentException("A text of a feature cannot be blank.");
+    }
+    return stripped;
   }
 
 }

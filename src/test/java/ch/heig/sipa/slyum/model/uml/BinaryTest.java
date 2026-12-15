@@ -19,11 +19,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 final class BinaryTest {
 
   /** The model of the test. */
-  private final ClassModel model = new ClassModel();
+  private final UmlModel model = new UmlModel();
   /** A class of the model. */
-  private final ClassEntity person = model.add(new ClassEntity(model.nextId(), "Person"));
+  private final UmlClass person = model.add(new UmlClass(model.nextId(), "Person"));
   /** Another class of the model. */
-  private final ClassEntity company = model.add(new ClassEntity(model.nextId(), "Company"));
+  private final UmlClass company = model.add(new UmlClass(model.nextId(), "Company"));
 
   /**
    * A binary association joins two classifiers by two ends, is bidirectional and unnamed.
@@ -38,11 +38,11 @@ final class BinaryTest {
         () -> assertEquals("", works.getName()),
         () -> assertSame(person, works.getSource()),
         () -> assertSame(company, works.getTarget()),
-        () -> assertSame(person, works.getFirst().getEntity()),
-        () -> assertSame(company, works.getSecond().getEntity()),
+        () -> assertSame(person, works.getFirst().getEndType()),
+        () -> assertSame(company, works.getSecond().getEndType()),
         () -> assertSame(works, works.getFirst().getAssociation()),
-        () -> assertEquals(List.of(person, company), works.getEntities()),
-        () -> assertEquals(List.of(works.getFirst(), works.getSecond()), works.getRoles()),
+        () -> assertEquals(List.of(person, company), works.getClassifiers()),
+        () -> assertEquals(List.of(works.getFirst(), works.getSecond()), works.getMemberEnds()),
         () -> assertThrows(NullPointerException.class, () -> new Binary(1, null, person, company)),
         () -> assertThrows(NullPointerException.class, () -> new Binary(1, AggregationKind.NONE, null, company)));
   }
@@ -55,7 +55,7 @@ final class BinaryTest {
   void testReflexive() {
     final Binary manages = new Binary(model.nextId(), AggregationKind.NONE, person, person);
     assertAll(
-        () -> assertEquals(List.of(person, person), manages.getEntities()),
+        () -> assertEquals(List.of(person, person), manages.getClassifiers()),
         () -> assertTrue(manages.involves(person)),
         () -> assertFalse(manages.involves(company)));
   }
@@ -68,8 +68,8 @@ final class BinaryTest {
   void testRoleOf() {
     final Binary works = new Binary(model.nextId(), AggregationKind.NONE, person, company);
     assertAll(
-        () -> assertEquals(Optional.of(works.getSecond()), works.roleOf(company)),
-        () -> assertEquals(Optional.empty(), works.roleOf(new ClassEntity(model.nextId(), "Other"))));
+        () -> assertEquals(Optional.of(works.getSecond()), works.memberEndOf(company)),
+        () -> assertEquals(Optional.empty(), works.memberEndOf(new UmlClass(model.nextId(), "Other"))));
   }
 
   /**
@@ -103,7 +103,7 @@ final class BinaryTest {
   void testAttach() {
     final Binary works = new Binary(model.nextId(), AggregationKind.NONE, person, company);
     final Binary other = new Binary(model.nextId(), AggregationKind.NONE, company, person);
-    final Role role = works.getFirst();
+    final Property role = works.getFirst();
     assertAll(
         () -> assertThrows(IllegalArgumentException.class, () -> other.attach(role)),
         () -> assertFalse(other.detach(role)),
@@ -125,8 +125,8 @@ final class BinaryTest {
     model.addListener(listener);
     owns.reverse();
     assertAll(
-        () -> assertSame(company, owns.getFirst().getEntity()),
-        () -> assertSame(person, owns.getSecond().getEntity()),
+        () -> assertSame(company, owns.getFirst().getEndType()),
+        () -> assertSame(person, owns.getSecond().getEndType()),
         () -> assertEquals("owner", owns.getFirst().getName()),
         () -> assertEquals(AggregationKind.COMPOSITION, owns.getKind()),
         () -> assertEquals(Navigation.FIRST_TO_SECOND, owns.getNavigation()),
@@ -148,7 +148,7 @@ final class BinaryTest {
     owns.getFirst().setMultiplicity(Multiplicity.OPTIONAL);
     owns.setKind(AggregationKind.COMPOSITION);
     owns.getSecond().setMultiplicity(Multiplicity.ONE_OR_MORE);
-    final Role wholeEnd = owns.getFirst();
+    final Property wholeEnd = owns.getFirst();
     final Multiplicity two = new Multiplicity(1, 2);
     final ModelException whole = assertThrows(ModelException.class, () -> wholeEnd.setMultiplicity(two));
     owns.getFirst().setMultiplicity(Multiplicity.ONE);
@@ -166,18 +166,81 @@ final class BinaryTest {
   @Test
   @DisplayName("Composition: only the whole of a composition is bounded")
   void testCompositeMultiplicityOthers() {
-    final ClassEntity third = model.add(new ClassEntity(model.nextId(), "Third"));
+    final UmlClass third = model.add(new UmlClass(model.nextId(), "Third"));
     final Multi multi = new Multi(model.nextId(), List.of(person, company, third));
     final Binary works = new Binary(model.nextId(), AggregationKind.NONE, person, company);
-    multi.getRoles().getFirst().setMultiplicity(Multiplicity.ZERO_OR_MORE);
+    multi.getMemberEnds().getFirst().setMultiplicity(Multiplicity.ZERO_OR_MORE);
     works.getFirst().setMultiplicity(Multiplicity.ZERO_OR_MORE);
     works.setKind(AggregationKind.NONE);
-    final Role free = new Role(person);
+    final Property free = new Property(person);
     free.setMultiplicity(Multiplicity.ZERO_OR_MORE);
     assertAll(
-        () -> assertEquals(Multiplicity.ZERO_OR_MORE, multi.getRoles().getFirst().getMultiplicity()),
+        () -> assertEquals(Multiplicity.ZERO_OR_MORE, multi.getMemberEnds().getFirst().getMultiplicity()),
         () -> assertEquals(Multiplicity.ZERO_OR_MORE, works.getFirst().getMultiplicity()),
         () -> assertEquals(Multiplicity.ZERO_OR_MORE, free.getMultiplicity()));
+  }
+
+  /**
+   * The kind and the navigability of a binary association are held by its ends (UML 2.5.1, §9.5.3, §11.5.3): the
+   * kind by the second end, the part, the navigability by each end; an association whose ends are both not navigable
+   * is shown as navigable in both directions.
+   */
+  @Test
+  @DisplayName("Association: the kind and the navigability are held by the ends")
+  void testEnds() {
+    final Binary works = model.add(new Binary(model.nextId(), AggregationKind.AGGREGATION, company, person));
+    final AggregationKind second = works.getSecond().getAggregation();
+    final AggregationKind first = works.getFirst().getAggregation();
+    works.setNavigation(Navigation.FIRST_TO_SECOND);
+    final boolean[] oneWay = {works.getFirst().isNavigable(), works.getSecond().isNavigable()};
+    works.setNavigation(Navigation.SECOND_TO_FIRST);
+    final Navigation back = works.getNavigation();
+    works.getSecond().setNavigable(true);
+    final Navigation both = works.getNavigation();
+    works.getFirst().setNavigable(false);
+    works.getSecond().setNavigable(false);
+    assertAll(
+        () -> assertEquals(AggregationKind.AGGREGATION, second),
+        () -> assertEquals(AggregationKind.NONE, first),
+        () -> assertFalse(oneWay[0]),
+        () -> assertTrue(oneWay[1]),
+        () -> assertEquals(Navigation.SECOND_TO_FIRST, back),
+        () -> assertEquals(Navigation.BIDIRECTIONAL, both),
+        () -> assertEquals(Navigation.BIDIRECTIONAL, works.getNavigation()));
+  }
+
+  /**
+   * Only a binary association is an aggregation, one of its ends only (UML 2.5.1, §11.8.1,
+   * {@code binary_associations}); the whole of a composite end has an upper bound of at most one.
+   */
+  @Test
+  @DisplayName("Association: only one end of a binary association is an aggregation")
+  void testAggregationEnds() {
+    final Binary works = model.add(new Binary(model.nextId(), AggregationKind.AGGREGATION, company, person));
+    final UmlClass third = model.add(new UmlClass(model.nextId(), "Third"));
+    final Multi multi = model.add(new Multi(model.nextId(), List.of(person, company, third)));
+    final Property first = works.getFirst();
+    final Property naryEnd = multi.getMemberEnds().getFirst();
+    final ModelException both = assertThrows(ModelException.class,
+                                             () -> first.setAggregation(AggregationKind.COMPOSITION));
+    final ModelException nary = assertThrows(ModelException.class,
+                                             () -> naryEnd.setAggregation(AggregationKind.AGGREGATION));
+    works.getSecond().setAggregation(AggregationKind.NONE);
+    works.getSecond().setMultiplicity(Multiplicity.ZERO_OR_MORE);
+    final ModelException whole = assertThrows(ModelException.class,
+                                              () -> first.setAggregation(AggregationKind.COMPOSITION));
+    works.getFirst().setAggregation(AggregationKind.AGGREGATION);
+    multi.getMemberEnds().getFirst().setAggregation(AggregationKind.NONE);
+    final Binary owns = model.add(new Binary(model.nextId(), AggregationKind.NONE, company, person));
+    owns.getSecond().setAggregation(AggregationKind.COMPOSITION);
+    assertAll(
+        () -> assertEquals(AggregationKind.COMPOSITION, owns.getKind()),
+        () -> assertEquals(ValidationError.AGGREGATION_ENDS, both.getError()),
+        () -> assertEquals(ValidationError.AGGREGATION_ENDS, nary.getError()),
+        () -> assertEquals(ValidationError.COMPOSITE_MULTIPLICITY, whole.getError()),
+        () -> assertEquals(AggregationKind.AGGREGATION, works.getFirst().getAggregation()),
+        () -> assertEquals(AggregationKind.NONE, works.getKind()),
+        () -> assertThrows(NullPointerException.class, () -> first.setAggregation(null)));
   }
 
 }

@@ -9,14 +9,12 @@ import ch.heig.sipa.slyum.model.project.MultiLayout;
 import ch.heig.sipa.slyum.model.project.NodeLayout;
 import ch.heig.sipa.slyum.model.project.Note;
 import ch.heig.sipa.slyum.model.project.Project;
-import ch.heig.sipa.slyum.model.uml.AggregationKind;
 import ch.heig.sipa.slyum.model.uml.AssociationClass;
-import ch.heig.sipa.slyum.model.uml.Binary;
-import ch.heig.sipa.slyum.model.uml.ClassEntity;
-import ch.heig.sipa.slyum.model.uml.ClassModel;
+import ch.heig.sipa.slyum.model.uml.UmlClass;
+import ch.heig.sipa.slyum.model.uml.UmlModel;
 import ch.heig.sipa.slyum.model.uml.Dependency;
-import ch.heig.sipa.slyum.model.uml.EntityDisplay;
-import ch.heig.sipa.slyum.model.uml.Inheritance;
+import ch.heig.sipa.slyum.model.uml.ClassifierDisplay;
+import ch.heig.sipa.slyum.model.uml.Generalization;
 import ch.heig.sipa.slyum.model.uml.Multi;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -28,6 +26,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -57,21 +56,19 @@ final class AddToDiagramTest {
   /** The diagram that does not show Order. */
   private Diagram diagram;
   /** Customer. */
-  private ClassEntity customer;
+  private UmlClass customer;
   /** Order. */
-  private ClassEntity order;
+  private UmlClass order;
   /** Product. */
-  private ClassEntity product;
+  private UmlClass product;
   /** Invoice, shown by no diagram. */
-  private ClassEntity invoice;
-  /** The association of Order with Customer. */
-  private Binary places;
-  /** Its association class. */
+  private UmlClass invoice;
+  /** The association class of Order with Customer. */
   private AssociationClass line;
   /** The dependency of Order on Product. */
   private Dependency uses;
   /** The generalization of Order towards Invoice. */
-  private Inheritance specializes;
+  private Generalization specializes;
   /** The n-ary association of Customer, Order and Product. */
   private Multi sale;
 
@@ -81,20 +78,19 @@ final class AddToDiagramTest {
   @BeforeEach
   void setUp() {
     project = new Project("Shop");
-    final ClassModel model = project.getModel();
-    customer = model.add(new ClassEntity(model.nextId(), "Customer"));
-    order = model.add(new ClassEntity(model.nextId(), "Order"));
-    product = model.add(new ClassEntity(model.nextId(), "Product"));
-    invoice = model.add(new ClassEntity(model.nextId(), "Invoice"));
-    places = model.add(new Binary(model.nextId(), AggregationKind.NONE, order, customer));
-    line = model.add(new AssociationClass(model.nextId(), "Line", places));
+    final UmlModel model = project.getModel();
+    customer = model.add(new UmlClass(model.nextId(), "Customer"));
+    order = model.add(new UmlClass(model.nextId(), "Order"));
+    product = model.add(new UmlClass(model.nextId(), "Product"));
+    invoice = model.add(new UmlClass(model.nextId(), "Invoice"));
+    line = model.add(new AssociationClass(model.nextId(), "Line", order, customer));
     uses = model.add(new Dependency(model.nextId(), order, product));
-    specializes = model.add(new Inheritance(model.nextId(), order, invoice));
+    specializes = model.add(new Generalization(model.nextId(), order, invoice));
     sale = model.add(new Multi(model.nextId(), List.of(customer, order, product)));
     diagram = project.addDiagram(new Diagram("Main"));
-    for (final ClassEntity shown : List.of(customer, product)) {
+    for (final UmlClass shown : List.of(customer, product)) {
       diagram.putNode(shown.getId(), new NodeLayout(new Rectangle(SHOWN_AT, SHOWN_AT, AddToDiagram.NEW_WIDTH, 0),
-                                                    AddToDiagram.NEW_COLOR, EntityDisplay.DEFAULT));
+                                                    AddToDiagram.NEW_COLOR, ClassifierDisplay.DEFAULT));
     }
   }
 
@@ -112,14 +108,14 @@ final class AddToDiagramTest {
         () -> assertEquals(AddToDiagram.Result.ADDED, result),
         () -> assertEquals(new Rectangle(WHERE.x(), WHERE.y(), AddToDiagram.NEW_WIDTH, 0), node.bounds()),
         () -> assertEquals(AddToDiagram.NEW_COLOR, node.color()),
-        () -> assertEquals(EdgeLayout.of(AddToDiagram.NEW_LINK_COLOR), diagram.edge(places.getId()).orElseThrow()),
+        () -> assertEquals(EdgeLayout.of(AddToDiagram.NEW_LINK_COLOR), diagram.edge(line.getId()).orElseThrow()),
         () -> assertTrue(diagram.shows(uses.getId())),
         () -> assertTrue(diagram.multi(sale.getId()).isPresent()),
         () -> assertFalse(diagram.shows(specializes.getId()), "Invoice is not shown"),
         () -> assertEquals(new Point((WHERE.x() + SHOWN_AT) / 2, (WHERE.y() + SHOWN_AT) / 2 + AddToDiagram.CLASS_BELOW),
                            diagram.node(line.getId()).orElseThrow().bounds().location(),
                            "the association class comes with its association, under its classifiers"),
-        () -> assertTrue(diagram.edge(line.getId()).isPresent()));
+        () -> assertTrue(diagram.edge(Diagram.classLineKey(line.getId())).isPresent()));
   }
 
   /**
@@ -144,37 +140,39 @@ final class AddToDiagramTest {
   @DisplayName("Add to diagram: a classifier and its links keep their size and colour of another diagram")
   void testOtherDiagram() {
     final Diagram other = project.addDiagram(new Diagram("Other"));
-    other.putNode(order.getId(), new NodeLayout(ELSEWHERE, OTHER_COLOR, EntityDisplay.DEFAULT));
+    other.putNode(order.getId(), new NodeLayout(ELSEWHERE, OTHER_COLOR, ClassifierDisplay.DEFAULT));
     other.putEdge(uses.getId(), EdgeLayout.of(OTHER_COLOR));
     other.putMulti(sale.getId(), new MultiLayout(Rectangle.EMPTY, OTHER_COLOR, Map.of()));
     AddToDiagram.add(project, diagram, order, WHERE, COLOR);
     assertAll(
         () -> assertEquals(new NodeLayout(new Rectangle(WHERE.x(), WHERE.y(), ELSEWHERE.width(), ELSEWHERE.height()),
-                                          OTHER_COLOR, EntityDisplay.DEFAULT), diagram.node(order.getId()).get()),
+                                          OTHER_COLOR, ClassifierDisplay.DEFAULT), diagram.node(order.getId()).get()),
         () -> assertEquals(OTHER_COLOR, diagram.edge(uses.getId()).orElseThrow().color()),
         () -> assertEquals(OTHER_COLOR, diagram.multi(sale.getId()).orElseThrow().color()));
   }
 
   /**
-   * An association class comes with its dashed line when its association is shown; an association comes with the
-   * line of its association class when the class is shown.
+   * An association class comes with the line of its association and its dashed line when the diagram shows both ends
+   * of its association, without them otherwise; adding the missing end shows them; an association class whose class
+   * the diagram does not show stays hidden.
    */
   @Test
-  @DisplayName("Add to diagram: an association class comes with its line when its association is shown")
+  @DisplayName("Add to diagram: an association class comes with its lines when the ends of its association are shown")
   void testAssociationClass() {
+    final AssociationClass other = project.getModel().add(new AssociationClass(project.getModel().nextId(), "Other",
+                                                                               customer, product));
+    final AddToDiagram.Result added = AddToDiagram.add(project, diagram, line, WHERE, COLOR);
+    final boolean withoutEnd = diagram.edge(line.getId()).isPresent()
+                               || diagram.edge(Diagram.classLineKey(line.getId())).isPresent();
     AddToDiagram.add(project, diagram, order, WHERE, COLOR);
-    AddToDiagram.add(project, diagram, line, WHERE, COLOR);
-    final boolean classLine = diagram.edge(line.getId()).isPresent();
-    diagram.hide(places.getId());
-    diagram.hide(line.getId());
-    AddToDiagram.add(project, diagram, line, WHERE, COLOR);
-    final boolean withoutAssociation = diagram.edge(line.getId()).isPresent();
-    final AddToDiagram.Result association = AddToDiagram.add(project, diagram, places, WHERE, COLOR);
     assertAll(
-        () -> assertTrue(classLine),
-        () -> assertFalse(withoutAssociation),
-        () -> assertEquals(AddToDiagram.Result.ADDED, association),
-        () -> assertTrue(diagram.edge(line.getId()).isPresent()));
+        () -> assertEquals(AddToDiagram.Result.ADDED, added),
+        () -> assertFalse(withoutEnd),
+        () -> assertEquals(new Point(WHERE.x(), WHERE.y()), diagram.node(line.getId()).orElseThrow().bounds()
+            .location(), "the class shown keeps its place"),
+        () -> assertTrue(diagram.edge(line.getId()).isPresent()),
+        () -> assertTrue(diagram.edge(Diagram.classLineKey(line.getId())).isPresent()),
+        () -> assertFalse(diagram.shows(other.getId()), "an association class not shown stays hidden"));
   }
 
   /**
@@ -204,27 +202,40 @@ final class AddToDiagramTest {
 
 
   /**
-   * A relation created is shown by every diagram that shows its classifiers, with its association class; a diagram
-   * that shows the association already gets its association class; a diagram missing a classifier gets nothing.
+   * A relation or an association class created is shown by every diagram that shows its classifiers, the lines of
+   * the association class with its class; a diagram missing a classifier gets nothing.
    */
   @Test
   @DisplayName("Add to diagram: a relation created appears in every diagram showing its classifiers")
   void testSpread() {
     AddToDiagram.add(project, diagram, order, WHERE, COLOR);
     diagram.hide(line.getId());
+    final AddToDiagram.Result relation = AddToDiagram.add(project, diagram, uses, WHERE, COLOR);
     final Diagram partial = project.addDiagram(new Diagram("Partial"));
-    partial.putNode(customer.getId(), new NodeLayout(ELSEWHERE, OTHER_COLOR, EntityDisplay.DEFAULT));
+    partial.putNode(customer.getId(), new NodeLayout(ELSEWHERE, OTHER_COLOR, ClassifierDisplay.DEFAULT));
     final Diagram complete = project.addDiagram(new Diagram("Complete"));
-    for (final ClassEntity shown : List.of(customer, order)) {
-      complete.putNode(shown.getId(), new NodeLayout(ELSEWHERE, OTHER_COLOR, EntityDisplay.DEFAULT));
+    for (final UmlClass shown : List.of(customer, order)) {
+      complete.putNode(shown.getId(), new NodeLayout(ELSEWHERE, OTHER_COLOR, ClassifierDisplay.DEFAULT));
     }
-    AddToDiagram.spread(project, places);
+    final EdgeLayout kept = EdgeLayout.of(OTHER_COLOR);
+    complete.putEdge(line.getId(), kept);
+    final Dependency later = project.getModel().add(new Dependency(project.getModel().nextId(), customer, order));
+    AddToDiagram.spread(project, uses);
+    AddToDiagram.spread(project, line);
+    AddToDiagram.spread(project, later);
     assertAll(
-        () -> assertTrue(diagram.node(line.getId()).isPresent(), "the association shown gets its class"),
+        () -> assertEquals(AddToDiagram.Result.SHOWN, relation),
+        () -> assertSame(kept, complete.edge(line.getId()).orElseThrow(), "a line shown keeps its layout"),
+        () -> assertTrue(complete.edge(later.getId()).isPresent()),
+        () -> assertTrue(diagram.edge(later.getId()).isPresent()),
+        () -> assertFalse(partial.shows(later.getId())),
+        () -> assertTrue(diagram.node(line.getId()).isPresent(), "the diagram showing the ends gets the class"),
         () -> assertTrue(diagram.edge(line.getId()).isPresent()),
-        () -> assertTrue(complete.edge(places.getId()).isPresent()),
+        () -> assertTrue(diagram.edge(Diagram.classLineKey(line.getId())).isPresent()),
+        () -> assertTrue(complete.edge(line.getId()).isPresent()),
         () -> assertTrue(complete.node(line.getId()).isPresent()),
-        () -> assertFalse(partial.shows(places.getId())));
+        () -> assertFalse(complete.shows(uses.getId()), "Product is not shown"),
+        () -> assertFalse(partial.shows(line.getId())));
   }
 
   /**

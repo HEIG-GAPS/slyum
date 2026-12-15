@@ -5,13 +5,13 @@ import ch.heig.sipa.slyum.geometry.Rectangle;
 import ch.heig.sipa.slyum.geometry.Rgb;
 import ch.heig.sipa.slyum.model.project.Diagram;
 import ch.heig.sipa.slyum.model.project.MultiLayout;
-import ch.heig.sipa.slyum.model.uml.ClassEntity;
-import ch.heig.sipa.slyum.model.uml.ClassModel;
-import ch.heig.sipa.slyum.model.uml.Entity;
+import ch.heig.sipa.slyum.model.uml.UmlClass;
+import ch.heig.sipa.slyum.model.uml.UmlModel;
+import ch.heig.sipa.slyum.model.uml.Classifier;
 import ch.heig.sipa.slyum.model.uml.Multi;
 import ch.heig.sipa.slyum.render.LineStyle;
 import ch.heig.sipa.slyum.render.uml.ClassDiagramFigures;
-import ch.heig.sipa.slyum.render.uml.EntityFigure;
+import ch.heig.sipa.slyum.render.uml.ClassifierFigure;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -65,11 +65,11 @@ final class MultiEnds {
    * @param hit the figure clicked.
    * @param model the model of the diagram.
    */
-  void toggle(final ClassDiagramFigures.Hit hit, final ClassModel model) {
+  void toggle(final ClassDiagramFigures.Hit hit, final UmlModel model) {
     if (!(hit instanceof ClassDiagramFigures.EntityHit entity)) {
       return;
     }
-    final boolean joinable = model.find(entity.id()).filter(element -> element.getClass() == ClassEntity.class)
+    final boolean joinable = model.find(entity.id()).filter(element -> element.getClass() == UmlClass.class)
                                   .isPresent();
     if (joinable && !ends.remove(Integer.valueOf(entity.id()))) {
       ends.add(entity.id());
@@ -101,11 +101,11 @@ final class MultiEnds {
    *
    * @return the association; nothing when fewer than {@value Multi#MIN_ENDS} classes are chosen, which stay chosen.
    */
-  Optional<Multi> create(final ClassModel model, final Diagram diagram, final Rgb color) {
+  Optional<Multi> create(final UmlModel model, final Diagram diagram, final Rgb color) {
     if (ends.size() < Multi.MIN_ENDS) {
       return Optional.empty();
     }
-    final List<Entity> entities = ends.stream().map(id -> model.find(id).orElseThrow()).map(Entity.class::cast)
+    final List<Classifier> entities = ends.stream().map(id -> model.find(id).orElseThrow()).map(Classifier.class::cast)
                                       .toList();
     final Multi multi = new Multi(model.nextId(), entities);
     model.add(multi);
@@ -129,7 +129,7 @@ final class MultiEnds {
    */
   void paint(final FxPainter painter, final ClassDiagramFigures figures, final Rgb color, final double width) {
     final List<Rectangle> chosen = ends.stream().map(id -> figures.entities().get(id)).filter(Objects::nonNull)
-                                       .map(EntityFigure::bounds).toList();
+                                       .map(ClassifierFigure::bounds).toList();
     if (chosen.isEmpty()) {
       return;
     }

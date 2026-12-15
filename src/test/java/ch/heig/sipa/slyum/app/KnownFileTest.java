@@ -6,6 +6,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
@@ -128,6 +129,35 @@ final class KnownFileTest {
         () -> assertFalse(otherFile),
         () -> assertFalse(none),
         () -> assertNull(KnownFile.stamp(other)));
+  }
+
+  /**
+   * A content written by the window over the content known is known; written over the content of another program, or
+   * into a file no longer followed, it changes nothing to what is known.
+   *
+   * @throws IOException if a file cannot be written.
+   */
+  @Test
+  @DisplayName("External change: a content rewritten by the window is known, unless it hides a change")
+  void testRewritten() throws IOException {
+    final Path file = write("Rewritten.slyum", "first");
+    final ByteBuffer first = KnownFile.contentOf(file);
+    final KnownFile known = new KnownFile();
+    known.known(file, first);
+    write("Rewritten.slyum", "second");
+    touch(file);
+    final ByteBuffer second = KnownFile.contentOf(file);
+    known.rewritten(file, first, second);
+    final KnownFile.Change own = check(known);
+    write("Rewritten.slyum", "third");
+    touch(file);
+    touch(file);
+    known.rewritten(file, first, KnownFile.contentOf(file));
+    known.rewritten(folder.resolve("Other.slyum"), second, first);
+    final KnownFile.Change hidden = check(known);
+    assertAll(
+        () -> assertNull(own),
+        () -> assertTrue(hidden.changed()));
   }
 
 }

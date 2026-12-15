@@ -1,9 +1,12 @@
 package ch.heig.sipa.slyum.model.project;
 
+import ch.heig.sipa.slyum.geometry.Dimension;
 import ch.heig.sipa.slyum.geometry.Rectangle;
 import ch.heig.sipa.slyum.geometry.Rgb;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -25,6 +28,11 @@ import java.util.Objects;
  * @param links the lines attaching the note to elements.
  */
 public record Note(int id, String text, Rectangle bounds, Rgb color, List<Link> links) {
+
+  /** The size of a new note, and of a note of a file that no diagram shows. */
+  public static final Dimension DEFAULT_SIZE = new Dimension(150, 60);
+  /** The colour of a new note, and of a note of a file that no diagram shows. */
+  public static final Rgb DEFAULT_COLOR = Rgb.parse("#fffee0");
 
   /**
    * A line attaching a note to an element of the model.
@@ -49,7 +57,8 @@ public record Note(int id, String text, Rectangle bounds, Rgb color, List<Link> 
   }
 
   /**
-   * Checks the note and copies its links.
+   * Checks the note and copies its links, the first one only for each element: a note has one line per element, so
+   * that a note attached to a class and to its association keeps a single line once they are one association class.
    *
    * @param id the identifier, positive.
    * @param text the text.
@@ -67,7 +76,9 @@ public record Note(int id, String text, Rectangle bounds, Rgb color, List<Link> 
     Objects.requireNonNull(text, "text");
     Objects.requireNonNull(bounds, "bounds");
     Objects.requireNonNull(color, "color");
-    links = List.copyOf(links);
+    final Map<Integer, Link> byElement = new LinkedHashMap<>();
+    links.forEach(link -> byElement.putIfAbsent(link.elementId(), link));
+    links = List.copyOf(byElement.values());
   }
 
   /**

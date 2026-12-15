@@ -9,13 +9,13 @@ import ch.heig.sipa.slyum.model.project.Note;
 import ch.heig.sipa.slyum.model.uml.AggregationKind;
 import ch.heig.sipa.slyum.model.uml.AssociationClass;
 import ch.heig.sipa.slyum.model.uml.Binary;
-import ch.heig.sipa.slyum.model.uml.ClassEntity;
-import ch.heig.sipa.slyum.model.uml.ClassModel;
+import ch.heig.sipa.slyum.model.uml.UmlClass;
+import ch.heig.sipa.slyum.model.uml.UmlModel;
 import ch.heig.sipa.slyum.model.uml.Dependency;
-import ch.heig.sipa.slyum.model.uml.EnumEntity;
-import ch.heig.sipa.slyum.model.uml.Inheritance;
-import ch.heig.sipa.slyum.model.uml.InnerClass;
-import ch.heig.sipa.slyum.model.uml.InterfaceEntity;
+import ch.heig.sipa.slyum.model.uml.Enumeration;
+import ch.heig.sipa.slyum.model.uml.Generalization;
+import ch.heig.sipa.slyum.model.uml.Nesting;
+import ch.heig.sipa.slyum.model.uml.Interface;
 import ch.heig.sipa.slyum.model.uml.Multi;
 import javafx.scene.Scene;
 import javafx.scene.control.MenuItem;
@@ -91,9 +91,9 @@ final class ProjectTreeCellTest {
    *
    * @return the class.
    */
-  private static ClassEntity entity() {
-    final ClassModel model = new ClassModel();
-    return new ClassEntity(model.nextId(), "A");
+  private static UmlClass entity() {
+    final UmlModel model = new UmlModel();
+    return new UmlClass(model.nextId(), "A");
   }
 
   /**
@@ -106,7 +106,7 @@ final class ProjectTreeCellTest {
   @DisplayName("Tree: a context menu acts only on the value its cell still shows")
   void testMenusFollowItem(final FxRobot robot) {
     final Diagram diagram = new Diagram("Main");
-    final ClassEntity entity = entity();
+    final UmlClass entity = entity();
     final AtomicReference<MenuItem> rename = new AtomicReference<>();
     final AtomicReference<MenuItem> delete = new AtomicReference<>();
     final AtomicReference<MenuItem> add = new AtomicReference<>();
@@ -139,8 +139,8 @@ final class ProjectTreeCellTest {
   @Test
   @DisplayName("Tree: a cell without value shows no text; an unnamed relation is named by its kind")
   void testTexts(final FxRobot robot) {
-    final ClassModel model = new ClassModel();
-    final ClassEntity a = new ClassEntity(model.nextId(), "A");
+    final UmlModel model = new UmlModel();
+    final UmlClass a = new UmlClass(model.nextId(), "A");
     final Binary relation = new Binary(model.nextId(), AggregationKind.NONE, a, a);
     final AtomicReference<String> unnamed = new AtomicReference<>();
     robot.interact(() -> {
@@ -162,7 +162,7 @@ final class ProjectTreeCellTest {
   @Test
   @DisplayName("Tree: a classifier is dragged with its identifier in decimal as the content of the drag; not a diagram")
   void testDrag(final FxRobot robot) {
-    final ClassEntity entity = entity();
+    final UmlClass entity = entity();
     final AtomicReference<Object> dragged = new AtomicReference<>();
     robot.interact(() -> {
       cell.updateItem(new Diagram("Main"), false);
@@ -189,7 +189,7 @@ final class ProjectTreeCellTest {
   @Test
   @DisplayName("Tree: a note is dragged with its identifier as the content of the drag; not a relation")
   void testDragNote(final FxRobot robot) {
-    final ClassEntity entity = entity();
+    final UmlClass entity = entity();
     final Note note = new Note(NOTE_ID, "Text", new Rectangle(0, 0, 1, 1), Rgb.WHITE, List.of());
     final AtomicReference<Object> dragged = new AtomicReference<>();
     robot.interact(() -> {
@@ -214,22 +214,22 @@ final class ProjectTreeCellTest {
   @Test
   @DisplayName("Tree: each kind of element shows the icon of the tool that creates it")
   void testKinds() {
-    final ClassModel model = new ClassModel();
-    final ClassEntity a = model.add(new ClassEntity(model.nextId(), "A"));
-    final ClassEntity b = model.add(new ClassEntity(model.nextId(), "B"));
-    final ClassEntity c = model.add(new ClassEntity(model.nextId(), "C"));
+    final UmlModel model = new UmlModel();
+    final UmlClass a = model.add(new UmlClass(model.nextId(), "A"));
+    final UmlClass b = model.add(new UmlClass(model.nextId(), "B"));
+    final UmlClass c = model.add(new UmlClass(model.nextId(), "C"));
     final Binary association = model.add(new Binary(model.nextId(), AggregationKind.NONE, a, b));
     final Map<Object, String> kinds = new LinkedHashMap<>();
     kinds.put(a, "tool.class");
-    kinds.put(new InterfaceEntity(model.nextId(), "I"), "tool.interface");
-    kinds.put(new EnumEntity(model.nextId(), "E"), "tool.enumeration");
-    kinds.put(new AssociationClass(model.nextId(), "L", association), "tool.association_class");
+    kinds.put(new Interface(model.nextId(), "I"), "tool.interface");
+    kinds.put(new Enumeration(model.nextId(), "E"), "tool.enumeration");
+    kinds.put(new AssociationClass(model.nextId(), "L", a, b), "tool.association_class");
     kinds.put(association, "tool.association");
     kinds.put(new Binary(model.nextId(), AggregationKind.AGGREGATION, a, b), "tool.aggregation");
     kinds.put(new Binary(model.nextId(), AggregationKind.COMPOSITION, a, b), "tool.composition");
     kinds.put(new Multi(model.nextId(), List.of(a, b, c)), "tool.multi");
-    kinds.put(new Inheritance(model.nextId(), a, b), "tool.inheritance");
-    kinds.put(new InnerClass(model.nextId(), a, b), "tool.inner_class");
+    kinds.put(new Generalization(model.nextId(), a, b), "tool.inheritance");
+    kinds.put(new Nesting(model.nextId(), a, b), "tool.inner_class");
     kinds.put(new Dependency(model.nextId(), a, b), "tool.dependency");
     kinds.put(new Note(NOTE_ID, "", new Rectangle(0, 0, 1, 1), Rgb.WHITE, List.of()), "tool.note");
     assertAll(

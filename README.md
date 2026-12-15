@@ -91,8 +91,9 @@ automatic update.
   print dialog is not supported by Java and sends the page to the printer: choose "Save as PDF…" instead, or
   File › Export › As PDF… for a vector document.
 - **Projects of Slyum 5**: every `.sly` file saved by Slyum 1.x to 5.x opens, after a clear warning, and is converted
-  into the new format; a whole folder can be converted at once. A copy of each original file is kept, named
-  `<name> (Slyum 5).sly`.
+  into the new format and to UML 2.5.1, the changes made to the model listed; a whole folder can be converted at
+  once. A copy of each original file is kept, named `<name> (Slyum 5).sly`. A project of the pre-releases of Slyum 6
+  (alphas, 6.0.0-beta.1) opens after the same warning, its changes listed.
 - **Settings**: appearance, update check, colour of the new classes, background of the diagrams, colour and opacity
   of the grid, size of the text, jumps of the lines, number of recent colours, automatic route of the new
   generalizations, messages when a relation cannot be created, display of the members of a new project.

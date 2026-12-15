@@ -3,19 +3,27 @@ package ch.heig.sipa.slyum.app.diagram;
 import ch.heig.sipa.slyum.geometry.Point;
 import ch.heig.sipa.slyum.geometry.Rectangle;
 import ch.heig.sipa.slyum.geometry.Rgb;
+import ch.heig.sipa.slyum.model.project.Diagram;
 import ch.heig.sipa.slyum.model.project.EdgeLayout;
+import ch.heig.sipa.slyum.model.uml.AssociationClass;
+import ch.heig.sipa.slyum.model.uml.Multi;
+import ch.heig.sipa.slyum.model.uml.UmlClass;
+import ch.heig.sipa.slyum.model.uml.UmlModel;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Tests of {@link EdgeMoves#translated} and {@link EdgeMoves#labelsFollowing}: a link moved or reshaped keeps its
- * labels with its route.
+ * Tests of {@link EdgeMoves}: a link moved or reshaped keeps its labels with its route, and its ends follow the
+ * classifiers moved.
  */
 final class EdgeMovesTest {
 
@@ -93,6 +101,37 @@ final class EdgeMovesTest {
         () -> assertEquals(1, EdgeMoves.segmentAt(route, new Point(DX, -DX))),
         () -> assertEquals(2, EdgeMoves.segmentAt(route, new Point(LENGTH + DX, LENGTH / 2))),
         () -> assertEquals(route.size() - 1, EdgeMoves.segmentAt(route, new Point(LENGTH / 2, LENGTH + DX))));
+  }
+
+  /**
+   * The ends of a link follow the moved classifiers: the source and the target of a relation or of the association of
+   * an association class; the dashed line of an association class follows its association when both its ends move,
+   * and its class; a note line follows an association whose two ends move, never an n-ary association.
+   */
+  @Test
+  @DisplayName("The ends of a link, of the line of an association class and of a note line follow the moves")
+  void testEndsMoved() {
+    final UmlModel model = new UmlModel();
+    final UmlClass a = model.add(new UmlClass(model.nextId(), "A"));
+    final UmlClass b = model.add(new UmlClass(model.nextId(), "B"));
+    final UmlClass c = model.add(new UmlClass(model.nextId(), "C"));
+    final AssociationClass job = model.add(new AssociationClass(model.nextId(), "Job", a, b));
+    final Multi multi = model.add(new Multi(model.nextId(), List.of(a, b, c)));
+    final int line = Diagram.classLineKey(job.getId());
+    final Set<Integer> ends = Set.of(a.getId(), b.getId());
+    assertAll(
+        () -> assertTrue(EdgeMoves.firstEndMoved(model, job.getId(), Set.of(a.getId()))),
+        () -> assertFalse(EdgeMoves.lastEndMoved(model, job.getId(), Set.of(a.getId()))),
+        () -> assertTrue(EdgeMoves.lastEndMoved(model, job.getId(), Set.of(b.getId()))),
+        () -> assertFalse(EdgeMoves.firstEndMoved(model, line, Set.of(a.getId()))),
+        () -> assertTrue(EdgeMoves.firstEndMoved(model, line, ends)),
+        () -> assertTrue(EdgeMoves.lastEndMoved(model, line, Set.of(job.getId()))),
+        () -> assertFalse(EdgeMoves.firstEndMoved(model, c.getId(), ends)),
+        () -> assertFalse(EdgeMoves.lastEndMoved(model, c.getId(), ends)),
+        () -> assertTrue(EdgeMoves.followsMoved(model, job.getId(), ends)),
+        () -> assertFalse(EdgeMoves.followsMoved(model, multi.getId(), Set.of(a.getId(), b.getId(), c.getId()))),
+        () -> assertEquals(job.getAssociation(), EdgeMoves.relationOf(model, job.getId()).orElseThrow()),
+        () -> assertTrue(EdgeMoves.relationOf(model, c.getId()).isEmpty()));
   }
 
 }

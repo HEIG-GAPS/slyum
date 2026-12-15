@@ -10,12 +10,12 @@ import ch.heig.sipa.slyum.model.project.NodeLayout;
 import ch.heig.sipa.slyum.model.project.Note;
 import ch.heig.sipa.slyum.model.project.Project;
 import ch.heig.sipa.slyum.model.uml.AssociationClass;
-import ch.heig.sipa.slyum.model.uml.ClassModel;
-import ch.heig.sipa.slyum.model.uml.Entity;
-import ch.heig.sipa.slyum.model.uml.EntityDisplay;
+import ch.heig.sipa.slyum.model.uml.UmlModel;
+import ch.heig.sipa.slyum.model.uml.Classifier;
+import ch.heig.sipa.slyum.model.uml.ClassifierDisplay;
 import ch.heig.sipa.slyum.model.uml.Multi;
-import ch.heig.sipa.slyum.model.uml.Relation;
-import ch.heig.sipa.slyum.model.uml.UmlElement;
+import ch.heig.sipa.slyum.model.uml.Relationship;
+import ch.heig.sipa.slyum.model.uml.Element;
 
 import java.util.List;
 import java.util.Map;
@@ -96,31 +96,32 @@ public final class AddToDiagram {
    *
    * @return {@link Result#ADDED}, or why nothing changed.
    */
-  static Result add(final Project project, final Diagram diagram, final UmlElement element, final Point location,
+  static Result add(final Project project, final Diagram diagram, final Element element, final Point location,
                     final Rgb color) {
-    if (diagram.node(element.getId()).isPresent() || (element instanceof Relation && diagram.shows(element.getId()))) {
+    if (diagram.node(element.getId()).isPresent()
+        || (element instanceof Relationship && diagram.shows(element.getId()))) {
       return Result.SHOWN;
     }
-    if (element instanceof Entity entity) {
-      final NodeLayout node = otherDiagram(project, other -> other.node(entity.getId()))
-          .orElse(new NodeLayout(Rectangle.EMPTY, color, EntityDisplay.DEFAULT));
+    if (element instanceof Classifier classifier) {
+      final NodeLayout node = otherDiagram(project, other -> other.node(classifier.getId()))
+          .orElse(new NodeLayout(Rectangle.EMPTY, color, ClassifierDisplay.DEFAULT));
       final double width = node.bounds().width() > 0 ? node.bounds().width() : NEW_WIDTH;
-      diagram.putNode(entity.getId(), node.withBounds(new Rectangle(location.x(), location.y(), width,
+      diagram.putNode(classifier.getId(), node.withBounds(new Rectangle(location.x(), location.y(), width,
                                                                     node.bounds().height())));
-      final ClassModel model = project.getModel();
-      model.relationsOf(entity).stream().filter(relation -> !diagram.shows(relation.getId()))
+      final UmlModel model = project.getModel();
+      model.relationshipsOf(classifier).stream().filter(relation -> !diagram.shows(relation.getId()))
            .filter(relation -> endsShown(diagram, relation)).forEach(relation -> show(project, diagram, relation));
-      if (entity instanceof AssociationClass associationClass
-          && diagram.edge(associationClass.getAssociation().getId()).isPresent()) {
-        diagram.putEdge(entity.getId(), EdgeLayout.of(linkColor(project, entity.getId())));
-      }
+      model.elementsOf(AssociationClass.class).stream()
+           .filter(associationClass -> associationClass.getAssociation().involves(classifier))
+           .forEach(associationClass -> showClass(project, diagram, associationClass));
+      showAssociationClasses(project, diagram);
       return Result.ADDED;
     }
-    final Relation relation = (Relation) element;
-    if (!endsShown(diagram, relation)) {
+    final Relationship relationship = (Relationship) element;
+    if (!endsShown(diagram, relationship)) {
       return Result.MISSING_ENDS;
     }
-    show(project, diagram, relation);
+    show(project, diagram, relationship);
     return Result.ADDED;
   }
 
@@ -129,65 +130,50 @@ public final class AddToDiagram {
    *
    * @param project the project.
    * @param diagram the diagram.
-   * @param relation the relation.
+   * @param relationship the relation.
    */
-  private static void show(final Project project, final Diagram diagram, final Relation relation) {
-    final Rgb color = linkColor(project, relation.getId());
-    if (relation instanceof Multi) {
-      diagram.putMulti(relation.getId(), new MultiLayout(Rectangle.EMPTY, color, Map.of()));
+  private static void show(final Project project, final Diagram diagram, final Relationship relationship) {
+    final Rgb color = linkColor(project, relationship.getId());
+    if (relationship instanceof Multi) {
+      diagram.putMulti(relationship.getId(), new MultiLayout(Rectangle.EMPTY, color, Map.of()));
       return;
     }
-    diagram.putEdge(relation.getId(), EdgeLayout.of(color));
-    showAssociationClasses(project, diagram, relation);
+    diagram.putEdge(relationship.getId(), EdgeLayout.of(color));
   }
 
   /**
-   * Shows the association classes of a binary association shown by a diagram, which appear with it (issue 126 of
-   * GitLab): a class not shown yet is added ({@link #add}) under the middle of the classifiers of the association,
-   * with its own relations; the dashed line of a class shown is added.
-   *
-   * @param project the project.
-   * @param diagram the diagram, which shows the association.
-   * @param relation the association.
-   */
-  private static void showAssociationClasses(final Project project, final Diagram diagram, final Relation relation) {
-    project.getModel().elementsOf(AssociationClass.class).stream()
-           .filter(associationClass -> associationClass.getAssociation() == relation)
-           .forEach(associationClass -> showAssociationClass(project, diagram, associationClass));
-  }
-
-  /**
-   * Shows an association class whose association a diagram shows: the class, added under the middle of the
-   * classifiers of the association when the diagram does not show it, otherwise its dashed line if it is missing.
+   * Shows the lines of the association classes of a diagram whose class and both ends of whose association it shows:
+   * the line of the association, under the identifier of the class, and its dashed line
+   * ({@link Diagram#classLineKey}).
    *
    * @param project the project.
    * @param diagram the diagram.
-   * @param associationClass the association class.
    */
-  private static void showAssociationClass(final Project project, final Diagram diagram,
-                                           final AssociationClass associationClass) {
-    final int id = associationClass.getId();
-    if (diagram.node(id).isEmpty()) {
-      add(project, diagram, associationClass, below(diagram, associationClass.getAssociation()), NEW_COLOR);
-      return;
-    }
-    if (diagram.edge(id).isEmpty()) {
-      diagram.putEdge(id, EdgeLayout.of(linkColor(project, id)));
+  private static void showAssociationClasses(final Project project, final Diagram diagram) {
+    for (final AssociationClass associationClass : project.getModel().elementsOf(AssociationClass.class)) {
+      final int id = associationClass.getId();
+      if (diagram.node(id).isPresent() && endsShown(diagram, associationClass.getAssociation())) {
+        if (diagram.edge(id).isEmpty()) {
+          diagram.putEdge(id, EdgeLayout.of(linkColor(project, id)));
+        }
+        if (diagram.edge(Diagram.classLineKey(id)).isEmpty()) {
+          diagram.putEdge(Diagram.classLineKey(id), EdgeLayout.of(linkColor(project, id)));
+        }
+      }
     }
   }
-
 
   /**
    * Returns the place of an association class added with its association: under the middle of the top left corners
    * of the classifiers of the association, by {@value #CLASS_BELOW}.
    *
    * @param diagram the diagram, which shows the classifiers.
-   * @param relation the association.
+   * @param relationship the association.
    *
    * @return the top left corner of the class.
    */
-  private static Point below(final Diagram diagram, final Relation relation) {
-    final List<Rectangle> ends = relation.getEntities().stream().map(entity -> diagram.node(entity.getId()))
+  private static Point below(final Diagram diagram, final Relationship relationship) {
+    final List<Rectangle> ends = relationship.getClassifiers().stream().map(entity -> diagram.node(entity.getId()))
                                          .flatMap(Optional::stream).map(NodeLayout::bounds).toList();
     final double x = ends.stream().mapToDouble(Rectangle::x).average().orElse(0);
     final double y = ends.stream().mapToDouble(Rectangle::y).average().orElse(0);
@@ -196,23 +182,63 @@ public final class AddToDiagram {
 
   /**
    * Shows a relation just created in every diagram of the project that shows all its classifiers (issue 126 of
-   * GitLab), with its association classes; a diagram that shows the relation gets its association classes it does
-   * not show.
+   * GitLab).
    *
    * @param project the project.
-   * @param relation the relation, of the model of the project.
+   * @param relationship the relation, of the model of the project.
    */
-  public static void spread(final Project project, final Relation relation) {
+  public static void spread(final Project project, final Relationship relationship) {
     for (final Diagram diagram : project.getDiagrams()) {
-      if (!endsShown(diagram, relation)) {
-        continue;
-      }
-      if (diagram.shows(relation.getId())) {
-        showAssociationClasses(project, diagram, relation);
-      } else {
-        show(project, diagram, relation);
+      if (endsShown(diagram, relationship) && !diagram.shows(relationship.getId())) {
+        show(project, diagram, relationship);
       }
     }
+  }
+
+  /**
+   * Shows an element just created by a tool of the links in every diagram that shows its classifiers: an association
+   * class ({@link #spread(Project, AssociationClass)}) or a relation ({@link #spread(Project, Relationship)}).
+   *
+   * @param project the project.
+   * @param element the association class or the relation, of the model of the project.
+   */
+  public static void spread(final Project project, final Element element) {
+    if (element instanceof AssociationClass associationClass) {
+      spread(project, associationClass);
+    } else {
+      spread(project, (Relationship) element);
+    }
+  }
+
+  /**
+   * Shows an association class just created, or made of a class and a binary association ({@code Project.attach}),
+   * in every diagram that shows both ends of its association ({@link #showClass}).
+   *
+   * @param project the project.
+   * @param associationClass the association class.
+   */
+  public static void spread(final Project project, final AssociationClass associationClass) {
+    project.getDiagrams().forEach(diagram -> showClass(project, diagram, associationClass));
+  }
+
+  /**
+   * Shows an association class in a diagram that shows both ends of its association, as an association with its
+   * association class in Slyum 5.x (issue 126 of GitLab): its class, placed below its association when the diagram
+   * does not show it, its association and its dashed line.
+   *
+   * @param project the project.
+   * @param diagram the diagram.
+   * @param associationClass the association class.
+   */
+  private static void showClass(final Project project, final Diagram diagram,
+                                final AssociationClass associationClass) {
+    if (!endsShown(diagram, associationClass.getAssociation())) {
+      return;
+    }
+    if (diagram.node(associationClass.getId()).isEmpty()) {
+      add(project, diagram, associationClass, below(diagram, associationClass.getAssociation()), NEW_COLOR);
+    }
+    showAssociationClasses(project, diagram);
   }
 
   /**
@@ -244,12 +270,12 @@ public final class AddToDiagram {
    * Tells whether a diagram shows every classifier of a relation.
    *
    * @param diagram the diagram.
-   * @param relation the relation.
+   * @param relationship the relation.
    *
    * @return {@code true} if each of its classifiers is a node of the diagram.
    */
-  private static boolean endsShown(final Diagram diagram, final Relation relation) {
-    return relation.getEntities().stream().allMatch(entity -> diagram.node(entity.getId()).isPresent());
+  private static boolean endsShown(final Diagram diagram, final Relationship relationship) {
+    return relationship.getClassifiers().stream().allMatch(entity -> diagram.node(entity.getId()).isPresent());
   }
 
   /**

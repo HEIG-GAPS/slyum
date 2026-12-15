@@ -66,6 +66,95 @@ Decided by the maintainer on 2026-12-10 (D7, §4).
   edges (an element, a route, the boxes of its labels), whatever the notation; a node or an edge whose element is
   of an unknown kind is rejected, as an unknown type of diagram today.
 
+
+### 2.1 Its form (approved by the maintainer on 2026-12-12)
+
+`project.xml` stays the single entry of the archive. Its root is in the namespace of the project; each model is
+written in the namespace of its notation, `urn:ch.heig.sipa.slyum:uml` for UML, described by `uml.xsd`, which
+`project.xsd` imports; the elements of a notation that the project does not know (an unknown namespace) are rejected,
+as an unknown type of diagram.
+
+```xml
+<project xmlns="urn:ch.heig.sipa.slyum:project" xmlns:uml="urn:ch.heig.sipa.slyum:uml"
+         formatVersion="3" name="Library" authors="" titleBlock="true" selectedDiagram="0">
+  <description>…</description>
+  <model id="1" notation="uml" name="">
+    <uml:display entities="ALL" parameters="TYPE_AND_NAME" enumValues="true" types="true"/>
+    <uml:package id="2" name="lending">
+      <uml:class id="3" name="Loan" visibility="public" abstract="false" active="false">
+        <uml:templateParameter name="T" type="" default=""/>
+        <uml:property name="due" type="Date" visibility="private" multiplicity="1" default="" static="false"
+                      readOnly="false" derived="false" union="false" ordered="false" unique="true" id="false">
+          <uml:redefines name="…"/><uml:subsets name="…"/><uml:constraint>…</uml:constraint>
+        </uml:property>
+        <uml:operation name="extend" visibility="public" static="false" abstract="false" query="false"
+                       stereotype="StandardProfile::Create" parametersView="DEFAULT">
+          <uml:parameter name="days" type="int" direction="in" multiplicity="1" default=""/>
+          <uml:result type="Date" multiplicity="1" ordered="false" unique="true"/>
+          <uml:raisedException type="…"/>
+        </uml:operation>
+        <uml:reception name="Overdue" visibility="public"/>
+        <uml:port name="out" type="Notifier" …/>
+      </uml:class>
+    </uml:package>
+    <uml:associationClass id="4" name="Borrows" …>   <!-- one element: a class and its association (D17) -->
+      …the members of a class…
+      <uml:memberEnd type="5" name="" visibility="private" multiplicity="0..*" aggregation="none" navigable="true"/>
+      <uml:memberEnd type="6" …/>
+    </uml:associationClass>
+    <uml:association id="7" name=""><uml:memberEnd …/><uml:memberEnd …/></uml:association>
+    <uml:generalization id="8" specific="5" general="6"/>
+    <uml:interfaceRealization id="9" client="5" supplier="10" name=""/>
+    <uml:usage id="11" name="" stereotype="StandardProfile::Call"><uml:client ref="5"/><uml:supplier ref="6"/></uml:usage>
+    <uml:nesting id="12" nested="13" nesting="5"/>
+    <uml:constraint id="14" name="" specification="xor"><uml:constrained ref="7"/></uml:constraint>
+    <uml:generalizationSet id="15" … covering="true" disjoint="true" powertype=""><uml:generalization ref="8"/>…
+    <uml:templateBinding id="16" bound="17" template="3"><uml:substitution formal="T" actual="Book"/>…
+  </model>
+  <note id="20" color="#ffffcc"><text>…</text><link element="3"/></note>
+  <diagram name="Overview" type="uml.class" model="1" version="" open="true" grid="10">
+    <node element="3" x="…" y="…" width="…" height="…" color="#…"><uml:compartments …/></node>
+    <edge element="7" color="#…"><point x="…" y="…"/><label …/><role …/><multiplicity …/></edge>
+    <edge element="4" part="associationClass" color="#…"/>   <!-- the dashed line of an association class -->
+    <node element="18" …/><edge element="18" end="5" …/>       <!-- an n-ary association: its diamond, its lines -->
+    <note ref="20" x="…" y="…" width="…" height="…" color="#…"><link element="3" color="#…">…</link></note>
+  </diagram>
+</project>
+```
+
+- **Elements** carry the names of the metaclasses; the classifiers, the associations, the dependencies, the constraints,
+  the generalization sets, the template bindings and the nestings are written in the package that owns them, in an
+  order where each element follows those it refers to; the features keep their place in their classifier. The
+  enumeration values (`none`, `public`, `in`…) are those of UML 2.5.1, in lower case.
+- **Stereotypes** are named by their profile, `StandardProfile::Create`, `StandardProfile::Call`…; the constructor of
+  Slyum is an operation with `StandardProfile::Create`, whose result is its class.
+- **Notes** are written once, in the project, with the elements they are attached to; each diagram places the notes
+  it shows (`<note ref>`), with their colour, their size and the routes of their lines. A note shown by no diagram
+  stays in the project.
+- **Layout**: a node and an edge name the element they show; an edge also names, when the element has several lines,
+  the classifier at the end of the line (`end`, a line of an n-ary association) or the part of the element
+  (`part="associationClass"`, the dashed line of an association class). The compartments shown, which depend on the
+  notation, are an element of the namespace of the notation in the node.
+- **Selected diagram**: `selectedDiagram`, the position of the diagram in the project, written on closing when the
+  file is writable.
+- **Conversion**: the reader keeps a reader of the versions 1 and 2 (their schema kept as `project-2.xsd`) that builds
+  the same project, the corrections listed to the user (`Notice`, beta.2 step 4); the history keeps the project in the
+  version 3.
+
+The steps of the format, each committed on the branch once the quality gate passes:
+
+| # | Step | Content |
+|---|------|---------|
+| F1 | Design | This section, `project.xsd` and `uml.xsd` (now in the resources of `persistence`), approved by the maintainer (2026-12-12) |
+| F2 | Model | The notes of the project, placed by the diagrams; the selected diagram; the association class one element (M4e, D17) in the model, the diagrams, the application and the readers of the older formats |
+| F3 | Writer and reader | The version 3 written and read, the versions 1 and 2 read and converted; the history in the version 3 |
+| F2b done | Selected diagram | Remembered by the project, written on closing (2026-12-12) |
+| F2a done | Notes | The notes of the project kept when no diagram shows them, written once in the version 3 (2026-12-12) |
+| F3 done | Order | Done first (2026-12-12): the history keeps the project in the version 3, so that the model changes of F2 are kept by an undo |
+| M4e done | Association class | One element (2026-12-12): `AssociationClass` holds its binary association, of its identifier, written with its two `uml:memberEnd`; the diagrams draw the line of its association under its identifier and its dashed line under the opposite one (`Diagram.classLineKey`), written as the edge of the part `associationClass`; the versions 1 and 2 and the `.sly` files merge the class and its association (`UmlModel.attach`), the name of the association lost |
+| F4 | Corrections | One class of conversion of UML 1.4, its corrections listed after the opening of a `.sly` file or of a `.slyum` file of the alphas, the warning before the conversion also for the latter |
+| F4 done | Corrections | `Uml14Conversion` (2026-12-12), used by `SlyImporter` and `LegacyProjectReader`: the changes of the model listed (D18), the arrays converted (D1, D6); a `.slyum` file of the versions 1 and 2 opens after a warning, without copy (D19), its file never rewritten on closing |
+
 ---
 
 ## 3. Lots
@@ -95,6 +184,9 @@ notes of the release saying that the drawing follows UML 2.5.1.
 
 ### beta.2 — Format version 3 and model of UML 2.5.1
 
+Status: implemented on 2026-12-12 (items 1 to 6: the steps M1 to M5 and M4e of the model, F1 to F4 of the format, §2.1),
+with the decisions D13 to D19.
+
 1. **Model**: `model.uml` reorganized on the metaclasses of UML 2.5.1 (packages, classifiers, properties as attributes
    and association ends, operations, parameters, relationships), with the place of every element of the later lots,
    so that they add behaviour and drawing, not structure; `model.project` with several models.
@@ -108,6 +200,44 @@ notes of the release saying that the drawing follows UML 2.5.1.
    diagram; the list of the corrections checked.
 6. **Documentation**: wiki (`format-projet.md`, `modele.md`, `import-sly.md`, with Mermaid diagrams of the format and of
    the model), [`AGENTS.md`](../AGENTS.md) §1 and §5 (format).
+
+#### The model of UML 2.5.1
+
+The classes of `model.uml` carry the names of the metaclasses of UML 2.5.1, with the prefix `Uml` where the name
+clashes with `java.lang` (D13); an attribute and an association end are one class, `Property` (D14):
+
+```
+Element
+├── NamedElement
+│   ├── UmlPackage ── UmlModel                 packages, the model of a project
+│   ├── Classifier
+│   │   ├── UmlClass ── AssociationClass
+│   │   ├── Interface
+│   │   ├── DataType ── Enumeration, PrimitiveType
+│   │   └── Signal
+│   ├── Property, Operation, Reception        features of a classifier
+│   ├── Parameter, EnumerationLiteral
+│   └── Constraint
+└── Relationship
+    ├── Generalization, GeneralizationSet
+    ├── Association                            ends: Property
+    └── Dependency ── Usage, Abstraction ── Realization ── InterfaceRealization, Substitution
+```
+
+The work is made in steps on the branch, each passing the quality gate before its commit (D15); M1, M2, M3, M4a to M4d and
+M5 are done (2026-12-12), M4e with the format version 3 (decided by the maintainer, 2026-12-12, done the same day); M4b also reads the label of a dependency as its kind and its name (the conversion of
+AGENTS.md §2.2), the list of these corrections coming with the conversion step. In M2 the models of a project have identifiers of their own, among the models, while the identifiers of
+the elements and of the notes are unique in the whole project; the format version 2 and the history (which keeps the
+project written in that format) hold one model, no package and none of the modifiers added by M3, until the
+format version 3:
+
+| # | Step | Content |
+|---|------|---------|
+| M1 | Names | The classes renamed to the metaclasses: `UmlElement` → `Element`, `ClassModel` → `UmlModel`, `Entity` → `Classifier`, `ClassEntity` → `UmlClass`, `InterfaceEntity` → `Interface`, `EnumEntity` → `Enumeration`, `EnumValue` → `EnumerationLiteral`, `Attribute` → `Property`, `Method` → `Operation`, `Relation` → `Relationship`, `Inheritance` → `Generalization`, with their methods |
+| M2 | Packages and models | `UmlPackage`, `UmlModel` as the root package, the project holding several models, the identifiers unique in the project |
+| M3 | Features | `Property` also the association end (`Role` merged); every modifier of a property, an operation and a parameter (§9.4.4, §9.5.4, §9.6.4) held by the model |
+| M4 | Relationships | M4a `InterfaceRealization` apart from `Generalization`; M4b the kinds of dependency; M4c the navigability and the aggregation held by the ends of an association; M4d the nested classifiers owned by their class (D16); M4e the association class one element (D17) |
+| M5 | Later elements | `DataType`, `PrimitiveType`, `Signal`, `Reception`, `Constraint`, `GeneralizationSet`, the active class, ports, qualifiers, templates: held by the model, drawn by their lot |
 
 ### beta.3 — Features
 
@@ -163,7 +293,15 @@ found are fixed before 6.0.0, no new feature.
 | D6 | D1 for a type shown in the diagram | Decided (2026-12-10): `Student[]` → `Student [*]`, `Student[3]` → `Student [3]`; an array of arrays (`Student[][]`), which has no multiplicity, keeps its dimensions in the type |
 | D7 | The format version 3 as proposed in §2 | Decided (2026-12-10): as proposed |
 | D8 | The order of the betas 3 to 5 | Decided (2026-12-10): features, relationships, classifiers |
-| D9 | An older file breaking `multiplicity_of_composite` or `cannot_be_defined` | Decided (2026-12-11): corrected when it is opened, never blocked: the composition becomes a shared aggregation, the generalization is left out; listed for a `.sly` file, silent for a `.slyum` file of the alphas until the format version 3 lists the corrections |
+| D9 | An older file breaking `multiplicity_of_composite` or `cannot_be_defined` | Decided (2026-12-11): corrected when it is opened, never blocked: the composition becomes a shared aggregation, the generalization is left out; listed for a `.sly` file and, since F4, for a `.slyum` file of the alphas |
 | D10 | An interface: italics and `{abstract}` | Decided (2026-12-11): its name upright, its operations without `{abstract}`, as the figures of §10.4.4 |
 | D11 | The sizes of the diamonds | Decided (2026-12-11): 16 × 10 for an aggregation or a composition, 30 × 30 for a new n-ary association |
 | D12 | The text of a constructor | Decided (2026-12-11): `«Create» + Person (name : String) : Person`, the result hidden with the types |
+| D13 | The names of the classes of the model | Decided (2026-12-11): the names of the metaclasses of UML 2.5.1, prefixed by `Uml` when they clash with `java.lang` (`UmlClass`, `UmlPackage`, `UmlModel`) |
+| D14 | An attribute and an association end | Decided (2026-12-11): one class, `Property`, as in UML 2.5.1 (§9.5, §11.5) |
+| D15 | The way of the reorganization of the model | Decided (2026-12-11): steps M1 to M5, each committed on the branch once the quality gate passes |
+| D16 | A nested classifier (the ⊕ line, `InnerClass`) | Decided (2026-12-11): owned by its class, as UML 2.5.1 (§9.2, `nestedClassifier`), at most one owner; the ⊕ line stays an element of its own, so that the diagram keeps its route; a `.sly` file nesting a classifier in two classes keeps the first, the other listed as a correction |
+| D17 | The association class, two elements in Slyum 5.x | Decided (2026-12-11): one element, both a class and an association with one name (§11.5.4); one identifier for its box and its line |
+| D18 | The corrections listed after a conversion | Decided (2026-12-12): the changes of the model only (composition, generalization or nesting left out, name of an association merged into its association class, dependency keyword, array type); the notation changes said once, in the warning before the conversion |
+| D19 | A `.slyum` file of the alphas and of beta.1 | Decided (2026-12-12): the warning before the conversion, no copy of the original; the file is overwritten in version 3 when the user saves it |
+| D20 | The rule S110 of SonarQube (more than five parents) on `InterfaceRealization` and `Substitution` | Decided (2026-12-13): suppressed on these two classes (`@SuppressWarnings("java:S110")`, the reason in their Javadoc), their depth being the one of the metaclasses of UML 2.5.1 (D13: Element, Relationship, Dependency, Abstraction, Realization); the hierarchy is sealed and its intermediate classes hold no state; the rule stays active elsewhere |

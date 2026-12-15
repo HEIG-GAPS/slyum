@@ -5,7 +5,7 @@ import java.util.Objects;
 /**
  * The display of the class diagrams of a project by default: the compartments of the classifiers, the parameters of
  * the operations, the literals of the enumerations and the types. Each classifier may override the compartments
- * ({@link EntityDisplay}), each operation its parameters ({@link Method#getParametersView()}).
+ * ({@link ClassifierDisplay}), each operation its parameters ({@link Operation#getParametersView()}).
  *
  * <p>Immutable, safe for concurrent use.</p>
  *
@@ -42,12 +42,12 @@ public record ClassDisplay(ViewEntity entities, ParametersView parameters, boole
   /**
    * Returns how the parameters of an operation are shown.
    *
-   * @param method the operation.
+   * @param operation the operation.
    *
    * @return the choice of the operation, or the one of the project if the operation has none.
    */
-  public ParametersView parametersOf(final Method method) {
-    return method.getParametersView() == ParametersView.DEFAULT ? parameters : method.getParametersView();
+  public ParametersView parametersOf(final Operation operation) {
+    return operation.getParametersView() == ParametersView.DEFAULT ? parameters : operation.getParametersView();
   }
 
 }

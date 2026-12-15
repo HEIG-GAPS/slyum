@@ -8,15 +8,15 @@ import ch.heig.sipa.slyum.model.project.NodeLayout;
 import ch.heig.sipa.slyum.model.project.Project;
 import ch.heig.sipa.slyum.model.uml.AggregationKind;
 import ch.heig.sipa.slyum.model.uml.AssociationClass;
-import ch.heig.sipa.slyum.model.uml.Attribute;
+import ch.heig.sipa.slyum.model.uml.Property;
 import ch.heig.sipa.slyum.model.uml.Binary;
-import ch.heig.sipa.slyum.model.uml.ClassEntity;
-import ch.heig.sipa.slyum.model.uml.ClassModel;
-import ch.heig.sipa.slyum.model.uml.Entity;
-import ch.heig.sipa.slyum.model.uml.EntityDisplay;
-import ch.heig.sipa.slyum.model.uml.EnumEntity;
-import ch.heig.sipa.slyum.model.uml.EnumValue;
-import ch.heig.sipa.slyum.model.uml.Method;
+import ch.heig.sipa.slyum.model.uml.UmlClass;
+import ch.heig.sipa.slyum.model.uml.UmlModel;
+import ch.heig.sipa.slyum.model.uml.Classifier;
+import ch.heig.sipa.slyum.model.uml.ClassifierDisplay;
+import ch.heig.sipa.slyum.model.uml.Enumeration;
+import ch.heig.sipa.slyum.model.uml.EnumerationLiteral;
+import ch.heig.sipa.slyum.model.uml.Operation;
 import ch.heig.sipa.slyum.model.uml.Type;
 import ch.heig.sipa.slyum.model.uml.Visibility;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,7 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * "Duplicate" of Slyum 5.x.
  *
  * <p>The project of the tests: the abstract class Account (an attribute, an operation, a colour and a display of its
- * own) and the class Bank, joined by the association "holds" whose association class is Contract; the enumeration
+ * own) and the class Bank, joined by the association "holds" and by the association class Contract; the enumeration
  * Currency with a literal; the class Hidden, not shown.</p>
  */
 final class DuplicateTest {
@@ -52,15 +52,15 @@ final class DuplicateTest {
   /** The diagram. */
   private Diagram diagram;
   /** Account. */
-  private ClassEntity account;
+  private UmlClass account;
   /** The association "holds". */
   private Binary holds;
   /** Its association class. */
   private AssociationClass contract;
   /** Currency. */
-  private EnumEntity currency;
+  private Enumeration currency;
   /** Hidden, not shown. */
-  private ClassEntity hidden;
+  private UmlClass hidden;
 
   /**
    * Builds the project of the tests.
@@ -68,24 +68,25 @@ final class DuplicateTest {
   @BeforeEach
   void setUp() {
     project = new Project("Bank");
-    final ClassModel model = project.getModel();
-    account = model.add(new ClassEntity(model.nextId(), "Account"));
+    final UmlModel model = project.getModel();
+    account = model.add(new UmlClass(model.nextId(), "Account"));
     account.setAbstract(true);
-    account.addAttribute(new Attribute("balance", new Type("double")));
-    account.addMethod(new Method("deposit", Type.VOID, Visibility.PUBLIC));
-    final ClassEntity bank = model.add(new ClassEntity(model.nextId(), "Bank"));
+    account.addAttribute(new Property("balance", new Type("double")));
+    account.addOperation(new Operation("deposit", Type.VOID, Visibility.PUBLIC));
+    final UmlClass bank = model.add(new UmlClass(model.nextId(), "Bank"));
     holds = model.add(new Binary(model.nextId(), AggregationKind.NONE, bank, account));
-    contract = model.add(new AssociationClass(model.nextId(), "Contract", holds));
-    currency = model.add(new EnumEntity(model.nextId(), "Currency"));
-    currency.addValue(new EnumValue("CHF"));
-    hidden = model.add(new ClassEntity(model.nextId(), "Hidden"));
+    contract = model.add(new AssociationClass(model.nextId(), "Contract", bank, account));
+    currency = model.add(new Enumeration(model.nextId(), "Currency"));
+    currency.addLiteral(new EnumerationLiteral("CHF"));
+    hidden = model.add(new UmlClass(model.nextId(), "Hidden"));
     diagram = project.addDiagram(new Diagram("Main"));
-    diagram.putNode(account.getId(), new NodeLayout(BOUNDS, COLOR, EntityDisplay.DEFAULT));
-    for (final Entity shown : List.of(bank, contract, currency)) {
-      diagram.putNode(shown.getId(), new NodeLayout(BOUNDS, Rgb.WHITE, EntityDisplay.DEFAULT));
+    diagram.putNode(account.getId(), new NodeLayout(BOUNDS, COLOR, ClassifierDisplay.DEFAULT));
+    for (final Classifier shown : List.of(bank, contract, currency)) {
+      diagram.putNode(shown.getId(), new NodeLayout(BOUNDS, Rgb.WHITE, ClassifierDisplay.DEFAULT));
     }
     diagram.putEdge(holds.getId(), EdgeLayout.of(Rgb.BLACK));
     diagram.putEdge(contract.getId(), EdgeLayout.of(Rgb.BLACK));
+    diagram.putEdge(Diagram.classLineKey(contract.getId()), EdgeLayout.of(Rgb.BLACK));
   }
 
   /**
@@ -95,8 +96,8 @@ final class DuplicateTest {
    *
    * @return the classifier of the model.
    */
-  private Entity entity(final int id) {
-    return (Entity) project.getModel().find(id).orElseThrow();
+  private Classifier entity(final int id) {
+    return (Classifier) project.getModel().find(id).orElseThrow();
   }
 
   /**
@@ -109,21 +110,21 @@ final class DuplicateTest {
   void testClass() {
     final List<Integer> copies = Duplicate.duplicate(project, diagram, List.of(holds.getId(), account.getId(),
                                                                                  hidden.getId(), currency.getId()));
-    final ClassEntity copy = (ClassEntity) entity(copies.getFirst());
+    final UmlClass copy = (UmlClass) entity(copies.getFirst());
     final NodeLayout node = diagram.node(copy.getId()).orElseThrow();
-    final EnumEntity enumCopy = (EnumEntity) entity(copies.getLast());
+    final Enumeration enumCopy = (Enumeration) entity(copies.getLast());
     assertAll(
         () -> assertEquals(2, copies.size()),
         () -> assertEquals("Account", copy.getName()),
         () -> assertTrue(copy.isAbstract()),
-        () -> assertEquals(List.of("balance"), copy.getAttributes().stream().map(Attribute::getName).toList()),
+        () -> assertEquals(List.of("balance"), copy.getAttributes().stream().map(Property::getName).toList()),
         () -> assertNotSame(account.getAttributes().getFirst(), copy.getAttributes().getFirst()),
-        () -> assertEquals(List.of("deposit"), copy.getMethods().stream().map(Method::getName).toList()),
+        () -> assertEquals(List.of("deposit"), copy.getOperations().stream().map(Operation::getName).toList()),
         () -> assertEquals(BOUNDS.translate(Diagram.DEFAULT_GRID, Diagram.DEFAULT_GRID), node.bounds()),
         () -> assertEquals(COLOR, node.color()),
-        () -> assertEquals(EntityDisplay.DEFAULT, node.display()),
-        () -> assertTrue(project.getModel().relationsOf(copy).isEmpty()),
-        () -> assertEquals(List.of("CHF"), enumCopy.getValues().stream().map(EnumValue::getValue).toList()),
+        () -> assertEquals(ClassifierDisplay.DEFAULT, node.display()),
+        () -> assertTrue(project.getModel().relationshipsOf(copy).isEmpty()),
+        () -> assertEquals(List.of("CHF"), enumCopy.getLiterals().stream().map(EnumerationLiteral::getName).toList()),
         () -> assertEquals(List.of(), Duplicate.duplicate(project, diagram, List.of(hidden.getId()))));
   }
 
@@ -133,8 +134,8 @@ final class DuplicateTest {
   @Test
   @DisplayName("Duplicate: an association class is copied as a class, as Slyum 5.x")
   void testAssociationClass() {
-    final Entity copy = entity(Duplicate.duplicate(project, diagram, List.of(contract.getId())).getFirst());
-    assertAll(() -> assertEquals(ClassEntity.class, copy.getClass()),
+    final Classifier copy = entity(Duplicate.duplicate(project, diagram, List.of(contract.getId())).getFirst());
+    assertAll(() -> assertEquals(UmlClass.class, copy.getClass()),
               () -> assertEquals("Contract", copy.getName()));
   }
 

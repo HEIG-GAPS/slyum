@@ -2,7 +2,7 @@ package ch.heig.sipa.slyum.model.project;
 
 import ch.heig.sipa.slyum.geometry.Rectangle;
 import ch.heig.sipa.slyum.geometry.Rgb;
-import ch.heig.sipa.slyum.model.uml.EntityDisplay;
+import ch.heig.sipa.slyum.model.uml.ClassifierDisplay;
 
 import java.util.Objects;
 
@@ -15,7 +15,7 @@ import java.util.Objects;
  * @param color the colour of the node.
  * @param display the compartments shown (ignored for a diamond).
  */
-public record NodeLayout(Rectangle bounds, Rgb color, EntityDisplay display) {
+public record NodeLayout(Rectangle bounds, Rgb color, ClassifierDisplay display) {
 
   /**
    * Checks the layout.
@@ -61,7 +61,7 @@ public record NodeLayout(Rectangle bounds, Rgb color, EntityDisplay display) {
    *
    * @return the layout with the new display.
    */
-  public NodeLayout withDisplay(final EntityDisplay newDisplay) {
+  public NodeLayout withDisplay(final ClassifierDisplay newDisplay) {
     return new NodeLayout(bounds, color, newDisplay);
   }
 

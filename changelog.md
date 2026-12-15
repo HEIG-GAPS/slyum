@@ -4,6 +4,42 @@ All notable changes of Slyum are recorded here. The section of a version is the 
 
 ## [Unreleased]
 
+- **Conversion listed**: opening a file of Slyum 5 or a project of a pre-release of Slyum 6 lists the changes that
+  UML 2.5.1 asks of its model: a composition made an aggregation, a generalization or a nesting left out, the name of
+  an association merged into its association class, a dependency keyword that UML 2.5.1 no longer has, an array of a
+  class made a multiplicity (`Student[]` becomes `Student [0..*]`). A project of a pre-release opens after a warning,
+  as a file of Slyum 5, and closing it unsaved leaves its file as it was.
+
+- **Association class**: as in UML 2.5.1, an association class is one element, a class and its association with one
+  name: deleting it or its line deletes both, its form edits its class and its association, and a class attached to
+  an association takes its place. A file of Slyum 5 or of an alpha merges the class and its association, the name of
+  the association lost.
+
+- **Diagram selected**: a project opens again on the diagram that was in front when it was closed; Slyum writes it
+  into the file on closing, without the changes abandoned, when the file can be written.
+
+- **Note on an association class**: a note attached to a class and to its association, in a file of Slyum 5 or of an
+  earlier pre-release or before the class is attached to the association, keeps one line to the association class, the
+  first one.
+
+- **Notes of the project**: a note hidden from every diagram stays in the project and in its tree, to be shown again
+  in a diagram by dragging it from the tree; deleting it removes it from the project.
+
+- **Project format version 3**: a project is saved in the format version 3, which holds the model of UML 2.5.1 as
+  the specification names it, the packages, several models and the notes of the project; the projects of the alphas
+  and of beta.1 (format versions 1 and 2) open as before and are saved in the new version, which beta.1 cannot open.
+
+- **Nested classifiers**: as in UML 2.5.1, a classifier is nested in one class or interface only, and never in
+  itself, directly or through other classifiers; an enumeration encloses no classifier. A file of Slyum 5 nesting a
+  classifier twice keeps its first nesting, the other one listed when it is opened.
+
+- **Kinds of dependency**: the label of a dependency gives its kind and its name, as UML 2.5.1 asks: «use» and the
+  stereotypes «Call», «Create», «Instantiate», «Send», «Responsibility» make a usage, «abstraction», «Derive», «Refine»,
+  «Trace» an abstraction, «substitute» a substitution, the keyword shown in guillemets before the name; «realize»
+  makes a realization, a dashed line with a hollow triangle; any other text is the name of the dependency. A keyword
+  is recognized without its guillemets and without case, when a file is opened and when the label is typed; a new
+  dependency is a usage, «use», as in Slyum 5.
+
 ## [6.0.0-beta.1] - 2026-12-11
 
 First beta of Slyum 6, for testing: it is not offered to the users of Slyum 5. The betas bring the class diagram to

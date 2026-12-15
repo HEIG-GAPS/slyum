@@ -1,15 +1,15 @@
 package ch.heig.sipa.slyum.app;
 
-import ch.heig.sipa.slyum.model.uml.Attribute;
-import ch.heig.sipa.slyum.model.uml.ClassEntity;
-import ch.heig.sipa.slyum.model.uml.Entity;
-import ch.heig.sipa.slyum.model.uml.EnumEntity;
-import ch.heig.sipa.slyum.model.uml.EnumValue;
-import ch.heig.sipa.slyum.model.uml.InterfaceEntity;
-import ch.heig.sipa.slyum.model.uml.Method;
+import ch.heig.sipa.slyum.model.uml.Property;
+import ch.heig.sipa.slyum.model.uml.UmlClass;
+import ch.heig.sipa.slyum.model.uml.Classifier;
+import ch.heig.sipa.slyum.model.uml.Enumeration;
+import ch.heig.sipa.slyum.model.uml.EnumerationLiteral;
+import ch.heig.sipa.slyum.model.uml.Interface;
+import ch.heig.sipa.slyum.model.uml.Operation;
 import ch.heig.sipa.slyum.model.uml.ModelException;
 import ch.heig.sipa.slyum.model.uml.Parameter;
-import ch.heig.sipa.slyum.model.uml.SimpleEntity;
+import ch.heig.sipa.slyum.model.uml.SimpleClassifier;
 import ch.heig.sipa.slyum.model.uml.Type;
 import ch.heig.sipa.slyum.model.uml.Visibility;
 import javafx.beans.property.BooleanProperty;
@@ -136,15 +136,15 @@ final class MemberTables {
   /** The next row of the form. */
   private int row;
   /** The classifier shown, or {@code null}. */
-  private Entity entity;
+  private Classifier classifier;
   /** The table of the attributes built last, or {@code null}. */
-  private TableView<Attribute> attributes;
+  private TableView<Property> attributes;
   /** The table of the operations built last, or {@code null}. */
-  private TableView<Method> methods;
+  private TableView<Operation> methods;
   /** The table of the parameters built last, or {@code null}. */
   private TableView<Parameter> parameters;
   /** The table of the literals built last, or {@code null}. */
-  private TableView<EnumValue> values;
+  private TableView<EnumerationLiteral> values;
 
   // *******************************************************************************************************************
   // Construction & Initialization
@@ -170,7 +170,7 @@ final class MemberTables {
    */
   void clear() {
     generation++;
-    entity = null;
+    classifier = null;
     tables.clear();
     buttons.clear();
   }
@@ -184,7 +184,7 @@ final class MemberTables {
    *
    * @return the next free row of the form.
    */
-  int fill(final GridPane target, final int firstRow, final Entity shown) {
+  int fill(final GridPane target, final int firstRow, final Classifier shown) {
     clear();
     form = target;
     row = firstRow;
@@ -192,14 +192,14 @@ final class MemberTables {
       entityId = shown.getId();
       selected.clear();
     }
-    entity = shown;
+    classifier = shown;
     switch (shown) {
-      case SimpleEntity simple -> {
+      case SimpleClassifier simple -> {
         attributesTable(simple);
         methodsTable(simple);
         parametersTable();
       }
-      case EnumEntity enumeration -> valuesTable(enumeration);
+      case Enumeration enumeration -> valuesTable(enumeration);
     }
     return row;
   }
@@ -210,20 +210,20 @@ final class MemberTables {
    *
    * @param simple the classifier.
    */
-  private void attributesTable(final SimpleEntity simple) {
+  private void attributesTable(final SimpleClassifier simple) {
     final Section section = Section.ATTRIBUTES;
-    final TableView<Attribute> table = table(section, "properties.attributes", simple.getAttributes(), ROWS);
-    final TableColumn<Attribute, Boolean> statics = checkColumn(table, section, "properties.column.static",
-                                                                Attribute::isStatic, Attribute::setStatic,
+    final TableView<Property> table = table(section, "properties.attributes", simple.getAttributes(), ROWS);
+    final TableColumn<Property, Boolean> statics = checkColumn(table, section, "properties.column.static",
+                                                                Property::isStatic, Property::setStatic,
                                                                 EDIT_ATTRIBUTE);
-    statics.setEditable(!(simple instanceof InterfaceEntity));
+    statics.setEditable(!(simple instanceof Interface));
     table.getColumns().setAll(List.of(
-        textColumn(section, "properties.column.attribute", NAME_COLUMN, Attribute::getName,
+        textColumn(section, "properties.column.attribute", NAME_COLUMN, Property::getName,
                    (text, index) -> simple.getAttributes().get(index).setName(text), EDIT_ATTRIBUTE),
         textColumn(section, TYPE_HEADER, TYPE_COLUMN, attribute -> attribute.getType().text(),
                    (text, index) -> simple.getAttributes().get(index).setType(new Type(text)), EDIT_ATTRIBUTE),
-        visibilityColumn(table, section, Attribute::getVisibility, Attribute::setVisibility, EDIT_ATTRIBUTE),
-        checkColumn(table, section, "properties.column.constant", Attribute::isConstant, Attribute::setConstant,
+        visibilityColumn(table, section, Property::getVisibility, Property::setVisibility, EDIT_ATTRIBUTE),
+        checkColumn(table, section, "properties.column.constant", Property::isReadOnly, Property::setReadOnly,
                     EDIT_ATTRIBUTE),
         statics));
     attributes = table;
@@ -232,7 +232,7 @@ final class MemberTables {
             index -> simple.removeAttribute(simple.getAttributes().get(index)),
             index -> simple.addAttribute(simple.getAttributes().get(index).copy(), index + 1),
             button(section, ADD, ADD_TEXT, "menu.add.attribute", () -> {
-              simple.addAttribute(new Attribute(messages.get("default.attribute"), new Type(DEFAULT_TYPE)));
+              simple.addAttribute(new Property(messages.get("default.attribute"), new Type(DEFAULT_TYPE)));
               added(table, section, simple.getAttributes().size() - 1, "action.add.attribute");
             }));
   }
@@ -243,36 +243,38 @@ final class MemberTables {
    *
    * @param simple the classifier.
    */
-  private void methodsTable(final SimpleEntity simple) {
+  private void methodsTable(final SimpleClassifier simple) {
     final Section section = Section.METHODS;
-    final TableView<Method> table = table(section, "properties.methods", simple.getMethods(), ROWS);
-    final TableColumn<Method, Boolean> abstracts = checkColumn(table, section, "properties.abstract",
-                                                               Method::isAbstract, Method::setAbstract, EDIT_METHOD);
-    abstracts.setEditable(!(simple instanceof InterfaceEntity));
+    final TableView<Operation> table = table(section, "properties.methods", simple.getOperations(), ROWS);
+    final TableColumn<Operation, Boolean> abstracts = checkColumn(table, section, "properties.abstract",
+                                                                  Operation::isAbstract, Operation::setAbstract,
+                                                                  EDIT_METHOD);
+    abstracts.setEditable(!(simple instanceof Interface));
     table.getColumns().setAll(List.of(
-        textColumn(section, "properties.column.method", NAME_COLUMN, Method::getName,
-                   (text, index) -> simple.getMethods().get(index).setName(text), EDIT_METHOD),
+        textColumn(section, "properties.column.method", NAME_COLUMN, Operation::getName,
+                   (text, index) -> simple.getOperations().get(index).setName(text), EDIT_METHOD),
         textColumn(section, TYPE_HEADER, TYPE_COLUMN, method -> method.getReturnType().text(),
-                   (text, index) -> simple.getMethods().get(index).setReturnType(new Type(text)), EDIT_METHOD),
-        visibilityColumn(table, section, Method::getVisibility, Method::setVisibility, EDIT_METHOD),
+                   (text, index) -> simple.getOperations().get(index).setReturnType(new Type(text)), EDIT_METHOD),
+        visibilityColumn(table, section, Operation::getVisibility, Operation::setVisibility, EDIT_METHOD),
         abstracts,
-        checkColumn(table, section, "properties.column.static", Method::isStatic, Method::setStatic, EDIT_METHOD)));
+        checkColumn(table, section, "properties.column.static", Operation::isStatic, Operation::setStatic,
+                    EDIT_METHOD)));
     methods = table;
     final List<Button> adds = new ArrayList<>();
     adds.add(button(section, ADD, ADD_TEXT, "menu.add.method", () -> {
-      simple.addMethod(new Method(messages.get("default.method"), Type.VOID, Visibility.PUBLIC));
-      added(table, section, simple.getMethods().size() - 1, "action.add.method");
+      simple.addOperation(new Operation(messages.get("default.method"), Type.VOID, Visibility.PUBLIC));
+      added(table, section, simple.getOperations().size() - 1, "action.add.method");
     }));
-    if (simple instanceof ClassEntity) {
+    if (simple instanceof UmlClass) {
       adds.add(button(section, CONSTRUCTOR, "properties.button.constructor", "properties.tooltip.constructor", () -> {
-        simple.addMethod(Method.constructor(simple.getName(), Visibility.PUBLIC));
-        added(table, section, simple.getMethods().size() - 1, "action.add.constructor");
+        simple.addOperation(Operation.constructor(simple.getName(), Visibility.PUBLIC));
+        added(table, section, simple.getOperations().size() - 1, "action.add.constructor");
       }));
     }
     buttons(table, section,
-            (index, offset) -> simple.moveMethod(simple.getMethods().get(index), offset),
-            index -> simple.removeMethod(simple.getMethods().get(index)),
-            index -> simple.addMethod(simple.getMethods().get(index).copy(), index + 1),
+            (index, offset) -> simple.moveOperation(simple.getOperations().get(index), offset),
+            index -> simple.removeOperation(simple.getOperations().get(index)),
+            index -> simple.addOperation(simple.getOperations().get(index).copy(), index + 1),
             adds.toArray(Button[]::new));
     table.getSelectionModel().selectedIndexProperty().addListener((observable, before, after) -> {
       if (!restoring) {
@@ -287,7 +289,7 @@ final class MemberTables {
    */
   private void parametersTable() {
     final Section section = Section.PARAMETERS;
-    final TableView<Method> owners = methods;
+    final TableView<Operation> owners = methods;
     final TableView<Parameter> table = table(section, "properties.parameters", List.of(), PARAMETER_ROWS);
     table.getColumns().setAll(List.of(
         textColumn(section, "properties.column.parameter", NAME_COLUMN, Parameter::name,
@@ -316,20 +318,21 @@ final class MemberTables {
    *
    * @param enumeration the enumeration.
    */
-  private void valuesTable(final EnumEntity enumeration) {
+  private void valuesTable(final Enumeration enumeration) {
     final Section section = Section.VALUES;
-    final TableView<EnumValue> table = table(section, "properties.values", enumeration.getValues(), ROWS);
+    final TableView<EnumerationLiteral> table = table(section, "properties.values", enumeration.getLiterals(), ROWS);
     table.getColumns().setAll(List.of(
-        textColumn(section, "properties.column.value", NAME_COLUMN, EnumValue::getValue,
-                   (text, index) -> enumeration.getValues().get(index).setValue(text), "action.edit.value")));
+        textColumn(section, "properties.column.value", NAME_COLUMN, EnumerationLiteral::getName,
+                   (text, index) -> enumeration.getLiterals().get(index).setName(text), "action.edit.value")));
     values = table;
     buttons(table, section,
-            (index, offset) -> enumeration.moveValue(enumeration.getValues().get(index), offset),
-            index -> enumeration.removeValue(enumeration.getValues().get(index)),
-            index -> enumeration.addValue(new EnumValue(enumeration.getValues().get(index).getValue()), index + 1),
+            (index, offset) -> enumeration.moveLiteral(enumeration.getLiterals().get(index), offset),
+            index -> enumeration.removeLiteral(enumeration.getLiterals().get(index)),
+            index -> enumeration.addLiteral(new EnumerationLiteral(enumeration.getLiterals().get(index).getName()),
+                                            index + 1),
             button(section, ADD, ADD_TEXT, "menu.add.value", () -> {
-              enumeration.addValue(new EnumValue(messages.get("default.value")));
-              added(table, section, enumeration.getValues().size() - 1, "action.add.value");
+              enumeration.addLiteral(new EnumerationLiteral(messages.get("default.value")));
+              added(table, section, enumeration.getLiterals().size() - 1, "action.add.value");
             }));
   }
 
@@ -545,12 +548,12 @@ final class MemberTables {
    * @param owners the table of the operations.
    * @param change changes a copy of the parameters, which then replaces them.
    */
-  private static void changeParameters(final TableView<Method> owners,
+  private static void changeParameters(final TableView<Operation> owners,
                                        final Consumer<List<Parameter>> change) {
-    final Method method = owners.getSelectionModel().getSelectedItem();
-    final List<Parameter> list = new ArrayList<>(method.getParameters());
+    final Operation operation = owners.getSelectionModel().getSelectedItem();
+    final List<Parameter> list = new ArrayList<>(operation.getParameters());
     change.accept(list);
-    method.setParameters(list);
+    operation.setParameters(list);
   }
 
   /**
@@ -700,15 +703,15 @@ final class MemberTables {
    */
   private void reload() {
     restoring = true;
-    if (entity instanceof SimpleEntity simple) {
+    if (classifier instanceof SimpleClassifier simple) {
       attributes.getSelectionModel().clearSelection();
       attributes.getItems().setAll(simple.getAttributes());
       methods.getSelectionModel().clearSelection();
-      methods.getItems().setAll(simple.getMethods());
+      methods.getItems().setAll(simple.getOperations());
     }
-    if (entity instanceof EnumEntity enumeration) {
+    if (classifier instanceof Enumeration enumeration) {
       values.getSelectionModel().clearSelection();
-      values.getItems().setAll(enumeration.getValues());
+      values.getItems().setAll(enumeration.getLiterals());
     }
     restoring = false;
     tables.values().forEach(TableView::refresh);
@@ -718,10 +721,10 @@ final class MemberTables {
    * Shows the parameters of the selected operation; a parameter can be added only to a selected operation.
    */
   private void showParameters() {
-    final Method method = methods.getSelectionModel().getSelectedItem();
+    final Operation operation = methods.getSelectionModel().getSelectedItem();
     parameters.getSelectionModel().clearSelection();
-    parameters.getItems().setAll(method == null ? List.of() : method.getParameters());
-    buttons.get(Section.PARAMETERS.id(ADD)).setDisable(method == null);
+    parameters.getItems().setAll(operation == null ? List.of() : operation.getParameters());
+    buttons.get(Section.PARAMETERS.id(ADD)).setDisable(operation == null);
   }
 
   // *******************************************************************************************************************
@@ -733,7 +736,7 @@ final class MemberTables {
    * focuses the control of the last change (its table if the button is disabled now) and edits the cell asked.
    */
   void restore() {
-    if (entity == null) {
+    if (classifier == null) {
       focusId = null;
       edit = null;
       return;
@@ -831,7 +834,7 @@ final class MemberTables {
    * @return {@code true} if it is an operation that is a constructor.
    */
   private static boolean isConstructor(final Object item) {
-    return item instanceof Method method && method.isConstructor();
+    return item instanceof Operation operation && operation.isConstructor();
   }
 
   // *******************************************************************************************************************

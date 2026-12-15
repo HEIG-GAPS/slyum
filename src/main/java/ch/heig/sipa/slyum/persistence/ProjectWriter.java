@@ -9,60 +9,102 @@ import ch.heig.sipa.slyum.model.project.MultiLayout;
 import ch.heig.sipa.slyum.model.project.NodeLayout;
 import ch.heig.sipa.slyum.model.project.Note;
 import ch.heig.sipa.slyum.model.project.Project;
+import ch.heig.sipa.slyum.model.uml.Abstraction;
+import ch.heig.sipa.slyum.model.uml.AggregationKind;
 import ch.heig.sipa.slyum.model.uml.Association;
 import ch.heig.sipa.slyum.model.uml.AssociationClass;
-import ch.heig.sipa.slyum.model.uml.Attribute;
-import ch.heig.sipa.slyum.model.uml.Binary;
 import ch.heig.sipa.slyum.model.uml.ClassDisplay;
-import ch.heig.sipa.slyum.model.uml.ClassEntity;
-import ch.heig.sipa.slyum.model.uml.ClassModel;
+import ch.heig.sipa.slyum.model.uml.Classifier;
+import ch.heig.sipa.slyum.model.uml.ClassifierDisplay;
+import ch.heig.sipa.slyum.model.uml.Constraint;
+import ch.heig.sipa.slyum.model.uml.DataType;
 import ch.heig.sipa.slyum.model.uml.Dependency;
-import ch.heig.sipa.slyum.model.uml.Entity;
-import ch.heig.sipa.slyum.model.uml.EnumEntity;
-import ch.heig.sipa.slyum.model.uml.EnumValue;
-import ch.heig.sipa.slyum.model.uml.Inheritance;
-import ch.heig.sipa.slyum.model.uml.InnerClass;
-import ch.heig.sipa.slyum.model.uml.InterfaceEntity;
-import ch.heig.sipa.slyum.model.uml.Method;
-import ch.heig.sipa.slyum.model.uml.Multi;
+import ch.heig.sipa.slyum.model.uml.Element;
+import ch.heig.sipa.slyum.model.uml.Enumeration;
+import ch.heig.sipa.slyum.model.uml.EnumerationLiteral;
+import ch.heig.sipa.slyum.model.uml.Generalization;
+import ch.heig.sipa.slyum.model.uml.GeneralizationSet;
+import ch.heig.sipa.slyum.model.uml.Interface;
+import ch.heig.sipa.slyum.model.uml.InterfaceRealization;
 import ch.heig.sipa.slyum.model.uml.Multiplicity;
+import ch.heig.sipa.slyum.model.uml.Nesting;
+import ch.heig.sipa.slyum.model.uml.Operation;
 import ch.heig.sipa.slyum.model.uml.Parameter;
-import ch.heig.sipa.slyum.model.uml.Relation;
-import ch.heig.sipa.slyum.model.uml.Role;
-import ch.heig.sipa.slyum.model.uml.SimpleEntity;
-import ch.heig.sipa.slyum.model.uml.UmlElement;
+import ch.heig.sipa.slyum.model.uml.ParameterDirectionKind;
+import ch.heig.sipa.slyum.model.uml.ParameterProperty;
+import ch.heig.sipa.slyum.model.uml.Port;
+import ch.heig.sipa.slyum.model.uml.PrimitiveType;
+import ch.heig.sipa.slyum.model.uml.Property;
+import ch.heig.sipa.slyum.model.uml.Realization;
+import ch.heig.sipa.slyum.model.uml.Reception;
+import ch.heig.sipa.slyum.model.uml.Relationship;
+import ch.heig.sipa.slyum.model.uml.Signal;
+import ch.heig.sipa.slyum.model.uml.SimpleClassifier;
+import ch.heig.sipa.slyum.model.uml.StandardStereotype;
+import ch.heig.sipa.slyum.model.uml.Substitution;
+import ch.heig.sipa.slyum.model.uml.TemplateBinding;
+import ch.heig.sipa.slyum.model.uml.TemplateParameter;
+import ch.heig.sipa.slyum.model.uml.TemplateParameterSubstitution;
+import ch.heig.sipa.slyum.model.uml.Type;
+import ch.heig.sipa.slyum.model.uml.UmlClass;
+import ch.heig.sipa.slyum.model.uml.UmlModel;
+import ch.heig.sipa.slyum.model.uml.UmlPackage;
+import ch.heig.sipa.slyum.model.uml.Usage;
+import ch.heig.sipa.slyum.model.uml.Visibility;
 
 import java.io.OutputStream;
-import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import javax.xml.stream.XMLOutputFactory;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamWriter;
 
 /**
- * Writes {@code project.xml}, the main entry of the project format ({@link ProjectFormat}), described by
- * {@code project.xsd}.
+ * Writes a {@link Project} as {@code project.xml}, in the format version {@value ProjectFormat#FORMAT_VERSION}
+ * described by {@code project.xsd} and {@code uml.xsd} (doc/uml-class-diagram-plan.md, §2.1).
  *
- * <p><b>Order of the model</b>: an element is written after the elements it refers to, so that the reader adds each
- * one to the model as it reads it: the classifiers but the association classes, the associations whose ends are not
- * association classes, the association classes, then the other relations; inside each group, by identifier, so that
- * the same project is always written the same way (issue #96: files under version control).</p>
+ * <p><b>Algorithm</b>: the project, then each model with the display of the class diagrams and its elements, each one
+ * in the package that owns it, the elements of a namespace by increasing identifier (the reader adds them in an order
+ * where each one follows the elements it refers to, whatever their order in the document); then the notes of the
+ * project, each one once with the elements it is attached to; then the diagrams, with the nodes, the edges (an n-ary
+ * association: its diamond as a node, its lines as edges with their {@code end}; the dashed line of an association
+ * class as the edge of the part {@code associationClass}) and the places of the notes. An optional value of the
+ * schema is written only when it differs from its default.</p>
  *
- * <p>Stateless, safe for concurrent use; a project must not change while it is written.</p>
+ * <p>Stateless between two documents; an instance writes one document, confined to the thread that writes it.</p>
  */
 final class ProjectWriter {
 
-  /** The value of an unlimited bound of a multiplicity. */
+  /** The text of an unlimited bound, and of the multiplicity {@code *..*} of Slyum 5.x, written alone. */
   public static final String MANY = "*";
+  /** The prefix of the namespace of UML. */
+  private static final String UML = "uml";
+  /** The prefix of the stereotypes of the standard profile of UML 2.5.1 (§22.3). */
+  public static final String STANDARD_PROFILE = "StandardProfile::";
+  /** The attribute holding a default value. */
+  private static final String DEFAULT = "default";
   /** The attribute holding a visibility. */
   private static final String VISIBILITY = "visibility";
-  /** The attribute holding the identifier of an element of the model shown or linked. */
+  /** The attribute holding a name. */
+  private static final String NAME = "name";
+  /** The attribute holding a type. */
+  private static final String TYPE = "type";
+  /** The attribute holding an identifier. */
+  private static final String ID = "id";
+  /** The attribute holding the identifier of the element shown or linked. */
   private static final String ELEMENT = "element";
+  /** The attribute holding a reference to an element. */
+  private static final String REF = "ref";
+  /** The attribute holding a multiplicity. */
+  private static final String MULTIPLICITY = "multiplicity";
+  /** The attribute holding a stereotype. */
+  private static final String STEREOTYPE = "stereotype";
+  /** The element holding a constraint of a feature. */
+  private static final String CONSTRAINT = "constraint";
+  /** The element holding the name of a redefined feature. */
+  private static final String REDEFINES = "redefines";
 
   /** The writer of the document. */
   private final XMLStreamWriter xml;
@@ -80,7 +122,7 @@ final class ProjectWriter {
    * Writes a project.
    *
    * @param project the project.
-   * @param out the stream receiving the document, in UTF-8; it is not closed.
+   * @param out the stream receiving {@code project.xml}, left open.
    *
    * @throws XMLStreamException if the document cannot be written.
    */
@@ -94,7 +136,7 @@ final class ProjectWriter {
   }
 
   /**
-   * Writes the document.
+   * Writes the document: the root, the description, the models, the notes and the diagrams.
    *
    * @param project the project.
    *
@@ -102,21 +144,30 @@ final class ProjectWriter {
    */
   private void project(final Project project) throws XMLStreamException {
     xml.writeStartDocument("UTF-8", "1.0");
-    xml.writeStartElement("project");
+    xml.setDefaultNamespace(ProjectFormat.NAMESPACE);
+    xml.setPrefix(UML, ProjectFormat.UML_NAMESPACE);
+    xml.writeStartElement(ProjectFormat.NAMESPACE, "project");
     xml.writeDefaultNamespace(ProjectFormat.NAMESPACE);
+    xml.writeNamespace(UML, ProjectFormat.UML_NAMESPACE);
     xml.writeAttribute("formatVersion", String.valueOf(ProjectFormat.FORMAT_VERSION));
-    xml.writeAttribute("name", project.getName());
+    xml.writeAttribute(NAME, project.getName());
     if (!project.getAuthors().isEmpty()) {
       xml.writeAttribute("authors", project.getAuthors());
     }
     xml.writeAttribute("titleBlock", String.valueOf(project.hasTitleBlock()));
-    if (!project.getDescription().isEmpty()) {
-      xml.writeStartElement("description");
-      xml.writeCharacters(project.getDescription());
-      xml.writeEndElement();
+    if (project.getSelectedDiagram().isPresent()) {
+      xml.writeAttribute("selectedDiagram",
+                         String.valueOf(project.getDiagrams().indexOf(project.getSelectedDiagram().get())));
     }
-    display(project.getDisplay());
-    model(project.getModel());
+    if (!project.getDescription().isEmpty()) {
+      text("description", project.getDescription());
+    }
+    for (final UmlModel model : project.getModels()) {
+      model(project, model);
+    }
+    for (final Note note : project.getNotes()) {
+      note(note);
+    }
     for (final Diagram diagram : project.getDiagrams()) {
       diagram(diagram);
     }
@@ -125,14 +176,51 @@ final class ProjectWriter {
   }
 
   /**
-   * Writes the display of the project.
+   * Writes an element of the project holding a text.
+   *
+   * @param name the name of the element.
+   * @param text the text.
+   *
+   * @throws XMLStreamException if the document cannot be written.
+   */
+  private void text(final String name, final String text) throws XMLStreamException {
+    xml.writeStartElement(ProjectFormat.NAMESPACE, name);
+    xml.writeCharacters(text);
+    xml.writeEndElement();
+  }
+
+  // *******************************************************************************************************************
+  // Models
+  // *******************************************************************************************************************
+
+  /**
+   * Writes a model: its display of the class diagrams and the elements the model itself owns, the packages with
+   * their content.
+   *
+   * @param project the project, holding the display of the class diagrams.
+   * @param model the model.
+   *
+   * @throws XMLStreamException if the document cannot be written.
+   */
+  private void model(final Project project, final UmlModel model) throws XMLStreamException {
+    xml.writeStartElement(ProjectFormat.NAMESPACE, "model");
+    xml.writeAttribute(ID, String.valueOf(model.getId()));
+    xml.writeAttribute("notation", "uml");
+    xml.writeAttribute(NAME, model.getName());
+    display(project.getDisplay());
+    owned(model, null);
+    xml.writeEndElement();
+  }
+
+  /**
+   * Writes the display of the class diagrams.
    *
    * @param display the display.
    *
    * @throws XMLStreamException if the document cannot be written.
    */
   private void display(final ClassDisplay display) throws XMLStreamException {
-    xml.writeEmptyElement("display");
+    empty("display");
     xml.writeAttribute("entities", display.entities().name());
     xml.writeAttribute("parameters", display.parameters().name());
     xml.writeAttribute("enumValues", String.valueOf(display.enumValues()));
@@ -140,359 +228,623 @@ final class ProjectWriter {
   }
 
   /**
-   * Writes the model, each element after the elements it refers to, so that the reader adds them in the order of the
-   * document: the classifiers that are not association classes, then the associations between them, then, pass after
-   * pass, the association classes and the other relations whose references are written (an association class after
-   * its association, a relation after its classifiers, an association class being one of them). Within each group and
-   * pass, the elements are sorted by identifier, so that the same project always gives the same document; the model
-   * has no cycle of association classes, so every element is written within as many passes as there are elements.
+   * Writes the elements owned by a namespace, by increasing identifier.
    *
    * @param model the model.
+   * @param namespace the package, or {@code null} for the model itself.
    *
    * @throws XMLStreamException if the document cannot be written.
    */
-  private void model(final ClassModel model) throws XMLStreamException {
-    xml.writeStartElement("model");
-    final Set<UmlElement> written = new HashSet<>();
-    final List<UmlElement> pending = new ArrayList<>(sorted(model.elementsOf(AssociationClass.class)));
-    for (final Entity entity : sorted(model.getEntities())) {
-      if (!(entity instanceof AssociationClass)) {
-        entity(entity);
-        written.add(entity);
-      }
+  private void owned(final UmlModel model, final UmlPackage namespace) throws XMLStreamException {
+    final List<Element> elements = model.ownedElements(namespace).stream()
+                                        .sorted(Comparator.comparingInt(Element::getId)).toList();
+    for (final Element element : elements) {
+      element(model, element);
     }
-    final List<UmlElement> later = new ArrayList<>();
-    for (final Relation relation : sorted(model.getRelations())) {
-      if (relation instanceof Association && written.containsAll(relation.getEntities())) {
-        relation(relation);
-        written.add(relation);
-      } else {
-        later.add(relation);
-      }
-    }
-    pending.addAll(later);
-    final int passes = pending.size();
-    for (int pass = 0; pass < passes && !pending.isEmpty(); pass++) {
-      final Iterator<UmlElement> iterator = pending.iterator();
-      while (iterator.hasNext()) {
-        final UmlElement element = iterator.next();
-        if (written.containsAll(references(element))) {
-          write(element);
-          written.add(element);
-          iterator.remove();
-        }
-      }
-    }
-    xml.writeEndElement();
   }
 
   /**
-   * Returns the elements an element of the last passes refers to.
+   * Writes an element of a model.
    *
-   * @param element an association class or a relation.
-   *
-   * @return the association of an association class, the classifiers of a relation.
-   */
-  private static List<? extends UmlElement> references(final UmlElement element) {
-    return element instanceof AssociationClass associationClass ? List.of(associationClass.getAssociation())
-                                                                 : ((Relation) element).getEntities();
-  }
-
-  /**
-   * Writes an association class or a relation.
-   *
+   * @param model the model.
    * @param element the element.
    *
    * @throws XMLStreamException if the document cannot be written.
    */
-  private void write(final UmlElement element) throws XMLStreamException {
-    if (element instanceof AssociationClass associationClass) {
-      entity(associationClass);
-    } else {
-      relation((Relation) element);
+  private void element(final UmlModel model, final Element element) throws XMLStreamException {
+    switch (element) {
+      case UmlPackage umlPackage -> {
+        start("package", umlPackage);
+        owned(model, umlPackage);
+        xml.writeEndElement();
+      }
+      case Classifier classifier -> classifier(classifier);
+      case Relationship relationship -> relationship(relationship);
+      case Constraint constraint -> constraint(constraint);
+      case GeneralizationSet set -> generalizationSet(set);
+      case TemplateBinding binding -> templateBinding(binding);
     }
   }
 
   /**
-   * Sorts elements by identifier.
+   * Starts an element of UML with its identifier and its name.
    *
-   * @param elements the elements.
-   * @param <T> the type of the elements.
-   *
-   * @return the elements, by increasing identifier.
-   */
-  private static <T extends UmlElement> List<T> sorted(final List<T> elements) {
-    return elements.stream().sorted(Comparator.comparingInt(UmlElement::getId)).toList();
-  }
-
-  /**
-   * Writes a classifier with its members.
-   *
-   * @param entity the classifier.
+   * @param name the name of the element of the document.
+   * @param element the element of the model.
    *
    * @throws XMLStreamException if the document cannot be written.
    */
-  private void entity(final Entity entity) throws XMLStreamException {
-    switch (entity) {
-      case EnumEntity enumeration -> enumeration(enumeration);
-      case AssociationClass associationClass -> {
-        startClassifier("associationClass", associationClass);
-        xml.writeAttribute("association", String.valueOf(associationClass.getAssociation().getId()));
-        members(associationClass);
-      }
-      case InterfaceEntity interfaceEntity -> {
-        startClassifier("interface", interfaceEntity);
-        members(interfaceEntity);
-      }
-      case ClassEntity classEntity -> {
-        startClassifier("class", classEntity);
-        members(classEntity);
-      }
+  private void start(final String name, final Element element) throws XMLStreamException {
+    xml.writeStartElement(ProjectFormat.UML_NAMESPACE, name);
+    xml.writeAttribute(ID, String.valueOf(element.getId()));
+    xml.writeAttribute(NAME, element.getName());
+  }
+
+  /**
+   * Starts an element of UML without content.
+   *
+   * @param name the name of the element.
+   *
+   * @throws XMLStreamException if the document cannot be written.
+   */
+  private void empty(final String name) throws XMLStreamException {
+    xml.writeEmptyElement(ProjectFormat.UML_NAMESPACE, name);
+  }
+
+  /**
+   * Starts an element of UML with content.
+   *
+   * @param name the name of the element.
+   *
+   * @throws XMLStreamException if the document cannot be written.
+   */
+  private void open(final String name) throws XMLStreamException {
+    xml.writeStartElement(ProjectFormat.UML_NAMESPACE, name);
+  }
+
+  // *******************************************************************************************************************
+  // Classifiers and features
+  // *******************************************************************************************************************
+
+  /**
+   * Writes a classifier with its template parameters and its features.
+   *
+   * @param classifier the classifier.
+   *
+   * @throws XMLStreamException if the document cannot be written.
+   */
+  private void classifier(final Classifier classifier) throws XMLStreamException {
+    switch (classifier) {
+      case Enumeration enumeration -> enumeration(enumeration);
+      case UmlClass umlClass -> umlClass(umlClass);
+      case Interface umlInterface -> structured("interface", umlInterface);
+      case PrimitiveType primitive -> structured("primitiveType", primitive);
+      case DataType dataType -> structured("dataType", dataType);
+      case Signal signal -> structured("signal", signal);
     }
     xml.writeEndElement();
   }
 
   /**
-   * Starts the element of an enumeration and writes its literals; the element is left open.
+   * Writes an enumeration, left open: its template parameters and its literals.
    *
    * @param enumeration the enumeration.
    *
    * @throws XMLStreamException if the document cannot be written.
    */
-  private void enumeration(final EnumEntity enumeration) throws XMLStreamException {
-    xml.writeStartElement("enumeration");
-    xml.writeAttribute("id", String.valueOf(enumeration.getId()));
-    xml.writeAttribute("name", enumeration.getName());
-    for (final EnumValue value : enumeration.getValues()) {
-      xml.writeStartElement("literal");
-      xml.writeCharacters(value.getValue());
-      xml.writeEndElement();
+  private void enumeration(final Enumeration enumeration) throws XMLStreamException {
+    start("enumeration", enumeration);
+    templateParameters(enumeration);
+    for (final EnumerationLiteral literal : enumeration.getLiterals()) {
+      empty("enumerationLiteral");
+      xml.writeAttribute(NAME, literal.getName());
     }
   }
 
   /**
-   * Starts the element of a classifier with attributes and operations.
+   * Writes a class or an association class, left open: its attributes, operations, receptions and ports, and the two
+   * ends of the association of an association class.
+   *
+   * @param umlClass the class.
+   *
+   * @throws XMLStreamException if the document cannot be written.
+   */
+  private void umlClass(final UmlClass umlClass) throws XMLStreamException {
+    structured(umlClass instanceof AssociationClass ? "associationClass" : "class", umlClass);
+    for (final Reception reception : umlClass.getReceptions()) {
+      open("reception");
+      xml.writeAttribute(NAME, reception.getName());
+      visibility(reception.getVisibility());
+      parameters(reception.getParameters());
+      xml.writeEndElement();
+    }
+    for (final Port port : umlClass.getPorts()) {
+      port(port);
+    }
+    if (umlClass instanceof AssociationClass associationClass) {
+      for (final Property end : associationClass.getAssociation().getMemberEnds()) {
+        property("memberEnd", end);
+      }
+    }
+  }
+
+  /**
+   * Writes a classifier with attributes and operations, left open.
    *
    * @param name the name of the element.
-   * @param entity the classifier.
+   * @param classifier the classifier.
    *
    * @throws XMLStreamException if the document cannot be written.
    */
-  private void startClassifier(final String name, final SimpleEntity entity) throws XMLStreamException {
-    xml.writeStartElement(name);
-    xml.writeAttribute("id", String.valueOf(entity.getId()));
-    xml.writeAttribute("name", entity.getName());
-    xml.writeAttribute(VISIBILITY, entity.getVisibility().name());
-    xml.writeAttribute("abstract", String.valueOf(entity.isAbstract()));
+  private void structured(final String name, final SimpleClassifier classifier) throws XMLStreamException {
+    start(name, classifier);
+    visibility(classifier.getVisibility());
+    xml.writeAttribute("abstract", String.valueOf(classifier.isAbstract()));
+    if (classifier instanceof UmlClass umlClass && umlClass.isActive()) {
+      xml.writeAttribute("active", "true");
+    }
+    templateParameters(classifier);
+    for (final Property property : classifier.getAttributes()) {
+      property("property", property);
+    }
+    for (final Operation operation : classifier.getOperations()) {
+      operation(operation);
+    }
   }
 
   /**
-   * Writes the attributes and the operations of a classifier.
+   * Writes the template parameters of a classifier.
    *
-   * @param entity the classifier.
+   * @param classifier the classifier.
    *
    * @throws XMLStreamException if the document cannot be written.
    */
-  private void members(final SimpleEntity entity) throws XMLStreamException {
-    for (final Attribute attribute : entity.getAttributes()) {
-      xml.writeEmptyElement("attribute");
-      xml.writeAttribute("name", attribute.getName());
-      xml.writeAttribute("type", attribute.getType().text());
-      xml.writeAttribute(VISIBILITY, attribute.getVisibility().name());
-      xml.writeAttribute("static", String.valueOf(attribute.isStatic()));
-      xml.writeAttribute("constant", String.valueOf(attribute.isConstant()));
-      xml.writeAttribute("default", attribute.getDefaultValue());
+  private void templateParameters(final Classifier classifier) throws XMLStreamException {
+    for (final TemplateParameter parameter : classifier.getTemplateParameters()) {
+      empty("templateParameter");
+      xml.writeAttribute(NAME, parameter.name());
+      optional(TYPE, parameter.type(), "");
+      optional(DEFAULT, parameter.defaultValue(), "");
     }
-    for (final Method method : entity.getMethods()) {
-      xml.writeStartElement("method");
-      xml.writeAttribute("name", method.getName());
-      xml.writeAttribute("returnType", method.getReturnType().text());
-      xml.writeAttribute(VISIBILITY, method.getVisibility().name());
-      xml.writeAttribute("static", String.valueOf(method.isStatic()));
-      xml.writeAttribute("abstract", String.valueOf(method.isAbstract()));
-      xml.writeAttribute("constructor", String.valueOf(method.isConstructor()));
-      xml.writeAttribute("parameters", method.getParametersView().name());
-      for (final Parameter parameter : method.getParameters()) {
-        xml.writeEmptyElement("parameter");
-        xml.writeAttribute("name", parameter.name());
-        xml.writeAttribute("type", parameter.type().text());
-      }
+  }
+
+  /**
+   * Writes a visibility, in lower case.
+   *
+   * @param visibility the visibility.
+   *
+   * @throws XMLStreamException if the document cannot be written.
+   */
+  private void visibility(final Visibility visibility) throws XMLStreamException {
+    xml.writeAttribute(VISIBILITY, lower(visibility));
+  }
+
+  /**
+   * Returns the value of an enumeration in lower case, as the schema writes it.
+   *
+   * @param value the value.
+   *
+   * @return its name in lower case.
+   */
+  private static String lower(final Enum<?> value) {
+    return value.name().toLowerCase(Locale.ROOT);
+  }
+
+  /**
+   * Writes an attribute of the document when its value differs from its default.
+   *
+   * @param name the name of the attribute.
+   * @param value the value.
+   * @param byDefault the default value of the schema.
+   *
+   * @throws XMLStreamException if the document cannot be written.
+   */
+  private void optional(final String name, final String value, final String byDefault) throws XMLStreamException {
+    if (!value.equals(byDefault)) {
+      xml.writeAttribute(name, value);
+    }
+  }
+
+  /**
+   * Writes a boolean attribute of the document when it differs from its default.
+   *
+   * @param name the name of the attribute.
+   * @param value the value.
+   * @param byDefault the default value of the schema.
+   *
+   * @throws XMLStreamException if the document cannot be written.
+   */
+  private void flag(final String name, final boolean value, final boolean byDefault) throws XMLStreamException {
+    if (value != byDefault) {
+      xml.writeAttribute(name, String.valueOf(value));
+    }
+  }
+
+  /**
+   * Writes a property: an attribute, an end of an association or a qualifier.
+   *
+   * @param name the name of the element: {@code property}, {@code memberEnd} or {@code qualifier}.
+   * @param property the property.
+   *
+   * @throws XMLStreamException if the document cannot be written.
+   */
+  private void property(final String name, final Property property) throws XMLStreamException {
+    open(name);
+    xml.writeAttribute(NAME, property.getName());
+    visibility(property.getVisibility());
+    xml.writeAttribute(TYPE, property.isEnd() ? String.valueOf(property.getEndType().getId())
+                                              : property.getType().text());
+    multiplicity(property.getMultiplicity(), property.isOrdered(), property.isUnique());
+    optional(DEFAULT, property.getDefaultValue(), "");
+    flag("static", property.isStatic(), false);
+    flag("readOnly", property.isReadOnly(), false);
+    flag("derived", property.isDerived(), false);
+    flag("union", property.isDerivedUnion(), false);
+    flag(ID, property.isId(), false);
+    if (property.getAggregation() != AggregationKind.NONE) {
+      xml.writeAttribute("aggregation", property.getAggregation() == AggregationKind.AGGREGATION ? "shared"
+                                                                                                 : "composite");
+    }
+    if (property.isEnd()) {
+      flag("navigable", property.isNavigable(), true);
+    }
+    names(REDEFINES, property.getRedefined());
+    names("subsets", property.getSubsetted());
+    texts(property.getConstraints());
+    for (final Property qualifier : property.getQualifiers()) {
+      property("qualifier", qualifier);
+    }
+    xml.writeEndElement();
+  }
+
+  /**
+   * Writes the multiplicity of an element and whether its values are ordered and unique.
+   *
+   * @param multiplicity the multiplicity.
+   * @param ordered {@code true} for ordered values.
+   * @param unique {@code true} for values without duplicate.
+   *
+   * @throws XMLStreamException if the document cannot be written.
+   */
+  private void multiplicity(final Multiplicity multiplicity, final boolean ordered, final boolean unique)
+      throws XMLStreamException {
+    optional(MULTIPLICITY, multiplicity.toString(), Multiplicity.ONE.toString());
+    flag("ordered", ordered, false);
+    flag("unique", unique, true);
+  }
+
+  /**
+   * Writes names as elements with an attribute {@code name}.
+   *
+   * @param element the name of the elements.
+   * @param names the names.
+   *
+   * @throws XMLStreamException if the document cannot be written.
+   */
+  private void names(final String element, final List<String> names) throws XMLStreamException {
+    for (final String name : names) {
+      empty(element);
+      xml.writeAttribute(NAME, name);
+    }
+  }
+
+  /**
+   * Writes the constraints of a feature, each one an element holding its text.
+   *
+   * @param constraints the constraints.
+   *
+   * @throws XMLStreamException if the document cannot be written.
+   */
+  private void texts(final List<String> constraints) throws XMLStreamException {
+    for (final String constraint : constraints) {
+      open(CONSTRAINT);
+      xml.writeCharacters(constraint);
       xml.writeEndElement();
     }
   }
 
   /**
-   * Writes a relation.
+   * Writes an operation: a constructor is an operation with the stereotype «Create» whose result is its class.
    *
-   * @param relation the relation.
+   * @param operation the operation.
    *
    * @throws XMLStreamException if the document cannot be written.
    */
-  private void relation(final Relation relation) throws XMLStreamException {
-    switch (relation) {
-      case Binary binary -> binary(binary);
-      case Multi multi -> multi(multi);
-      case Inheritance inheritance -> parentChild("inheritance", inheritance.getId(), inheritance.getChild(),
-                                                  inheritance.getParent());
-      case InnerClass inner -> parentChild("innerClass", inner.getId(), inner.getChild(), inner.getParent());
+  private void operation(final Operation operation) throws XMLStreamException {
+    open("operation");
+    xml.writeAttribute(NAME, operation.getName());
+    visibility(operation.getVisibility());
+    flag("static", operation.isStatic(), false);
+    flag("abstract", operation.isAbstract(), false);
+    flag("query", operation.isQuery(), false);
+    if (operation.isConstructor()) {
+      xml.writeAttribute(STEREOTYPE, STANDARD_PROFILE + StandardStereotype.CREATE.keyword());
+    }
+    optional("parametersView", operation.getParametersView().name(), "DEFAULT");
+    parameters(operation.getParameters());
+    final String result = operation.isConstructor() ? operation.getOwner().getName()
+                                                    : operation.getReturnType().text();
+    if (operation.isConstructor() || !Type.VOID.text().equals(result)) {
+      empty("result");
+      xml.writeAttribute(TYPE, result);
+      multiplicity(operation.getResultMultiplicity(), operation.isResultOrdered(), operation.isResultUnique());
+    }
+    for (final Type raised : operation.getRaisedExceptions()) {
+      empty("raisedException");
+      xml.writeAttribute(NAME, raised.text());
+    }
+    names(REDEFINES, operation.getRedefined());
+    texts(operation.getConstraints());
+    xml.writeEndElement();
+  }
+
+  /**
+   * Writes parameters.
+   *
+   * @param parameters the parameters.
+   *
+   * @throws XMLStreamException if the document cannot be written.
+   */
+  private void parameters(final List<Parameter> parameters) throws XMLStreamException {
+    for (final Parameter parameter : parameters) {
+      empty("parameter");
+      xml.writeAttribute(NAME, parameter.name());
+      xml.writeAttribute(TYPE, parameter.type().text());
+      if (parameter.direction() != ParameterDirectionKind.IN) {
+        xml.writeAttribute("direction", parameter.direction().keyword());
+      }
+      multiplicity(parameter.multiplicity(), parameter.has(ParameterProperty.ORDERED),
+                   !parameter.has(ParameterProperty.NONUNIQUE));
+      optional(DEFAULT, parameter.defaultValue(), "");
+      flag("exception", parameter.has(ParameterProperty.EXCEPTION), false);
+      flag("stream", parameter.has(ParameterProperty.STREAM), false);
+    }
+  }
+
+  /**
+   * Writes a port.
+   *
+   * @param port the port.
+   *
+   * @throws XMLStreamException if the document cannot be written.
+   */
+  private void port(final Port port) throws XMLStreamException {
+    empty("port");
+    xml.writeAttribute(NAME, port.getName());
+    xml.writeAttribute(TYPE, port.getType().text());
+    visibility(port.getVisibility());
+    optional(MULTIPLICITY, port.getMultiplicity().toString(), Multiplicity.ONE.toString());
+    flag("service", port.isService(), true);
+    flag("behavior", port.isBehavior(), false);
+    flag("conjugated", port.isConjugated(), false);
+  }
+
+  // *******************************************************************************************************************
+  // Relationships and other elements
+  // *******************************************************************************************************************
+
+  /**
+   * Writes a relationship.
+   *
+   * @param relationship the relationship.
+   *
+   * @throws XMLStreamException if the document cannot be written.
+   */
+  private void relationship(final Relationship relationship) throws XMLStreamException {
+    switch (relationship) {
+      case Association association -> association(association);
+      case Generalization generalization -> link("generalization", generalization, "specific",
+                                                 generalization.getSpecific(), "general", generalization.getGeneral());
+      case Nesting nesting -> link("nesting", nesting, "nested", nesting.getNestedClassifier(), "nesting",
+                                   nesting.getNestingClassifier());
       case Dependency dependency -> dependency(dependency);
     }
   }
 
   /**
-   * Writes a binary association: its kind, its navigation and its two roles.
-   *
-   * @param binary the association.
-   *
-   * @throws XMLStreamException if the document cannot be written.
-   */
-  private void binary(final Binary binary) throws XMLStreamException {
-    xml.writeStartElement("binary");
-    association(binary);
-    xml.writeAttribute("kind", binary.getKind().name());
-    xml.writeAttribute("navigation", binary.getNavigation().name());
-    roles(binary);
-    xml.writeEndElement();
-  }
-
-  /**
-   * Writes an n-ary association and its roles.
-   *
-   * @param multi the association.
-   *
-   * @throws XMLStreamException if the document cannot be written.
-   */
-  private void multi(final Multi multi) throws XMLStreamException {
-    xml.writeStartElement("multi");
-    association(multi);
-    roles(multi);
-    xml.writeEndElement();
-  }
-
-  /**
-   * Writes a dependency: its source, its target and its label.
-   *
-   * @param dependency the dependency.
-   *
-   * @throws XMLStreamException if the document cannot be written.
-   */
-  private void dependency(final Dependency dependency) throws XMLStreamException {
-    xml.writeEmptyElement("dependency");
-    xml.writeAttribute("id", String.valueOf(dependency.getId()));
-    xml.writeAttribute("source", String.valueOf(dependency.getSource().getId()));
-    xml.writeAttribute("target", String.valueOf(dependency.getTarget().getId()));
-    xml.writeAttribute("label", dependency.getLabel());
-  }
-
-  /**
-   * Writes the identifier and the name of an association.
+   * Writes an association with its member ends.
    *
    * @param association the association.
    *
    * @throws XMLStreamException if the document cannot be written.
    */
   private void association(final Association association) throws XMLStreamException {
-    xml.writeAttribute("id", String.valueOf(association.getId()));
-    xml.writeAttribute("name", association.getName());
+    start("association", association);
+    for (final Property end : association.getMemberEnds()) {
+      property("memberEnd", end);
+    }
+    xml.writeEndElement();
   }
 
   /**
-   * Writes the roles of an association.
+   * Writes a relationship between two classifiers named by two attributes: a generalization or a nesting.
    *
-   * @param association the association.
+   * @param name the name of the element.
+   * @param relationship the relationship.
+   * @param first the attribute of the first classifier.
+   * @param firstClassifier the first classifier.
+   * @param second the attribute of the second classifier.
+   * @param secondClassifier the second classifier.
    *
    * @throws XMLStreamException if the document cannot be written.
    */
-  private void roles(final Association association) throws XMLStreamException {
-    for (final Role role : association.getRoles()) {
-      xml.writeEmptyElement("role");
-      xml.writeAttribute("entity", String.valueOf(role.getEntity().getId()));
-      xml.writeAttribute("name", role.getName());
-      xml.writeAttribute(VISIBILITY, role.getVisibility().name());
-      xml.writeAttribute("lower", bound(role.getMultiplicity().lower()));
-      xml.writeAttribute("upper", bound(role.getMultiplicity().upper()));
+  private void link(final String name, final Relationship relationship, final String first,
+                    final Classifier firstClassifier, final String second, final Classifier secondClassifier)
+      throws XMLStreamException {
+    empty(name);
+    xml.writeAttribute(ID, String.valueOf(relationship.getId()));
+    xml.writeAttribute(first, String.valueOf(firstClassifier.getId()));
+    xml.writeAttribute(second, String.valueOf(secondClassifier.getId()));
+  }
+
+  /**
+   * Writes a dependency of any kind, its element named by its kind, with its stereotype, its clients and its
+   * suppliers.
+   *
+   * @param dependency the dependency.
+   *
+   * @throws XMLStreamException if the document cannot be written.
+   */
+  private void dependency(final Dependency dependency) throws XMLStreamException {
+    start(switch (dependency) {
+      case Usage _ -> "usage";
+      case InterfaceRealization _ -> "interfaceRealization";
+      case Substitution _ -> "substitution";
+      case Realization _ -> "realization";
+      case Abstraction _ -> "abstraction";
+      default -> "dependency";
+    }, dependency);
+    final StandardStereotype stereotype = switch (dependency) {
+      case Usage usage -> usage.getStereotype();
+      case Abstraction abstraction -> abstraction.getStereotype();
+      default -> null;
+    };
+    if (stereotype != null) {
+      xml.writeAttribute(STEREOTYPE, STANDARD_PROFILE + stereotype.keyword());
+    }
+    references("client", dependency.getClients());
+    references("supplier", dependency.getSuppliers());
+    xml.writeEndElement();
+  }
+
+  /**
+   * Writes references to elements.
+   *
+   * @param name the name of the elements of the document.
+   * @param elements the elements referred to.
+   *
+   * @throws XMLStreamException if the document cannot be written.
+   */
+  private void references(final String name, final List<? extends Element> elements) throws XMLStreamException {
+    for (final Element element : elements) {
+      empty(name);
+      xml.writeAttribute(REF, String.valueOf(element.getId()));
     }
   }
 
   /**
-   * Writes a bound of a multiplicity.
+   * Writes a constraint.
    *
-   * @param bound the bound.
-   *
-   * @return the bound, or {@value #MANY} for an unlimited bound.
-   */
-  private static String bound(final int bound) {
-    return bound == Multiplicity.MANY ? MANY : String.valueOf(bound);
-  }
-
-  /**
-   * Writes a generalization or an inner class.
-   *
-   * @param name the name of the element.
-   * @param id the identifier of the relation.
-   * @param child the child.
-   * @param parent the parent.
+   * @param constraint the constraint.
    *
    * @throws XMLStreamException if the document cannot be written.
    */
-  private void parentChild(final String name, final int id, final Entity child, final Entity parent)
-      throws XMLStreamException {
-    xml.writeEmptyElement(name);
-    xml.writeAttribute("id", String.valueOf(id));
-    xml.writeAttribute("child", String.valueOf(child.getId()));
-    xml.writeAttribute("parent", String.valueOf(parent.getId()));
+  private void constraint(final Constraint constraint) throws XMLStreamException {
+    open(CONSTRAINT);
+    xml.writeAttribute(ID, String.valueOf(constraint.getId()));
+    optional(NAME, constraint.getName(), "");
+    xml.writeAttribute("specification", constraint.getSpecification());
+    references("constrained", constraint.getConstrainedElements());
+    xml.writeEndElement();
   }
 
   /**
-   * Writes a diagram.
+   * Writes a generalization set.
+   *
+   * @param set the set.
+   *
+   * @throws XMLStreamException if the document cannot be written.
+   */
+  private void generalizationSet(final GeneralizationSet set) throws XMLStreamException {
+    open("generalizationSet");
+    xml.writeAttribute(ID, String.valueOf(set.getId()));
+    optional(NAME, set.getName(), "");
+    flag("covering", set.isCovering(), false);
+    flag("disjoint", set.isDisjoint(), false);
+    if (set.getPowertype() != null) {
+      xml.writeAttribute("powertype", String.valueOf(set.getPowertype().getId()));
+    }
+    references("generalization", set.getGeneralizations());
+    xml.writeEndElement();
+  }
+
+  /**
+   * Writes a template binding.
+   *
+   * @param binding the binding.
+   *
+   * @throws XMLStreamException if the document cannot be written.
+   */
+  private void templateBinding(final TemplateBinding binding) throws XMLStreamException {
+    open("templateBinding");
+    xml.writeAttribute(ID, String.valueOf(binding.getId()));
+    xml.writeAttribute("bound", String.valueOf(binding.getBound().getId()));
+    xml.writeAttribute("template", String.valueOf(binding.getTemplate().getId()));
+    for (final TemplateParameterSubstitution substitution : binding.getSubstitutions()) {
+      empty("substitution");
+      xml.writeAttribute("formal", substitution.formal());
+      xml.writeAttribute("actual", substitution.actual());
+    }
+    xml.writeEndElement();
+  }
+
+  // *******************************************************************************************************************
+  // Notes and diagrams
+  // *******************************************************************************************************************
+
+  /**
+   * Writes a note of the project: its text and the elements it is attached to.
+   *
+   * @param note a copy of the note.
+   *
+   * @throws XMLStreamException if the document cannot be written.
+   */
+  private void note(final Note note) throws XMLStreamException {
+    xml.writeStartElement(ProjectFormat.NAMESPACE, "note");
+    xml.writeAttribute(ID, String.valueOf(note.id()));
+    text("text", note.text());
+    for (final Note.Link link : note.links()) {
+      xml.writeEmptyElement(ProjectFormat.NAMESPACE, "link");
+      xml.writeAttribute(ELEMENT, String.valueOf(link.elementId()));
+    }
+    xml.writeEndElement();
+  }
+
+  /**
+   * Writes a diagram: its nodes, its edges and the places of its notes.
    *
    * @param diagram the diagram.
    *
    * @throws XMLStreamException if the document cannot be written.
    */
   private void diagram(final Diagram diagram) throws XMLStreamException {
-    xml.writeStartElement("diagram");
-    xml.writeAttribute("name", diagram.getName());
-    xml.writeAttribute("type", diagram.getType().id());
-    if (!diagram.getVersion().isEmpty()) {
-      xml.writeAttribute("version", diagram.getVersion());
-    }
+    xml.writeStartElement(ProjectFormat.NAMESPACE, "diagram");
+    xml.writeAttribute(NAME, diagram.getName());
+    xml.writeAttribute(TYPE, diagram.getType().id());
+    xml.writeAttribute("model", String.valueOf(diagram.getModelId()));
+    optional("version", diagram.getVersion(), "");
     xml.writeAttribute("open", String.valueOf(diagram.isOpen()));
     xml.writeAttribute("grid", String.valueOf(diagram.getGridSize()));
     for (final Map.Entry<Integer, NodeLayout> node : diagram.getNodes().entrySet()) {
       final NodeLayout layout = node.getValue();
-      xml.writeEmptyElement("node");
-      xml.writeAttribute(ELEMENT, String.valueOf(node.getKey()));
-      bounds(layout.bounds());
-      color(layout.color());
-      xml.writeAttribute("useDefault", String.valueOf(layout.display().useDefault()));
-      xml.writeAttribute("attributes", String.valueOf(layout.display().attributes()));
-      xml.writeAttribute("methods", String.valueOf(layout.display().methods()));
-      xml.writeAttribute("enumValues", layout.display().enumValues().name());
-    }
-    for (final Map.Entry<Integer, EdgeLayout> edge : diagram.getEdges().entrySet()) {
-      route("edge", ELEMENT, edge.getKey(), edge.getValue());
+      startNode(node.getKey(), layout.bounds(), layout.color());
+      final ClassifierDisplay display = layout.display();
+      empty("compartments");
+      xml.writeAttribute("useDefault", String.valueOf(display.useDefault()));
+      xml.writeAttribute("attributes", String.valueOf(display.attributes()));
+      xml.writeAttribute("operations", String.valueOf(display.methods()));
+      xml.writeAttribute("literals", display.enumValues().name());
+      xml.writeEndElement();
     }
     for (final Map.Entry<Integer, MultiLayout> multi : diagram.getMultis().entrySet()) {
-      xml.writeStartElement("multi");
-      xml.writeAttribute(ELEMENT, String.valueOf(multi.getKey()));
-      bounds(multi.getValue().bounds());
-      color(multi.getValue().color());
-      for (final Map.Entry<Integer, EdgeLayout> line : multi.getValue().lines().entrySet()) {
-        route("line", "entity", line.getKey(), line.getValue());
-      }
+      startNode(multi.getKey(), multi.getValue().bounds(), multi.getValue().color());
       xml.writeEndElement();
     }
+    for (final Map.Entry<Integer, EdgeLayout> edge : diagram.getEdges().entrySet()) {
+      route("edge", Math.abs(edge.getKey()), edge.getValue(), edge.getKey() < 0 ? "associationClass" : null, 0);
+    }
+    for (final Map.Entry<Integer, MultiLayout> multi : diagram.getMultis().entrySet()) {
+      for (final Map.Entry<Integer, EdgeLayout> line : multi.getValue().lines().entrySet()) {
+        route("edge", multi.getKey(), line.getValue(), null, line.getKey());
+      }
+    }
     for (final Note note : diagram.getNotes()) {
-      xml.writeStartElement("note");
-      xml.writeAttribute("id", String.valueOf(note.id()));
+      xml.writeStartElement(ProjectFormat.NAMESPACE, "note");
+      xml.writeAttribute(REF, String.valueOf(note.id()));
       bounds(note.bounds());
       color(note.color());
-      xml.writeStartElement("text");
-      xml.writeCharacters(note.text());
-      xml.writeEndElement();
       for (final Note.Link link : note.links()) {
-        route("link", ELEMENT, link.elementId(), link.route());
+        route("link", link.elementId(), link.route(), null, 0);
       }
       xml.writeEndElement();
     }
@@ -500,22 +852,45 @@ final class ProjectWriter {
   }
 
   /**
-   * Writes the route and the labels of a link.
+   * Starts a node, left open.
    *
-   * @param name the name of the element.
-   * @param key the name of the attribute of the identifier.
-   * @param id the identifier of the element linked.
-   * @param edge the layout of the link.
+   * @param element the identifier of the element.
+   * @param bounds the bounds.
+   * @param color the colour.
    *
    * @throws XMLStreamException if the document cannot be written.
    */
-  private void route(final String name, final String key, final int id, final EdgeLayout edge)
+  private void startNode(final int element, final Rectangle bounds, final Rgb color) throws XMLStreamException {
+    xml.writeStartElement(ProjectFormat.NAMESPACE, "node");
+    xml.writeAttribute(ELEMENT, String.valueOf(element));
+    bounds(bounds);
+    color(color);
+  }
+
+  /**
+   * Writes a route: an edge or a link of a note.
+   *
+   * @param name the name of the element of the document.
+   * @param element the identifier of the element of the line.
+   * @param edge the layout of the line.
+   * @param part the part of the element, or {@code null}.
+   * @param end the identifier of the classifier at the end of a line of an n-ary association, or 0.
+   *
+   * @throws XMLStreamException if the document cannot be written.
+   */
+  private void route(final String name, final int element, final EdgeLayout edge, final String part, final int end)
       throws XMLStreamException {
-    xml.writeStartElement(name);
-    xml.writeAttribute(key, String.valueOf(id));
+    xml.writeStartElement(ProjectFormat.NAMESPACE, name);
+    xml.writeAttribute(ELEMENT, String.valueOf(element));
+    if (end > 0) {
+      xml.writeAttribute("end", String.valueOf(end));
+    }
+    if (part != null) {
+      xml.writeAttribute("part", part);
+    }
     color(edge.color());
     for (final Point point : edge.points()) {
-      xml.writeEmptyElement("point");
+      xml.writeEmptyElement(ProjectFormat.NAMESPACE, "point");
       xml.writeAttribute("x", String.valueOf(point.x()));
       xml.writeAttribute("y", String.valueOf(point.y()));
     }
@@ -526,13 +901,13 @@ final class ProjectWriter {
       box("role", role);
     }
     for (final Rectangle multiplicity : edge.multiplicities()) {
-      box("multiplicity", multiplicity);
+      box(MULTIPLICITY, multiplicity);
     }
     xml.writeEndElement();
   }
 
   /**
-   * Writes an empty element holding bounds.
+   * Writes a box of a label.
    *
    * @param name the name of the element.
    * @param bounds the bounds.
@@ -540,12 +915,12 @@ final class ProjectWriter {
    * @throws XMLStreamException if the document cannot be written.
    */
   private void box(final String name, final Rectangle bounds) throws XMLStreamException {
-    xml.writeEmptyElement(name);
+    xml.writeEmptyElement(ProjectFormat.NAMESPACE, name);
     bounds(bounds);
   }
 
   /**
-   * Writes the attributes of bounds.
+   * Writes the bounds of a box.
    *
    * @param bounds the bounds.
    *
@@ -559,7 +934,7 @@ final class ProjectWriter {
   }
 
   /**
-   * Writes the attribute of a colour.
+   * Writes a colour.
    *
    * @param color the colour.
    *

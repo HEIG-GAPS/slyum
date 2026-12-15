@@ -13,7 +13,7 @@ public interface ModelListener {
    *
    * @param element the element added.
    */
-  default void elementAdded(final UmlElement element) {
+  default void elementAdded(final Element element) {
   }
 
   /**
@@ -21,7 +21,7 @@ public interface ModelListener {
    *
    * @param element the element removed.
    */
-  default void elementRemoved(final UmlElement element) {
+  default void elementRemoved(final Element element) {
   }
 
   /**
@@ -29,7 +29,13 @@ public interface ModelListener {
    *
    * @param element the element changed.
    */
-  default void elementChanged(final UmlElement element) {
+  default void elementChanged(final Element element) {
+  }
+
+  /**
+   * Receives a change of the model itself: of its name.
+   */
+  default void modelChanged() {
   }
 
 }

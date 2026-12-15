@@ -4,7 +4,8 @@ import ch.heig.sipa.slyum.app.diagram.DiagramView;
 import ch.heig.sipa.slyum.app.diagram.Tool;
 import ch.heig.sipa.slyum.geometry.Rectangle;
 import ch.heig.sipa.slyum.geometry.Rgb;
-import ch.heig.sipa.slyum.model.uml.UmlElement;
+import ch.heig.sipa.slyum.model.uml.UmlClass;
+import ch.heig.sipa.slyum.model.uml.Element;
 import ch.heig.sipa.slyum.persistence.ProjectFormat;
 import ch.heig.sipa.slyum.persistence.Settings;
 import ch.heig.sipa.slyum.persistence.SettingsStore;
@@ -133,7 +134,7 @@ final class MainWindowActionsTest {
   private static List<String> classifiers(final FxRobot robot) {
     final TreeView<Object> tree = robot.lookup("#tree").queryAs(TreeView.class);
     return tree.getRoot().getChildren().get(1).getChildren().stream()
-               .map(item -> ((UmlElement) item.getValue()).getName()).toList();
+               .map(item -> ((Element) item.getValue()).getName()).toList();
   }
 
   /**
@@ -174,7 +175,7 @@ final class MainWindowActionsTest {
     final Path file = folder.resolve("Dropped.slyum");
     final Project project = new Project("Dropped");
     project.addDiagram(new ch.heig.sipa.slyum.model.project.Diagram("Main"));
-    project.getModel().add(new ch.heig.sipa.slyum.model.uml.ClassEntity(project.getModel().nextId(), "Dropped"));
+    project.getModel().add(new UmlClass(project.getModel().nextId(), "Dropped"));
     ProjectFormat.save(project, file);
     final Node tree = robot.lookup("#tree").query();
     final Label text = dragSource(robot, Map.of(DataFormat.PLAIN_TEXT, "Dropped"));

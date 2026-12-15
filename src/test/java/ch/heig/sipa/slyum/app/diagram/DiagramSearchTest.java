@@ -10,17 +10,18 @@ import ch.heig.sipa.slyum.model.project.Note;
 import ch.heig.sipa.slyum.model.project.Project;
 import ch.heig.sipa.slyum.model.uml.AggregationKind;
 import ch.heig.sipa.slyum.model.uml.AssociationClass;
-import ch.heig.sipa.slyum.model.uml.Attribute;
+import ch.heig.sipa.slyum.model.uml.Property;
 import ch.heig.sipa.slyum.model.uml.Binary;
-import ch.heig.sipa.slyum.model.uml.ClassEntity;
-import ch.heig.sipa.slyum.model.uml.ClassModel;
+import ch.heig.sipa.slyum.model.uml.UmlClass;
+import ch.heig.sipa.slyum.model.uml.Classifier;
+import ch.heig.sipa.slyum.model.uml.UmlModel;
 import ch.heig.sipa.slyum.model.uml.Dependency;
-import ch.heig.sipa.slyum.model.uml.EntityDisplay;
-import ch.heig.sipa.slyum.model.uml.EnumEntity;
-import ch.heig.sipa.slyum.model.uml.EnumValue;
-import ch.heig.sipa.slyum.model.uml.Inheritance;
-import ch.heig.sipa.slyum.model.uml.InterfaceEntity;
-import ch.heig.sipa.slyum.model.uml.Method;
+import ch.heig.sipa.slyum.model.uml.ClassifierDisplay;
+import ch.heig.sipa.slyum.model.uml.Enumeration;
+import ch.heig.sipa.slyum.model.uml.EnumerationLiteral;
+import ch.heig.sipa.slyum.model.uml.Interface;
+import ch.heig.sipa.slyum.model.uml.Specialization;
+import ch.heig.sipa.slyum.model.uml.Operation;
 import ch.heig.sipa.slyum.model.uml.Multi;
 import ch.heig.sipa.slyum.model.uml.Multiplicity;
 import ch.heig.sipa.slyum.model.uml.Parameter;
@@ -49,8 +50,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <p>The diagram of the tests: the classes Cours (left) and Étudiant (right) on a first row, the enumeration Couleur
  * (left) and the interface IAffichable (right) on a second row, a note above them; Étudiant follows Cours (association
  * "suit", role "élève", multiplicity {@code 1..*}), uses IAffichable (dependency "affiche") and realizes it; the n-ary
- * association "Inscription" joins Étudiant, Cours and the association class Ligne of "suit", shown with its line. The
- * class Absent is not shown.</p>
+ * association "Inscription" joins Étudiant, Cours and the association class Ligne, between them, shown with its
+ * lines. The class Absent is not shown.</p>
  */
 final class DiagramSearchTest {
 
@@ -72,13 +73,13 @@ final class DiagramSearchTest {
   /** The diagram. */
   private Diagram diagram;
   /** Cours. */
-  private ClassEntity cours;
+  private UmlClass cours;
   /** Étudiant. */
-  private ClassEntity etudiant;
+  private UmlClass etudiant;
   /** Couleur. */
-  private EnumEntity couleur;
+  private Enumeration couleur;
   /** IAffichable. */
-  private InterfaceEntity affichable;
+  private Interface affichable;
   /** The association "suit". */
   private Binary suit;
   /** Its association class. */
@@ -94,38 +95,39 @@ final class DiagramSearchTest {
   @BeforeEach
   void setUp() {
     project = new Project("École");
-    final ClassModel model = project.getModel();
-    cours = model.add(new ClassEntity(model.nextId(), "Cours"));
-    etudiant = model.add(new ClassEntity(model.nextId(), "Étudiant"));
-    etudiant.addAttribute(new Attribute("matricule", new Type("String")));
-    final Method inscrire = new Method("inscrire", new Type("void"), Visibility.PUBLIC);
+    final UmlModel model = project.getModel();
+    cours = model.add(new UmlClass(model.nextId(), "Cours"));
+    etudiant = model.add(new UmlClass(model.nextId(), "Étudiant"));
+    etudiant.addAttribute(new Property("matricule", new Type("String")));
+    final Operation inscrire = new Operation("inscrire", new Type("void"), Visibility.PUBLIC);
     inscrire.setParameters(List.of(new Parameter("cible", new Type("Cours"))));
-    etudiant.addMethod(inscrire);
-    couleur = model.add(new EnumEntity(model.nextId(), "Couleur"));
-    couleur.addValue(new EnumValue("ROUGE"));
-    affichable = model.add(new InterfaceEntity(model.nextId(), "IAffichable"));
-    final ClassEntity absent = model.add(new ClassEntity(model.nextId(), "Absent"));
+    etudiant.addOperation(inscrire);
+    couleur = model.add(new Enumeration(model.nextId(), "Couleur"));
+    couleur.addLiteral(new EnumerationLiteral("ROUGE"));
+    affichable = model.add(new Interface(model.nextId(), "IAffichable"));
+    final UmlClass absent = model.add(new UmlClass(model.nextId(), "Absent"));
     suit = model.add(new Binary(model.nextId(), AggregationKind.NONE, etudiant, cours));
     suit.setName("suit");
     suit.getFirst().setName("élève");
-    suit.getRoles().getLast().setMultiplicity(Multiplicity.parse("1..*"));
-    ligne = model.add(new AssociationClass(model.nextId(), "Ligne", suit));
+    suit.getMemberEnds().getLast().setMultiplicity(Multiplicity.parse("1..*"));
+    ligne = model.add(new AssociationClass(model.nextId(), "Ligne", etudiant, cours));
     affiche = model.add(new Dependency(model.nextId(), etudiant, affichable));
-    affiche.setLabel("affiche");
-    model.add(new Inheritance(model.nextId(), etudiant, affichable));
+    affiche.setName("affiche");
+    model.add(Specialization.between(model.nextId(), etudiant, affichable));
     inscription = model.add(new Multi(model.nextId(), List.of(etudiant, cours, ligne)));
     inscription.setName("Inscription");
-    model.add(new Dependency(model.nextId(), etudiant, absent)).setLabel("Cours absent");
+    model.add(new Dependency(model.nextId(), etudiant, absent)).setName("Cours absent");
     diagram = project.addDiagram(new Diagram("Main"));
     place(cours, LEFT, TOP);
     place(etudiant, RIGHT, TOP);
     place(couleur, LEFT, BOTTOM);
     place(affichable, RIGHT, BOTTOM);
     place(ligne, (LEFT + RIGHT) / 2, BOTTOM / 2);
-    model.getRelations().stream().filter(relation -> !(relation instanceof Multi))
+    model.getRelationships().stream().filter(relation -> !(relation instanceof Multi))
          .filter(relation -> !relation.involves(absent))
          .forEach(relation -> diagram.putEdge(relation.getId(), EdgeLayout.of(COLOR)));
     diagram.putEdge(ligne.getId(), EdgeLayout.of(COLOR));
+    diagram.putEdge(Diagram.classLineKey(ligne.getId()), EdgeLayout.of(COLOR));
     diagram.putMulti(inscription.getId(), new MultiLayout(Rectangle.EMPTY, COLOR, Map.of()));
     diagram.addNote(new Note(1, "Un étudiant suit des cours.", new Rectangle(RIGHT, 0, WIDTH, LEFT), COLOR, List.of()));
   }
@@ -133,12 +135,13 @@ final class DiagramSearchTest {
   /**
    * Shows a classifier.
    *
-   * @param entity the classifier.
+   * @param classifier the classifier.
    * @param x the abscissa of its figure.
    * @param y the ordinate of its figure.
    */
-  private void place(final ch.heig.sipa.slyum.model.uml.Entity entity, final double x, final double y) {
-    diagram.putNode(entity.getId(), new NodeLayout(new Rectangle(x, y, WIDTH, 0), COLOR, EntityDisplay.DEFAULT));
+  private void place(final Classifier classifier, final double x, final double y) {
+    diagram.putNode(classifier.getId(), new NodeLayout(new Rectangle(x, y, WIDTH, 0), COLOR,
+                                                       ClassifierDisplay.DEFAULT));
   }
 
   /**
@@ -219,7 +222,7 @@ final class DiagramSearchTest {
                                                                "e");
     final int last = found.size() - 1;
     final Selected second = found.get(1).selected();
-    final Selected other = Selected.line(ligne.getId());
+    final Selected other = Selected.line(Diagram.classLineKey(ligne.getId()));
     assertAll(() -> assertEquals(0, DiagramSearch.step(found, List.of(), 0)),
               () -> assertEquals(0, DiagramSearch.step(found, List.of(), 1)),
               () -> assertEquals(last, DiagramSearch.step(found, List.of(other), -1)),

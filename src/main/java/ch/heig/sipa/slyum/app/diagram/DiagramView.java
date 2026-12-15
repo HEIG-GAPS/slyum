@@ -11,28 +11,27 @@ import ch.heig.sipa.slyum.model.project.NodeLayout;
 import ch.heig.sipa.slyum.model.project.Note;
 import ch.heig.sipa.slyum.model.project.Project;
 import ch.heig.sipa.slyum.model.uml.AssociationClass;
-import ch.heig.sipa.slyum.model.uml.Attribute;
+import ch.heig.sipa.slyum.model.uml.Property;
 import ch.heig.sipa.slyum.model.uml.Binary;
-import ch.heig.sipa.slyum.model.uml.ClassEntity;
-import ch.heig.sipa.slyum.model.uml.ClassModel;
-import ch.heig.sipa.slyum.model.uml.Entity;
-import ch.heig.sipa.slyum.model.uml.EntityDisplay;
-import ch.heig.sipa.slyum.model.uml.EnumEntity;
-import ch.heig.sipa.slyum.model.uml.EnumValue;
-import ch.heig.sipa.slyum.model.uml.Inheritance;
-import ch.heig.sipa.slyum.model.uml.InterfaceEntity;
+import ch.heig.sipa.slyum.model.uml.UmlClass;
+import ch.heig.sipa.slyum.model.uml.UmlModel;
+import ch.heig.sipa.slyum.model.uml.Classifier;
+import ch.heig.sipa.slyum.model.uml.ClassifierDisplay;
+import ch.heig.sipa.slyum.model.uml.Enumeration;
+import ch.heig.sipa.slyum.model.uml.EnumerationLiteral;
+import ch.heig.sipa.slyum.model.uml.Interface;
 import ch.heig.sipa.slyum.model.uml.Member;
-import ch.heig.sipa.slyum.model.uml.Method;
+import ch.heig.sipa.slyum.model.uml.Operation;
 import ch.heig.sipa.slyum.model.uml.ModelException;
-import ch.heig.sipa.slyum.model.uml.Relation;
-import ch.heig.sipa.slyum.model.uml.SimpleEntity;
+import ch.heig.sipa.slyum.model.uml.SimpleClassifier;
+import ch.heig.sipa.slyum.model.uml.Specialization;
 import ch.heig.sipa.slyum.model.uml.Type;
-import ch.heig.sipa.slyum.model.uml.UmlElement;
+import ch.heig.sipa.slyum.model.uml.Element;
 import ch.heig.sipa.slyum.model.uml.Visibility;
 import ch.heig.sipa.slyum.render.LineStyle;
 import ch.heig.sipa.slyum.render.uml.ClassDiagramFigures;
 import ch.heig.sipa.slyum.render.uml.DiagramStyle;
-import ch.heig.sipa.slyum.render.uml.EntityFigure;
+import ch.heig.sipa.slyum.render.uml.ClassifierFigure;
 import ch.heig.sipa.slyum.render.uml.LinkFigure;
 import ch.heig.sipa.slyum.render.uml.NoteFigure;
 import ch.heig.sipa.slyum.render.uml.Routes;
@@ -578,14 +577,13 @@ public final class DiagramView extends ScrollPane {
         if (resizable(selected)) {
           painter.fillRectangle(handle(bounds.get()));
         }
-      } else {
-        lineOf(selected).ifPresent(link -> {
-          final double size = HANDLE / zoomFactor.get();
-          for (final Point point : link.points()) {
-            painter.fillRectangle(new Rectangle(point.x() - size * HALF, point.y() - size * HALF, size, size));
-          }
-        });
       }
+      lineOf(selected).ifPresent(link -> {
+        final double size = HANDLE / zoomFactor.get();
+        for (final Point point : link.points()) {
+          painter.fillRectangle(new Rectangle(point.x() - size * HALF, point.y() - size * HALF, size, size));
+        }
+      });
     }
   }
 
@@ -604,7 +602,7 @@ public final class DiagramView extends ScrollPane {
     if (!selected.is(Selected.Kind.ELEMENT)) {
       return Optional.empty();
     }
-    final EntityFigure entity = figures.entities().get(selected.id());
+    final ClassifierFigure entity = figures.entities().get(selected.id());
     if (entity != null) {
       return Optional.of(entity.bounds());
     }
@@ -628,14 +626,13 @@ public final class DiagramView extends ScrollPane {
    *
    * @param selected the selection.
    *
-   * @return the figure of a relation, of the line of an association class or of the line of a note; nothing for a
-   *     classifier, a diamond or a note, or if it is not drawn.
+   * @return the figure of a relation, of the line of the association of an association class (the association class
+   *     selected), of its dashed line or of the line of a note; nothing for another classifier, a diamond or a note,
+   *     or if it is not drawn.
    */
   Optional<LinkFigure> lineOf(final Selected selected) {
     return switch (selected.kind()) {
-      case ELEMENT -> figures.entities().containsKey(selected.id()) ? Optional.empty()
-          : Optional.ofNullable(figures.links().get(selected.id()));
-      case LINE -> Optional.ofNullable(figures.links().get(selected.id()));
+      case ELEMENT, LINE -> Optional.ofNullable(figures.links().get(selected.id()));
       case NOTE_LINE -> Optional.ofNullable(figures.noteLines().get(new ClassDiagramFigures.NoteLine(
           selected.note(), selected.link())));
       case NOTE -> Optional.empty();
@@ -1025,12 +1022,11 @@ public final class DiagramView extends ScrollPane {
    *     class (the line itself, not the class).
    */
   @SuppressWarnings("java:S6878")
-  Selected selectionOf(final ClassDiagramFigures.Hit hit) {
+  static Selected selectionOf(final ClassDiagramFigures.Hit hit) {
     return switch (hit) {
       case ClassDiagramFigures.NoteHit note -> Selected.note(note.index());
       case ClassDiagramFigures.NoteLineHit line -> Selected.noteLine(line.note(), line.link());
-      case ClassDiagramFigures.LinkHit link when project.getModel().find(link.id()).orElse(null)
-                                                     instanceof AssociationClass -> Selected.line(link.id());
+      case ClassDiagramFigures.LinkHit link when link.id() < 0 -> Selected.line(link.id());
       default -> Selected.element(hit.elementId());
     };
   }
@@ -1069,9 +1065,7 @@ public final class DiagramView extends ScrollPane {
   public void selectAll() {
     selectIn(new Rectangle(-Double.MAX_VALUE * HALF, -Double.MAX_VALUE * HALF, Double.MAX_VALUE, Double.MAX_VALUE));
     final Set<Selected> all = new LinkedHashSet<>(selection);
-    figures.links().keySet().forEach(id -> all.add(
-        project.getModel().find(id).orElse(null) instanceof AssociationClass ? Selected.line(id)
-                                                                             : Selected.element(id)));
+    figures.links().keySet().forEach(id -> all.add(id < 0 ? Selected.line(id) : Selected.element(id)));
     selection.setAll(all);
   }
 
@@ -1080,8 +1074,8 @@ public final class DiagramView extends ScrollPane {
    *
    * @return the elements, in the order of the selection.
    */
-  public List<UmlElement> selectedElements() {
-    final ClassModel model = project.getModel();
+  public List<Element> selectedElements() {
+    final UmlModel model = project.getModel();
     return selection.stream().filter(selected -> selected.is(Selected.Kind.ELEMENT))
                     .map(selected -> model.find(selected.id())).flatMap(Optional::stream).toList();
   }
@@ -1159,7 +1153,7 @@ public final class DiagramView extends ScrollPane {
   public AddToDiagram.Result addExisting(final Object element) {
     final Point corner = new Point(canvas.getLayoutX() / zoomFactor.get() + ADD_OFFSET,
                                    canvas.getLayoutY() / zoomFactor.get() + ADD_OFFSET);
-    return element instanceof Note note ? addExisting(note, corner) : addExisting((UmlElement) element, corner);
+    return element instanceof Note note ? addExisting(note, corner) : addExisting((Element) element, corner);
   }
 
   /**
@@ -1190,7 +1184,7 @@ public final class DiagramView extends ScrollPane {
    *
    * @return what happened.
    */
-  public AddToDiagram.Result addExisting(final UmlElement element, final Point at) {
+  public AddToDiagram.Result addExisting(final Element element, final Point at) {
     final AddToDiagram.Result result = AddToDiagram.add(project, diagram, element, snap(at), preferences.classColor());
     if (result == AddToDiagram.Result.ADDED) {
       recorder.accept("action.add.existing");
@@ -1296,10 +1290,8 @@ public final class DiagramView extends ScrollPane {
    */
   private void rerouteLinks(final Set<Integer> moved, final Set<Integer> notes, final double dx, final double dy) {
     for (final Map.Entry<Integer, EdgeLayout> entry : diagram.getEdges().entrySet()) {
-      final UmlElement element = project.getModel().find(entry.getKey()).orElse(null);
-      final boolean first = EdgeMoves.firstEndMoved(project.getModel(), element, moved);
-      final boolean last = element instanceof Relation relation ? moved.contains(relation.getTarget().getId())
-                                                                : moved.contains(entry.getKey());
+      final boolean first = EdgeMoves.firstEndMoved(project.getModel(), entry.getKey(), moved);
+      final boolean last = EdgeMoves.lastEndMoved(project.getModel(), entry.getKey(), moved);
       final EdgeLayout edge = EdgeMoves.followed(entry.getValue(), first, last, dx, dy);
       if (!edge.equals(entry.getValue())) {
         diagram.putEdge(entry.getKey(), edge);
@@ -1359,8 +1351,8 @@ public final class DiagramView extends ScrollPane {
   public void autopath() {
     boolean routed = false;
     for (final Selected selected : List.copyOf(selection)) {
-      if (project.getModel().find(selected.id()).orElse(null) instanceof Inheritance inheritance) {
-        autopath(inheritance);
+      if (project.getModel().find(selected.id()).orElse(null) instanceof Specialization generalization) {
+        autopath(generalization);
         routed = true;
       }
     }
@@ -1373,12 +1365,12 @@ public final class DiagramView extends ScrollPane {
   /**
    * Routes a generalization automatically, its bends on the grid.
    *
-   * @param inheritance the generalization, whose classifiers the diagram shows.
+   * @param generalization the generalization, whose classifiers the diagram shows.
    */
-  private void autopath(final Inheritance inheritance) {
-    final Rectangle child = figures.entities().get(inheritance.getSource().getId()).bounds();
-    final Rectangle parent = figures.entities().get(inheritance.getTarget().getId()).bounds();
-    diagram.edge(inheritance.getId()).ifPresent(edge -> diagram.putEdge(inheritance.getId(), edge.withPoints(
+  private void autopath(final Specialization generalization) {
+    final Rectangle child = figures.entities().get(generalization.getSpecific().getId()).bounds();
+    final Rectangle parent = figures.entities().get(generalization.getGeneral().getId()).bounds();
+    diagram.edge(generalization.getId()).ifPresent(edge -> diagram.putEdge(generalization.getId(), edge.withPoints(
         Routes.autopath(child, parent, diagram.getGridSize()))));
   }
 
@@ -1422,7 +1414,7 @@ public final class DiagramView extends ScrollPane {
     final Tool used = currentTool.get();
     currentTool.set(Tool.CURSOR);
     if (used == Tool.NOTE) {
-      final int index = diagram.addNote(new Note(project.nextNoteId(), "", Rectangle.of(location, NEW_NOTE),
+      final int index = diagram.addNote(new Note(project.nextId(), "", Rectangle.of(location, NEW_NOTE),
                                                  NEW_NOTE_COLOR, List.of()));
       recorder.accept("action.add.note");
       refresh();
@@ -1430,20 +1422,20 @@ public final class DiagramView extends ScrollPane {
       edit(Rectangle.of(location, NEW_NOTE).center());
       return;
     }
-    final ClassModel model = project.getModel();
+    final UmlModel model = project.getModel();
     final int id = model.nextId();
-    final Entity entity = switch (used) {
-      case INTERFACE -> new InterfaceEntity(id, texts.apply("default.interface"));
-      case ENUMERATION -> new EnumEntity(id, texts.apply("default.enumeration"));
-      default -> new ClassEntity(id, texts.apply("default.class"));
+    final Classifier classifier = switch (used) {
+      case INTERFACE -> new Interface(id, texts.apply("default.interface"));
+      case ENUMERATION -> new Enumeration(id, texts.apply("default.enumeration"));
+      default -> new UmlClass(id, texts.apply("default.class"));
     };
-    model.add(entity);
+    model.add(classifier);
     diagram.putNode(id, new NodeLayout(new Rectangle(location.x(), location.y(), NEW_WIDTH, 0),
-                                       preferences.classColor(), EntityDisplay.DEFAULT));
+                                       preferences.classColor(), ClassifierDisplay.DEFAULT));
     recorder.accept(ACTION_ADD + used.name().toLowerCase(java.util.Locale.ROOT));
     selection.setAll(Selected.element(id));
     refresh();
-    figures.entities().get(id).lines().stream().filter(line -> line.index() == EntityFigure.NAME).findFirst()
+    figures.entities().get(id).lines().stream().filter(line -> line.index() == ClassifierFigure.NAME).findFirst()
            .ifPresent(line -> edit(line.bounds().center()));
   }
 
@@ -1473,33 +1465,30 @@ public final class DiagramView extends ScrollPane {
         linkNote(hit);
         return;
       }
-      final ClassModel model = project.getModel();
+      final UmlModel model = project.getModel();
       if (used == Tool.ASSOCIATION_CLASS && attach(model.find(linkSource).orElse(null),
                                                    model.find(hit.elementId()).orElse(null))) {
         return;
       }
-      final Optional<Entity> source = model.find(linkSource).filter(Entity.class::isInstance).map(Entity.class::cast);
-      final Optional<Entity> target = model.find(hit.elementId()).filter(Entity.class::isInstance)
-                                           .map(Entity.class::cast);
+      final Optional<Classifier> source = model.find(linkSource, Classifier.class);
+      final Optional<Classifier> target = model.find(hit.elementId(), Classifier.class);
       if (source.isEmpty() || target.isEmpty()) {
         return;
       }
-      final Relation relation = used.relation(model.nextId(), source.get(), target.get());
-      model.add(relation);
-      diagram.putEdge(relation.getId(), EdgeLayout.of(NEW_LINK_COLOR));
-      if (used == Tool.ASSOCIATION_CLASS) {
-        final AssociationClass associationClass = new AssociationClass(model.nextId(), texts.apply("default.class"),
-                                                                       (Binary) relation);
-        model.add(associationClass);
-        placeAssociationClass(associationClass.getId(), figures.entities().get(source.get().getId()).bounds(),
+      final Element created = model.add(used == Tool.ASSOCIATION_CLASS
+          ? new AssociationClass(model.nextId(), texts.apply("default.class"), source.get(), target.get())
+          : used.relation(model.nextId(), source.get(), target.get()));
+      diagram.putEdge(created.getId(), EdgeLayout.of(NEW_LINK_COLOR));
+      if (created instanceof AssociationClass) {
+        placeAssociationClass(created.getId(), figures.entities().get(source.get().getId()).bounds(),
                               figures.entities().get(target.get().getId()).bounds());
       }
-      if (relation instanceof Inheritance inheritance && preferences.autoRoute()) {
-        autopath(inheritance);
+      if (created instanceof Specialization generalization && preferences.autoRoute()) {
+        autopath(generalization);
       }
-      AddToDiagram.spread(project, relation);
+      AddToDiagram.spread(project, created);
       recorder.accept(ACTION_ADD + used.name().toLowerCase(java.util.Locale.ROOT));
-      selection.setAll(Selected.element(relation.getId()));
+      selection.setAll(Selected.element(created.getId()));
       refresh();
     } catch (final ModelException e) {
       refresh();
@@ -1510,7 +1499,7 @@ public final class DiagramView extends ScrollPane {
   /**
    * Makes a class the association class of a binary association, with the tool of the association classes, the drag
    * going from the class to the association or the other way round (alpha 2 feedback): the class keeps its place,
-   * its members and its relations ({@link ClassModel#attach}), it appears with its dashed line in every diagram showing
+   * its members and its relations ({@link UmlModel#attach}), it appears with its dashed line in every diagram showing
    * the association ({@link AddToDiagram#spread}), and it is selected.
    *
    * @param from the element where the drag started, or {@code null}.
@@ -1518,19 +1507,19 @@ public final class DiagramView extends ScrollPane {
    *
    * @return {@code true} if one is a class and the other a binary association; {@code false} otherwise, nothing done.
    *
-   * @throws ModelException if the model refuses the association class ({@link ClassModel#attach}).
+   * @throws ModelException if the model refuses the association class ({@link UmlModel#attach}).
    */
-  private boolean attach(final UmlElement from, final UmlElement to) {
-    final List<UmlElement> ends = Stream.of(from, to).filter(Objects::nonNull).toList();
-    final Optional<ClassEntity> entity = ends.stream().filter(ClassEntity.class::isInstance)
-                                             .map(ClassEntity.class::cast).findFirst();
+  private boolean attach(final Element from, final Element to) {
+    final List<Element> ends = Stream.of(from, to).filter(Objects::nonNull).toList();
+    final Optional<UmlClass> entity = ends.stream().filter(UmlClass.class::isInstance)
+                                             .map(UmlClass.class::cast).findFirst();
     final Optional<Binary> association = ends.stream().filter(Binary.class::isInstance).map(Binary.class::cast)
                                              .findFirst();
     if (entity.isEmpty() || association.isEmpty()) {
       return false;
     }
-    final AssociationClass attached = project.getModel().attach(entity.get(), association.get());
-    AddToDiagram.spread(project, association.get());
+    final AssociationClass attached = project.attach(entity.get(), association.get());
+    AddToDiagram.spread(project, attached);
     recorder.accept("action.attach");
     selection.setAll(Selected.element(attached.getId()));
     refresh();
@@ -1555,9 +1544,9 @@ public final class DiagramView extends ScrollPane {
     final Point corner = vertical ? new Point(middle.x() + MARGIN * HALF, middle.y())
                                   : new Point(middle.x() - NEW_WIDTH * HALF, middle.y() + MARGIN * HALF);
     final NodeLayout node = new NodeLayout(new Rectangle(corner.x(), corner.y(), NEW_WIDTH, 0),
-                                           preferences.classColor(), EntityDisplay.DEFAULT);
+                                           preferences.classColor(), ClassifierDisplay.DEFAULT);
     diagram.putNode(id, node);
-    diagram.putEdge(id, EdgeLayout.of(NEW_LINK_COLOR));
+    diagram.putEdge(Diagram.classLineKey(id), EdgeLayout.of(NEW_LINK_COLOR));
     if (vertical) {
       refresh();
       final double height = figures.entities().get(id).bounds().height();
@@ -1602,28 +1591,28 @@ public final class DiagramView extends ScrollPane {
    * @param kind {@code attribute}, {@code method} or {@code value}.
    */
   void addMember(final int id, final String kind) {
-    final Optional<UmlElement> element = project.getModel().find(id);
+    final Optional<Element> element = project.getModel().find(id);
     if (element.isEmpty()) {
       return;
     }
     final Member member;
-    if (element.get() instanceof EnumEntity enumeration) {
-      final EnumValue value = new EnumValue(texts.apply("default.value"));
-      enumeration.addValue(value);
+    if (element.get() instanceof Enumeration enumeration) {
+      final EnumerationLiteral value = new EnumerationLiteral(texts.apply("default.value"));
+      enumeration.addLiteral(value);
       member = value;
     } else if ("method".equals(kind)) {
-      final Method method = new Method(texts.apply("default.method"), Type.VOID, Visibility.PUBLIC);
-      final SimpleEntity entity = (SimpleEntity) element.get();
-      entity.addMethod(method);
-      member = method;
+      final Operation operation = new Operation(texts.apply("default.method"), Type.VOID, Visibility.PUBLIC);
+      final SimpleClassifier entity = (SimpleClassifier) element.get();
+      entity.addOperation(operation);
+      member = operation;
     } else {
-      final Attribute attribute = new Attribute(texts.apply("default.attribute"), new Type("int"));
-      ((SimpleEntity) element.get()).addAttribute(attribute);
-      member = attribute;
+      final Property property = new Property(texts.apply("default.attribute"), new Type("int"));
+      ((SimpleClassifier) element.get()).addAttribute(property);
+      member = property;
     }
     recorder.accept(ACTION_ADD + kind);
     refresh();
-    final int index = ((Entity) element.get()).getMembers().indexOf(member);
+    final int index = ((Classifier) element.get()).getMembers().indexOf(member);
     figures.entities().get(id).lines().stream().filter(line -> line.index() == index).findFirst()
            .ifPresent(line -> edit(line.bounds().center()));
   }
@@ -1723,9 +1712,10 @@ public final class DiagramView extends ScrollPane {
    */
   private void widenToContent() {
     for (final Selected selected : elements()) {
-      diagram.node(selected.id()).ifPresent(node -> project.getModel().find(selected.id())
-          .filter(Entity.class::isInstance).map(Entity.class::cast).ifPresent(entity -> {
-            final double preferred = EntityFigure.preferredWidth(entity, node, project.getDisplay(), style, measurer);
+      diagram.node(selected.id()).ifPresent(node -> project.getModel().find(selected.id(), Classifier.class)
+          .ifPresent(entity -> {
+            final double preferred = ClassifierFigure.preferredWidth(entity, node, project.getDisplay(), style,
+                                                                     measurer);
             if (preferred > node.bounds().width()) {
               diagram.putNode(selected.id(), node.withBounds(node.bounds().resize(
                   new Dimension(preferred, node.bounds().height()))));
@@ -1838,9 +1828,9 @@ public final class DiagramView extends ScrollPane {
       edits.editNote(selected.note());
       return;
     }
-    final EntityFigure entity = figures.entities().get(selected.id());
+    final ClassifierFigure entity = figures.entities().get(selected.id());
     if (selected.is(Selected.Kind.ELEMENT) && entity != null) {
-      entity.lines().stream().filter(line -> line.index() == EntityFigure.NAME).findFirst()
+      entity.lines().stream().filter(line -> line.index() == ClassifierFigure.NAME).findFirst()
             .ifPresent(line -> edits.editEntityLine(selected.id(), line));
     }
   }
@@ -1876,22 +1866,23 @@ public final class DiagramView extends ScrollPane {
     hideMenu();
     final Point point = toDiagram(event.getX(), event.getY());
     final Optional<ClassDiagramFigures.Hit> hit = event.isKeyboardTrigger() ? Optional.empty() : figures.hit(point);
-    hit.map(this::selectionOf).filter(selected -> !selection.contains(selected)).ifPresent(selection::setAll);
+    hit.map(DiagramView::selectionOf).filter(selected -> !selection.contains(selected)).ifPresent(selection::setAll);
     if (selection.isEmpty()) {
       return;
     }
     final Selected first = selection.getFirst();
-    final UmlElement element = first.is(Selected.Kind.ELEMENT) ? project.getModel().find(first.id()).orElse(null)
+    final Element element = first.is(Selected.Kind.ELEMENT) ? project.getModel().find(first.id()).orElse(null)
                                                                : null;
     final DiagramMenu items = new DiagramMenu(this, texts);
-    if (element instanceof Entity entity && hit.orElse(null) instanceof ClassDiagramFigures.EntityHit at) {
+    if (element instanceof Classifier classifier && hit.orElse(null) instanceof ClassDiagramFigures.EntityHit at) {
       at.line().filter(line -> line.index() >= 0)
-        .ifPresent(line -> items.member(entity, entity.getMembers().get(line.index())));
+        .ifPresent(line -> items.member(classifier, classifier.getMembers().get(line.index())));
     }
     items.element(first.id(), element);
-    lineOf(first).ifPresent(link -> items.bends(
-        first, event.isKeyboardTrigger() ? LinkFigure.middle(link.points()) : point,
-        routeOf(first).map(edge -> edge.points().size() > ENDS).orElse(false), element instanceof Inheritance));
+    lineOf(first).filter(link -> !(hit.orElse(null) instanceof ClassDiagramFigures.EntityHit)).ifPresent(
+        link -> items.bends(first, event.isKeyboardTrigger() ? LinkFigure.middle(link.points()) : point,
+                            routeOf(first).map(edge -> edge.points().size() > ENDS).orElse(false),
+                            element instanceof Specialization));
     items.colors(recent);
     items.removal(first);
     menu = items.menu();

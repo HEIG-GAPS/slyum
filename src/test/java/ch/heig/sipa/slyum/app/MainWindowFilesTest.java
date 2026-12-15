@@ -7,9 +7,9 @@ import ch.heig.sipa.slyum.geometry.Rgb;
 import ch.heig.sipa.slyum.model.project.Diagram;
 import ch.heig.sipa.slyum.model.project.NodeLayout;
 import ch.heig.sipa.slyum.model.project.Project;
-import ch.heig.sipa.slyum.model.uml.ClassEntity;
-import ch.heig.sipa.slyum.model.uml.EntityDisplay;
-import ch.heig.sipa.slyum.model.uml.UmlElement;
+import ch.heig.sipa.slyum.model.uml.UmlClass;
+import ch.heig.sipa.slyum.model.uml.ClassifierDisplay;
+import ch.heig.sipa.slyum.model.uml.Element;
 import ch.heig.sipa.slyum.persistence.ProjectFormat;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonBar;
@@ -26,16 +26,21 @@ import org.testfx.api.FxRobot;
 import org.testfx.framework.junit5.ApplicationExtension;
 import org.testfx.framework.junit5.Start;
 
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.util.List;
+import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * Scenarios of the files of the main window ({@link MainWindow}), with the windows of the system replaced
@@ -142,7 +147,7 @@ final class MainWindowFilesTest {
   private static List<String> classifiers(final FxRobot robot) {
     final TreeView<Object> tree = robot.lookup("#tree").queryAs(TreeView.class);
     return tree.getRoot().getChildren().get(1).getChildren().stream()
-               .map(item -> ((UmlElement) item.getValue()).getName()).toList();
+               .map(item -> ((Element) item.getValue()).getName()).toList();
   }
 
   /**
@@ -154,11 +159,12 @@ final class MainWindowFilesTest {
    */
   private static Project project(final String... names) {
     final Project project = new Project("Shapes");
-    final ClassEntity entity = new ClassEntity(project.getModel().nextId(), "A");
+    final UmlClass entity = new UmlClass(project.getModel().nextId(), "A");
     project.getModel().add(entity);
     for (final String name : names) {
       project.addDiagram(new Diagram(name)).putNode(entity.getId(), new NodeLayout(new Rectangle(X, X, X, X),
-                                                                                  Rgb.WHITE, EntityDisplay.DEFAULT));
+                                                                                   Rgb.WHITE,
+                                                                                   ClassifierDisplay.DEFAULT));
     }
     return project;
   }
@@ -325,8 +331,8 @@ final class MainWindowFilesTest {
     UiSupport.await(() -> window.pendingFiles().get() == 0);
     assertAll(
         () -> assertEquals(List.of(), classifiers(robot)),
-        () -> assertEquals(List.of("A", "Class"), ProjectFormat.open(file).getModel().getEntities().stream()
-                                                               .map(UmlElement::getName).sorted().toList()),
+        () -> assertEquals(List.of("A", "Class"), ProjectFormat.open(file).getModel().getClassifiers().stream()
+                                                               .map(Element::getName).sorted().toList()),
         () -> assertEquals("Untitled project – Slyum", stage.getTitle()));
   }
 
@@ -400,6 +406,156 @@ final class MainWindowFilesTest {
     UiSupport.menu(robot, "menu.file.export.png");
     UiSupport.await(() -> Files.exists(folder.resolve("Library.png")));
     assertEquals(List.of(projects.toFile(), projects.toFile()), natives.folders());
+  }
+
+  /**
+   * A project opens on the diagram selected when it was closed; closing it writes silently the diagram in front into
+   * its file, without the changes abandoned (decided by the maintainer on 2026-12-11); a file that cannot be written,
+   * or that cannot be read again, is left as it is, without a message.
+   *
+   * @param robot the TestFX robot.
+   *
+   * @throws Exception if a project is not opened or written in time.
+   */
+  @Test
+  @DisplayName("A project opens on its diagram selected, written silently into its file on closing")
+  void testSelectedDiagram(final FxRobot robot) throws Exception {
+    final Project saved = project("First", "Second", "Third");
+    saved.setSelectedDiagram(saved.getDiagrams().get(1));
+    final Path file = folder.resolve("Three.slyum");
+    ProjectFormat.save(saved, file);
+    final Path empty = folder.resolve("Empty.slyum");
+    ProjectFormat.save(new Project("Empty"), empty);
+    final MainWindow window = window(robot, file);
+    UiSupport.await(() -> tabs(robot).getTabs().size() == saved.getDiagrams().size());
+    final String opened = tabs(robot).getSelectionModel().getSelectedItem().getText();
+    robot.interact(() -> tabs(robot).getSelectionModel().selectLast());
+    natives.choose(empty.toFile());
+    UiSupport.menu(robot, "menu.file.open");
+    UiSupport.await(() -> window.pendingFiles().get() == 0 && "Empty.slyum – Slyum".equals(stage.getTitle()));
+    final String closedOnThird = ProjectFormat.open(file).getSelectedDiagram().orElseThrow().getName();
+    natives.choose(file.toFile());
+    UiSupport.menu(robot, "menu.file.open");
+    UiSupport.await(() -> "Three.slyum – Slyum".equals(stage.getTitle()));
+    robot.interact(() -> tabs(robot).getSelectionModel().selectFirst());
+    createClass(robot);
+    natives.choose(empty.toFile()).answer(ButtonBar.ButtonData.NO);
+    UiSupport.menu(robot, "menu.file.open");
+    UiSupport.await(() -> window.pendingFiles().get() == 0 && "Empty.slyum – Slyum".equals(stage.getTitle()));
+    final Project discarded = ProjectFormat.open(file);
+    natives.choose(file.toFile());
+    UiSupport.menu(robot, "menu.file.open");
+    UiSupport.await(() -> "Three.slyum – Slyum".equals(stage.getTitle()));
+    robot.interact(() -> tabs(robot).getSelectionModel().selectLast());
+    Files.writeString(file, "not a project any more");
+    natives.choose(empty.toFile());
+    UiSupport.menu(robot, "menu.file.open");
+    UiSupport.await(() -> window.pendingFiles().get() == 0 && "Empty.slyum – Slyum".equals(stage.getTitle()));
+    final String broken = Files.readString(file);
+    UiSupport.menu(robot, "menu.file.new");
+    assertAll(
+        () -> assertEquals("Second", opened),
+        () -> assertEquals("Third", closedOnThird),
+        () -> assertEquals("First", discarded.getSelectedDiagram().orElseThrow().getName()),
+        () -> assertEquals(1, discarded.getModel().getClassifiers().size()),
+        () -> assertEquals("not a project any more", broken),
+        () -> assertTrue(natives.notices().isEmpty()));
+  }
+
+  /**
+   * The diagram selected is not written into a file that cannot be written.
+   *
+   * @param robot the TestFX robot.
+   *
+   * @throws Exception if a project is not opened in time.
+   */
+  @Test
+  @DisplayName("The diagram selected is not written into a file that cannot be written")
+  void testSelectedReadOnly(final FxRobot robot) throws Exception {
+    final Path file = folder.resolve("ReadOnly.slyum");
+    ProjectFormat.save(project("First", "Second"), file);
+    final Path empty = folder.resolve("Empty.slyum");
+    ProjectFormat.save(new Project("Empty"), empty);
+    final MainWindow window = window(robot, file);
+    UiSupport.await(() -> tabs(robot).getTabs().size() == 2);
+    robot.interact(() -> tabs(robot).getSelectionModel().selectLast());
+    assumeTrue(file.toFile().setWritable(false));
+    assumeFalse(Files.isWritable(file), "a read-only file (the super-user can write any file)");
+    natives.choose(empty.toFile());
+    UiSupport.menu(robot, "menu.file.open");
+    UiSupport.await(() -> window.pendingFiles().get() == 0 && "Empty.slyum – Slyum".equals(stage.getTitle()));
+    assertTrue(ProjectFormat.open(file).getSelectedDiagram().isEmpty());
+  }
+
+  /**
+   * A project of the alphas or of beta.1 opens after a warning, as a file of Slyum 5.x: refused, nothing opens;
+   * accepted, it opens with the corrections of its conversion listed; closing it, never saved, leaves its file as it
+   * is, never converted without the user (the selected diagram is not written into it).
+   *
+   * @param robot the TestFX robot.
+   *
+   * @throws Exception if the project is not opened in time.
+   */
+  @Test
+  @DisplayName("Conversion: a project of the alphas opens after a warning, its corrections listed, its file untouched")
+  void testAlphaProject(final FxRobot robot) throws Exception {
+    final Path alpha = folder.resolve("Alpha.slyum");
+    try (InputStream in = MainWindowFilesTest.class.getResourceAsStream(
+        "/ch/heig/sipa/slyum/persistence/v2/2023-04-12_5.1.2-all-elements_handwritten.slyum")) {
+      Files.copy(Objects.requireNonNull(in, "the project of an alpha"), alpha);
+    }
+    final byte[] original = Files.readAllBytes(alpha);
+    final Path empty = folder.resolve("Empty.slyum");
+    ProjectFormat.save(new Project("Empty"), empty);
+    final MainWindow window = window(robot, null);
+    natives.choose(alpha.toFile()).answer(false);
+    UiSupport.menu(robot, "menu.file.open");
+    UiSupport.await(() -> window.pendingFiles().get() == 0 && natives.questions().size() == 1);
+    final boolean refused = classifiers(robot).isEmpty();
+    natives.choose(alpha.toFile()).answer(true);
+    UiSupport.menu(robot, "menu.file.open");
+    UiSupport.await(() -> "Alpha.slyum – Slyum".equals(stage.getTitle()));
+    robot.interact(() -> tabs(robot).getSelectionModel().selectLast());
+    natives.choose(empty.toFile());
+    UiSupport.menu(robot, "menu.file.open");
+    UiSupport.await(() -> window.pendingFiles().get() == 0 && "Empty.slyum – Slyum".equals(stage.getTitle()));
+    assertAll(
+        () -> assertTrue(refused),
+        () -> assertTrue(natives.questions().getFirst().getContentText().contains("UML 2.5.1"),
+                         natives.questions().getFirst().getContentText()),
+        () -> assertEquals(1, natives.notices().size()),
+        () -> assertTrue(natives.notices().getFirst().getContentText().contains("contains"),
+                         natives.notices().getFirst().getContentText()),
+        () -> assertArrayEquals(original, Files.readAllBytes(alpha)));
+  }
+
+  /**
+   * The diagram selected, written into the file of a project that stays open because the next file cannot be read, is
+   * not taken for a change by another program.
+   *
+   * @param robot the TestFX robot.
+   *
+   * @throws Exception if a file is not read in time.
+   */
+  @Test
+  @DisplayName("The diagram selected, written when the next file does not open, is not a change by another program")
+  void testSelectedKnown(final FxRobot robot) throws Exception {
+    final Path file = folder.resolve("Two.slyum");
+    ProjectFormat.save(project("First", "Second"), file);
+    Files.setLastModifiedTime(file, FileTime.fromMillis(Files.getLastModifiedTime(file).toMillis() - LATER));
+    final Path broken = folder.resolve("Broken.slyum");
+    Files.writeString(broken, "not a project");
+    final MainWindow window = window(robot, file);
+    UiSupport.await(() -> tabs(robot).getTabs().size() == 2);
+    robot.interact(() -> tabs(robot).getSelectionModel().selectLast());
+    natives.choose(broken.toFile());
+    UiSupport.menu(robot, "menu.file.open");
+    UiSupport.await(() -> window.pendingFiles().get() == 0 && !natives.notices().isEmpty());
+    checkFile(robot, window);
+    assertAll(
+        () -> assertEquals("Second", ProjectFormat.open(file).getSelectedDiagram().orElseThrow().getName()),
+        () -> assertEquals("Two.slyum – Slyum", stage.getTitle()),
+        () -> assertTrue(natives.questions().isEmpty()));
   }
 
 }

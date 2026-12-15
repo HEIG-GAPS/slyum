@@ -4,17 +4,16 @@ import ch.heig.sipa.slyum.geometry.Point;
 import ch.heig.sipa.slyum.geometry.Rectangle;
 import ch.heig.sipa.slyum.model.project.Note;
 import ch.heig.sipa.slyum.model.uml.Association;
-import ch.heig.sipa.slyum.model.uml.Attribute;
-import ch.heig.sipa.slyum.model.uml.ClassModel;
+import ch.heig.sipa.slyum.model.uml.Property;
+import ch.heig.sipa.slyum.model.uml.UmlModel;
 import ch.heig.sipa.slyum.model.uml.Dependency;
-import ch.heig.sipa.slyum.model.uml.Entity;
-import ch.heig.sipa.slyum.model.uml.EnumEntity;
-import ch.heig.sipa.slyum.model.uml.EnumValue;
+import ch.heig.sipa.slyum.model.uml.Classifier;
+import ch.heig.sipa.slyum.model.uml.Enumeration;
+import ch.heig.sipa.slyum.model.uml.EnumerationLiteral;
 import ch.heig.sipa.slyum.model.uml.ParametersView;
-import ch.heig.sipa.slyum.model.uml.Relation;
-import ch.heig.sipa.slyum.model.uml.Role;
-import ch.heig.sipa.slyum.model.uml.SimpleEntity;
-import ch.heig.sipa.slyum.model.uml.UmlElement;
+import ch.heig.sipa.slyum.model.uml.Relationship;
+import ch.heig.sipa.slyum.model.uml.SimpleClassifier;
+import ch.heig.sipa.slyum.model.uml.Element;
 import ch.heig.sipa.slyum.render.uml.ClassDiagramFigures;
 
 import java.text.Normalizer;
@@ -84,7 +83,7 @@ public final class DiagramSearch {
    *
    * @return the elements found, in the order of reading.
    */
-  public static List<Found> find(final ClassModel model, final List<Note> notes, final ClassDiagramFigures figures,
+  public static List<Found> find(final UmlModel model, final List<Note> notes, final ClassDiagramFigures figures,
                                  final String query) {
     final String searched = normalize(query.strip());
     if (searched.isEmpty()) {
@@ -94,7 +93,7 @@ public final class DiagramSearch {
     figures.entities().forEach((id, figure) -> model.find(id).filter(element -> matches(element, searched))
                                                     .ifPresent(element -> found.add(
                                                         new Found(Selected.element(id), figure.bounds()))));
-    figures.links().forEach((id, figure) -> model.find(id).filter(Relation.class::isInstance)
+    figures.links().forEach((id, figure) -> model.find(id).filter(Relationship.class::isInstance)
                                                  .filter(element -> matches(element, searched))
                                                  .ifPresent(element -> found.add(
                                                      new Found(Selected.element(id), around(figure.points())))));
@@ -150,7 +149,7 @@ public final class DiagramSearch {
    *
    * @return {@code true} if one of its texts, normalized, holds it.
    */
-  private static boolean matches(final UmlElement element, final String searched) {
+  private static boolean matches(final Element element, final String searched) {
     return texts(element).anyMatch(text -> normalize(text).contains(searched));
   }
 
@@ -162,12 +161,13 @@ public final class DiagramSearch {
    * @return the texts of a classifier (stereotype, name, members), of an association (name, roles, multiplicities) or
    *     of a dependency (label); nothing for another relation.
    */
-  private static Stream<String> texts(final UmlElement element) {
+  private static Stream<String> texts(final Element element) {
     return switch (element) {
-      case Entity entity -> Stream.concat(Stream.of(entity.getStereotype(), entity.getName()), members(entity));
+      case Classifier classifier -> Stream.concat(Stream.of(classifier.getStereotype(), classifier.getName()), members(
+          classifier));
       case Association association -> Stream.concat(
           Stream.of(association.getName()),
-          association.getRoles().stream().flatMap(role -> Stream.of(role.toText(), multiplicity(role))));
+          association.getMemberEnds().stream().flatMap(role -> Stream.of(role.toEndText(), multiplicity(role))));
       case Dependency dependency -> Stream.of(dependency.getLabel());
       default -> Stream.empty();
     };
@@ -176,16 +176,16 @@ public final class DiagramSearch {
   /**
    * Returns the texts of the members of a classifier.
    *
-   * @param entity the classifier.
+   * @param classifier the classifier.
    *
    * @return its attributes and operations with their types, or its literals.
    */
-  private static Stream<String> members(final Entity entity) {
-    return switch (entity) {
-      case SimpleEntity simple -> Stream.concat(
-          simple.getAttributes().stream().map(Attribute::toText),
-          simple.getMethods().stream().map(method -> method.toText(ParametersView.DEFAULT)));
-      case EnumEntity enumeration -> enumeration.getValues().stream().map(EnumValue::getValue);
+  private static Stream<String> members(final Classifier classifier) {
+    return switch (classifier) {
+      case SimpleClassifier simple -> Stream.concat(
+          simple.getAttributes().stream().map(Property::toText),
+          simple.getOperations().stream().map(method -> method.toText(ParametersView.DEFAULT)));
+      case Enumeration enumeration -> enumeration.getLiterals().stream().map(EnumerationLiteral::getName);
     };
   }
 
@@ -196,7 +196,7 @@ public final class DiagramSearch {
    *
    * @return e.g. {@code 0..*}.
    */
-  private static String multiplicity(final Role role) {
+  private static String multiplicity(final Property role) {
     return role.getMultiplicity().toString();
   }
 

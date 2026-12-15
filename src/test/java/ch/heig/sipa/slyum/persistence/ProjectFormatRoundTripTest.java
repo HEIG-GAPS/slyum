@@ -79,4 +79,24 @@ final class ProjectFormatRoundTripTest {
     assertArrayEquals(bytes(converted), bytes(ProjectFormat.read(new ByteArrayInputStream(bytes(opened)))));
   }
 
+  /**
+   * A project of the format version 2, written by the alphas, is read as the {@code .sly} file it was converted from:
+   * both are written in the format version 3 as the same bytes (beta.2, the older format versions read and
+   * converted). The files of the version 2 are the {@code .sly} files of the tests, written by the format version 2 of
+   * 6.0.0-beta.1.
+   *
+   * @param file the {@code .sly} file.
+   *
+   * @throws IOException if a file cannot be read.
+   */
+  @ParameterizedTest
+  @MethodSource("files")
+  @DisplayName("Compatibility: a project of the format version 2 is read as the .sly file it comes from")
+  void testFormatVersion2(final Path file) throws IOException {
+    final Path older = file.resolveSibling("../v2/" + file.getFileName().toString().replace(".sly", ".slyum"))
+                           .normalize();
+    final Project converted = SlyImporter.read(file, "Diagram").project();
+    assertArrayEquals(bytes(converted), bytes(ProjectFormat.open(older)));
+  }
+
 }

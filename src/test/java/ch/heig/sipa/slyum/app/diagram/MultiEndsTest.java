@@ -2,7 +2,7 @@ package ch.heig.sipa.slyum.app.diagram;
 
 import ch.heig.sipa.slyum.geometry.Rgb;
 import ch.heig.sipa.slyum.model.project.Diagram;
-import ch.heig.sipa.slyum.model.uml.ClassModel;
+import ch.heig.sipa.slyum.model.uml.UmlModel;
 import ch.heig.sipa.slyum.render.uml.ClassDiagramFigures;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -25,7 +25,7 @@ final class MultiEndsTest {
   @DisplayName("N-ary association: a click on a figure other than a class chooses no end")
   void testOtherFigure() {
     final MultiEnds ends = new MultiEnds();
-    final ClassModel model = new ClassModel();
+    final UmlModel model = new UmlModel();
     ends.toggle(new ClassDiagramFigures.NoteHit(0), model);
     ends.toggle(new ClassDiagramFigures.LinkHit(1, Optional.empty()), model);
     assertAll(

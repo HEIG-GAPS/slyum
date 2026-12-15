@@ -19,11 +19,12 @@ final class ModelListenerTest {
   void testDefaultMethods() {
     final ModelListener listener = new ModelListener() {
     };
-    final ClassModel model = new ClassModel();
+    final UmlModel model = new UmlModel();
     model.addListener(listener);
-    final ClassEntity entity = model.add(new ClassEntity(model.nextId(), "A"));
+    final UmlClass entity = model.add(new UmlClass(model.nextId(), "A"));
     assertAll(
         () -> assertDoesNotThrow(() -> entity.setName("B")),
+        () -> assertDoesNotThrow(() -> model.setName("Domain")),
         () -> assertDoesNotThrow(() -> model.remove(entity)),
         () -> assertDoesNotThrow(() -> listener.elementAdded(entity)));
   }

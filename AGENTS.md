@@ -80,19 +80,27 @@ codebase. All rules below are **mandatory** unless explicitly overridden by a hu
   - `ch.heig.sipa.slyum.model` — the models, no JavaFX: `model.project` (project, models, diagrams and their
     classification — `Notation`, `DiagramType` —, layout of the elements in a diagram: positions, sizes, colours,
     routes of the links), and one package per notation (§2):
-    `model.uml` (today the class diagram: `ClassModel`, entities `ClassEntity`, `InterfaceEntity`, `EnumEntity`,
-    `AssociationClass`; members `Attribute`, `Method` (constructors included), `Parameter`, `EnumValue`; `Type`,
-    `Visibility`; relations `Binary` (with its `AggregationKind`: association, aggregation, composition), `Multi`,
-    `Inheritance`, `InnerClass`, `Dependency`, `Role`, `Multiplicity`; name validation, `ModelException` and
-    `ValidationError`), later `model.merise`, `model.mads`, `model.er`. The notes are `model.project.Note`.
+    `model.uml` (today the class diagram, its classes named after the metaclasses of UML 2.5.1, prefixed by `Uml`
+    when the name clashes with `java.lang`: `UmlModel`, `UmlPackage`, `Element`; classifiers `Classifier`,
+    `UmlClass` (with its `Reception`s and `Port`s), `Interface`, `Enumeration`, `AssociationClass` (one element holding
+    its `Binary`), `DataType`, `PrimitiveType`, `Signal`, with their `TemplateParameter`s; features `Property`,
+    `Operation` (constructors included), `Parameter`, `EnumerationLiteral`; `Type`, `Visibility`; relationships
+    `Relationship`, `Binary` (with its `AggregationKind`: association, aggregation, composition), `Multi`,
+    `Generalization`, `Nesting`, `Dependency` (with `Usage`, `Abstraction`, `Realization`, `InterfaceRealization`,
+    `Substitution`, `StandardStereotype`), their ends being `Property` too; `Constraint`, `GeneralizationSet`,
+    `TemplateBinding`; `Multiplicity`; name validation, `ModelException` and `ValidationError`; reorganized on the
+    metaclasses by the steps M1 to M5 of [`doc/uml-class-diagram-plan.md`](doc/uml-class-diagram-plan.md), done in
+    beta.2), later
+    `model.merise`, `model.mads`, `model.er`. The notes are `model.project.Note`.
   - `ch.heig.sipa.slyum.history` — undo / redo of the changes (`History`, snapshots of the project). No JavaFX.
   - `ch.heig.sipa.slyum.geometry` — points, dimensions, rectangles, lines and colours (`Rgb`) of the diagrams. No
     JavaFX.
   - `ch.heig.sipa.slyum.render` — the drawing surface of a diagram (`Painter`, text measures); `render.uml`, the
-    figures of the class diagram (`ClassDiagramFigures`, `EntityFigure`, `LinkFigure`, `NoteFigure`); `render.export`,
+    figures of the class diagram (`ClassDiagramFigures`, `ClassifierFigure`, `LinkFigure`, `NoteFigure`);
     its exports (SVG, EPS, PDF, PNG). No JavaFX.
   - `ch.heig.sipa.slyum.persistence` — the project format (reader, writer, schema), the importer of the legacy `.sly`
-    files (`persistence.legacy`), the settings, the recent projects.
+    files and the conversion of UML 1.4 into UML 2.5.1 (`persistence.legacy`, `Uml14Conversion`, used by the
+    importer and by the reader of the format versions 1 and 2), the settings, the recent projects.
   - `ch.heig.sipa.slyum.update` — automatic update from the releases on GitHub: `Updater`, `GitHubUpdater`, `Version`,
     `Target`, `Release`, `UpdateException` + `UpdateError`. No JavaFX.
   - `ch.heig.sipa.slyum.app` — the JavaFX application: `Launcher` (entry point, does not extend `Application`),
@@ -128,19 +136,19 @@ Section "Static Structure Diagrams" of the specification. The rules relevant to 
 
 | Element | Notation (UML 1.4) | Impact on the code |
 |---------|--------------------|--------------------|
-| Class | Rectangle with three compartments: name, attributes, operations; an abstract class has its name in *italics*. | `ClassEntity`, `EntityFigure`; the compartments can be hidden (`ViewEntity`). |
-| Interface | Class with the stereotype «interface»; its operations are abstract. | `InterfaceEntity`, `EntityFigure`; `CONCRETE_METHOD_IN_INTERFACE`. |
-| Enumeration | Class with the stereotype «enumeration» and its literals. | `EnumEntity`, `EnumValue`, `EntityFigure`. |
-| Association class | Class attached to its association by a dashed line; it is never an end of its own association, directly nor through the association of another association class (§2.5.3, AssociationClass: "cannot be defined between itself and something else"), but may be an end of another association that has its own association class (decided by the maintainer, 2026-12-04). | `AssociationClass`, `EntityFigure`, `LinkFigure`; `ASSOCIATION_CLASS_CYCLE`. |
-| Feature | `visibility name : type`; operation `visibility name(parameters) : return type`; a feature of class scope (static) is <u>underlined</u>, an abstract operation in *italics*. | `Attribute`, `Method`, `Parameter`, `Type`, `Visibility`. |
+| Class | Rectangle with three compartments: name, attributes, operations; an abstract class has its name in *italics*. | `UmlClass`, `ClassifierFigure`; the compartments can be hidden (`ViewEntity`). |
+| Interface | Class with the stereotype «interface»; its operations are abstract. | `Interface`, `ClassifierFigure`; `CONCRETE_METHOD_IN_INTERFACE`. |
+| Enumeration | Class with the stereotype «enumeration» and its literals. | `Enumeration`, `EnumerationLiteral`, `ClassifierFigure`. |
+| Association class | Class attached to its association by a dashed line; it is never an end of its own association, directly nor through the association of another association class (§2.5.3, AssociationClass: "cannot be defined between itself and something else"), but may be an end of another association that has its own association class (decided by the maintainer, 2026-12-04). | `AssociationClass`, `ClassifierFigure`, `LinkFigure`; `ASSOCIATION_CLASS_CYCLE`. |
+| Feature | `visibility name : type`; operation `visibility name(parameters) : return type`; a feature of class scope (static) is <u>underlined</u>, an abstract operation in *italics*. | `Property`, `Operation`, `Parameter`, `Type`, `Visibility`. |
 | Visibility | `+` public, `#` protected, `-` private, `~` package. | `Visibility`. |
 | Multiplicity | `lower..upper`, `*` for an unlimited upper bound, `lower ≤ upper`. | `Multiplicity`. |
-| Association | Solid line between two classes (binary) or a diamond joining several classes (n-ary), with the role names and the multiplicities at the ends; an arrow shows the navigability. | `Binary`, `Multi`, `Role`, `Navigation`, `LinkFigure`. |
+| Association | Solid line between two classes (binary) or a diamond joining several classes (n-ary), with the role names and the multiplicities at the ends; an arrow shows the navigability. | `Binary`, `Multi`, `Property` (the ends), `Navigation`, `LinkFigure`. |
 | Aggregation / composition | Hollow diamond (aggregation) or filled diamond (composition) at the end of the aggregate. | `Binary` with `AggregationKind.AGGREGATION` or `COMPOSITION`. |
-| Generalization | Solid line with a hollow triangle towards the parent, between two classes or two interfaces; no classifier inherits from itself, directly or through other generalizations (§2.5.3, GeneralizableElement: "circular inheritance is not allowed"). | `Inheritance`, `ClassModel.inherits`; `INHERITANCE_CYCLE`. |
-| Realization | A class realizing an interface: dashed generalization arrow (dashed line, hollow triangle towards the interface), as Slyum 5.x; between two interfaces it is a generalization, solid: UML prevails over Slyum 5.x (decided by the maintainer, 2026-12-03). | `Inheritance` whose parent is an `InterfaceEntity` and whose child is not, `ClassDiagramFigures.styleOf`. |
+| Generalization | Solid line with a hollow triangle towards the parent, between two classes or two interfaces; no classifier inherits from itself, directly or through other generalizations (§2.5.3, GeneralizableElement: "circular inheritance is not allowed"). | `Generalization`, `UmlModel.inherits`; `INHERITANCE_CYCLE`. |
+| Realization | A class realizing an interface: dashed generalization arrow (dashed line, hollow triangle towards the interface), as Slyum 5.x; between two interfaces it is a generalization, solid: UML prevails over Slyum 5.x (decided by the maintainer, 2026-12-03). | `InterfaceRealization` (a `Generalization` from a class to an interface in Slyum 5.x and in the format version 2), `ClassDiagramFigures.styleOf`. |
 | Dependency | Dashed line with an open arrow towards the supplier. | `Dependency`. |
-| Inner class | Line with a circled cross (anchor) at the end of the enclosing class. | `InnerClass`. |
+| Inner class | Line with a circled cross (anchor) at the end of the enclosing class. | `Nesting`. |
 | Note | Rectangle with a folded corner, attached by a dashed line. | `Note` (`model.project`), `NoteFigure`. |
 
 ### 2.2 UML 2.5.1 — class diagram
@@ -151,22 +159,29 @@ to these rules (§1). The rules relevant to the code are:
 
 | Element | Notation (UML 2.5.1) | Impact on the code |
 |---------|----------------------|--------------------|
-| Class | Rectangle with the compartments name, attributes, operations, each of them may be suppressed (§11.4.4); an abstract class has its name in *italics* or the property `{abstract}` under its name (§9.2.4). | `ClassEntity`, `EntityFigure`, `ViewEntity`: unchanged. |
-| Interface | Rectangle with the keyword «interface» (§10.4.4); every feature of an interface is public (§10.5.5.5, `visibility`). | `InterfaceEntity`, `EntityFigure`; `CONCRETE_METHOD_IN_INTERFACE` kept; the constraint `visibility` is not checked: the visibility of the members of an interface depends on the programming language (Java allows private methods; decided by the maintainer, 2026-12-10); its name is upright and its operations, always abstract, are not marked `{abstract}`, as in the figures of §10.4.4 (decided by the maintainer, 2026-12-11). |
-| Enumeration | Rectangle with the keyword «enumeration»; its literals, one per line, in a compartment named “literals” below the operations compartment; the attributes and operations compartments may be suppressed, and typically are (§10.2.4). | `EnumEntity`, `EnumValue`, `EntityFigure`: the literals stay under the name, as in Slyum 5.x (decided by the maintainer, 2026-12-10). |
-| Attribute | `[visibility] ['/'] name [':' type] ['[' multiplicity ']'] ['=' default] ['{' modifier, … '}']`, the modifiers `readOnly`, `ordered`, `unordered`, `unique`, `nonunique`, `seq`, `id`, `redefines`, `subsets`, `union` (§9.5.4); without multiplicity, the multiplicity is 1; a static attribute is <u>underlined</u>, a read-only one has `{readOnly}` (§9.4.4). | `Attribute`, `Type`, `Multiplicity`: the multiplicity of an attribute is written after its type, in brackets (§7.5.4); the property `{const}` of Slyum is `{readOnly}` (decided by the maintainer, 2026-12-10). |
-| Operation | `[visibility] name '(' [parameter, …] ')' [':' [return type] ['[' multiplicity ']'] ['{' property, … '}']]`, the properties `query`, `ordered`, `unordered`, `unique`, `nonunique`, `seq`, `redefines` and a constraint (§9.6.4); without return type, nothing follows the colon, which may be omitted; a static operation is <u>underlined</u> (§9.4.4); a constructor is an operation with the stereotype «Create» whose single return parameter has the type of its class (§11.4.4, §22.3). UML 2.5.1 defines no notation of an abstract operation (only `isAbstract`, §9.9) and no constraint forbidding an abstract operation in a concrete class. | `Method`; the return type `void`, the constructors and the *italics* of an abstract operation are converted (below); an abstract operation is shown with `{abstract}` after it (decided by the maintainer, 2026-12-10); `ABSTRACT_METHOD_IN_CONCRETE_CLASS` is a rule of Slyum. |
+| Class | Rectangle with the compartments name, attributes, operations, each of them may be suppressed (§11.4.4); an abstract class has its name in *italics* or the property `{abstract}` under its name (§9.2.4). | `UmlClass`, `ClassifierFigure`, `ViewEntity`: unchanged. |
+| Interface | Rectangle with the keyword «interface» (§10.4.4); every feature of an interface is public (§10.5.5.5, `visibility`). | `Interface`, `ClassifierFigure`; `CONCRETE_METHOD_IN_INTERFACE` kept; the constraint `visibility` is not checked: the visibility of the members of an interface depends on the programming language (Java allows private methods; decided by the maintainer, 2026-12-10); its name is upright and its operations, always abstract, are not marked `{abstract}`, as in the figures of §10.4.4 (decided by the maintainer, 2026-12-11). |
+| Enumeration | Rectangle with the keyword «enumeration»; its literals, one per line, in a compartment named “literals” below the operations compartment; the attributes and operations compartments may be suppressed, and typically are (§10.2.4). | `Enumeration`, `EnumerationLiteral`, `ClassifierFigure`: the literals stay under the name, as in Slyum 5.x (decided by the maintainer, 2026-12-10). |
+| Attribute | `[visibility] ['/'] name [':' type] ['[' multiplicity ']'] ['=' default] ['{' modifier, … '}']`, the modifiers `readOnly`, `ordered`, `unordered`, `unique`, `nonunique`, `seq`, `id`, `redefines`, `subsets`, `union` (§9.5.4); without multiplicity, the multiplicity is 1; a static attribute is <u>underlined</u>, a read-only one has `{readOnly}` (§9.4.4). | `Property`, `Type`, `Multiplicity`: the multiplicity of an attribute is written after its type, in brackets (§7.5.4); the property `{const}` of Slyum is `{readOnly}` (decided by the maintainer, 2026-12-10). |
+| Operation | `[visibility] name '(' [parameter, …] ')' [':' [return type] ['[' multiplicity ']'] ['{' property, … '}']]`, the properties `query`, `ordered`, `unordered`, `unique`, `nonunique`, `seq`, `redefines` and a constraint (§9.6.4); without return type, nothing follows the colon, which may be omitted; a static operation is <u>underlined</u> (§9.4.4); a constructor is an operation with the stereotype «Create» whose single return parameter has the type of its class (§11.4.4, §22.3). UML 2.5.1 defines no notation of an abstract operation (only `isAbstract`, §9.9) and no constraint forbidding an abstract operation in a concrete class. | `Operation`; the return type `void`, the constructors and the *italics* of an abstract operation are converted (below); an abstract operation is shown with `{abstract}` after it (decided by the maintainer, 2026-12-10); `ABSTRACT_METHOD_IN_CONCRETE_CLASS` is a rule of Slyum. |
 | Parameter | `[direction] name ':' type ['[' multiplicity ']'] ['=' default] ['{' property, … '}']`, the direction `in` (by default when omitted), `out`, `inout` (§9.4.4). | `Parameter`. |
 | Visibility | `+` public, `-` private, `#` protected, `~` package (§9.5.4, §9.6.4; `VisibilityKind`, §7.4). | `Visibility`: unchanged. |
 | Multiplicity | `lower..upper`, `*` for an unlimited upper bound, `n` for `n..n`, `*` for `0..*`; in brackets in a text (attribute, parameter), without brackets at the end of an association; `lower ≥ 0`, `upper ≥ lower` (§7.5.4; `lower_ge_0`, `upper_ge_lower`, §7.8). | `Multiplicity`: unchanged. |
-| Association | Solid line between two classifiers (binary) or a hollow diamond joining several classifiers (n-ary), with its name, the role names, multiplicities and properties at the ends (§11.5.4); an open arrowhead shows a navigable end, a small cross a non-navigable one; a tool may choose, for a whole diagram, to show every arrow and cross, none of them, or no cross and the arrows of the one-way associations only, the two-way navigability then drawn without arrow (§11.5.4). | `Binary`, `Multi`, `Role`, `Navigation`, `LinkFigure`: the drawing of Slyum 5.x is the third option; the crosses, if wanted, fixed by the maintainer. |
-| Aggregation / composition | Hollow diamond (shared aggregation) or filled diamond (composition) at the end of the whole, smaller than the diamond of an n-ary association (§11.5.4); only a binary association is an aggregation, one of its ends only (`binary_associations`, §11.8.1); the end of the whole of a composition has an upper bound of at most 1 (`multiplicity_of_composite`, §9.9). | `Binary` with `AggregationKind`, `Ends`: the diamond of an aggregation is 16 × 10, the diamond of an n-ary association 30 × 30 when it is created (decided by the maintainer, 2026-12-11); `COMPOSITE_MULTIPLICITY`. |
-| Association class | Class attached by a dashed line to the line or the diamond of its association, one element with one name, shown on the path, in the class or both (§11.5.4); no end of its association is the association class itself or one of its specializations (`cannot_be_defined`, §11.8.2.4). | `AssociationClass`, `ASSOCIATION_CLASS_CYCLE` kept; `ASSOCIATION_CLASS_SPECIALIZED_END`. |
-| Generalization | Solid line with a hollow triangle towards the general classifier (§9.2.4); the generalizations are acyclic (`no_cycles_in_generalization`) and a classifier specializes only a classifier of a compatible kind (`specialize_type`, §9.9.4.8): a class a class, an interface an interface. | `Inheritance`, `ClassModel.inherits`; `INHERITANCE_CYCLE`, `INTERFACE_INHERITS_CLASS` kept. |
-| Interface realization | Dashed line with a hollow triangle from the class towards the interface (realization, §7.7.4), or the interface as a ball (lollipop) attached to the class by a solid line (§10.4.4). | `Inheritance` whose parent is an `InterfaceEntity` and whose child is not: unchanged (decided 2026-12-03); the lollipop is not drawn. |
-| Dependency | Dashed line with an open arrow from the client towards the supplier, with an optional keyword and name (§7.7.4); the usage is «use», the abstraction «abstraction» or one of its stereotypes («Derive», «Refine», «Trace»), a usage may have a stereotype «Call», «Create», «Instantiate», «Send», «Responsibility» (standard profile, §22.3); a realization is a dashed line with a hollow triangle (§7.7.4). | `Dependency`: its free label becomes a kind and a name; a keyword of UML 1.4 that UML 2.5.1 no longer defines (e.g. «friend») is converted (below). |
-| Nested classifier | A line with a circled plus (⊕) at the end of the enclosing class: the notation of the members of a package (§12.2.4), that a tool may also use for the nested classifiers of a class (§7.4.4). | `InnerClass`: unchanged. |
-| Comment and constraint | Comment: rectangle with the upper right corner bent, attached to its elements by dashed lines (§7.2.4); constraint: text in braces `{…}`, near its element, in a note symbol or on a dashed line between two elements (§7.6.4). | `Note` (`model.project`), `NoteFigure`: unchanged. |
+| Association | Solid line between two classifiers (binary) or a hollow diamond joining several classifiers (n-ary), with its name, the role names, multiplicities and properties at the ends (§11.5.4); an open arrowhead shows a navigable end, a small cross a non-navigable one; a tool may choose, for a whole diagram, to show every arrow and cross, none of them, or no cross and the arrows of the one-way associations only, the two-way navigability then drawn without arrow (§11.5.4). | `Binary`, `Multi`, `Property` (the ends), `Navigation`, `LinkFigure`: the drawing of Slyum 5.x is the third option; the crosses, if wanted, fixed by the maintainer. |
+| Aggregation / composition | Hollow diamond (shared aggregation) or filled diamond (composition) at the end of the whole, smaller than the diamond of an n-ary association (§11.5.4); only a binary association is an aggregation, one of its ends only (`binary_associations`, §11.8.1); the end of the whole of a composition has an upper bound of at most 1 (`multiplicity_of_composite`, §9.9). | `Binary` with `AggregationKind`, held by its second end, the part (`Property.getAggregation`), `Ends`: the diamond of an aggregation is 16 × 10, the diamond of an n-ary association 30 × 30 when it is created (decided by the maintainer, 2026-12-11); `COMPOSITE_MULTIPLICITY`, `AGGREGATION_ENDS`. |
+| Association class | Class attached by a dashed line to the line or the diamond of its association, one element with one name, shown on the path, in the class or both (§11.5.4); no end of its association is the association class itself or one of its specializations (`cannot_be_defined`, §11.8.2.4). | `AssociationClass`, one element holding its `Binary` of the same identifier (D17), its dashed line keyed by `Diagram.classLineKey`; `ASSOCIATION_CLASS_CYCLE` kept; `ASSOCIATION_CLASS_SPECIALIZED_END`. |
+| Generalization | Solid line with a hollow triangle towards the general classifier (§9.2.4); the generalizations are acyclic (`no_cycles_in_generalization`) and a classifier specializes only a classifier of a compatible kind (`specialize_type`, §9.9.4.8): a class a class, an interface an interface. | `Generalization`, `UmlModel.inherits`; `INHERITANCE_CYCLE`, `INTERFACE_INHERITS_CLASS` kept, `CLASS_INHERITS_INTERFACE` (a class realizes an interface). |
+| Interface realization | Dashed line with a hollow triangle from the class towards the interface (realization, §7.7.4), or the interface as a ball (lollipop) attached to the class by a solid line (§10.4.4). | `InterfaceRealization`, a `Realization` (the drawing unchanged, decided 2026-12-03), with `Generalization` a `Specialization` (overrides and implementations); `INTERFACE_REALIZATION_ENDS`; the lollipop is not drawn. |
+| Dependency | Dashed line with an open arrow from the client towards the supplier, with an optional keyword and name (§7.7.4); the usage is «use», the abstraction «abstraction» or one of its stereotypes («Derive», «Refine», «Trace»), a usage may have a stereotype «Call», «Create», «Instantiate», «Send», «Responsibility» (standard profile, §22.3); a realization is a dashed line with a hollow triangle (§7.7.4). | `Dependency` and its kinds `Usage`, `Abstraction`, `Realization`, `Substitution`, with a `StandardStereotype`: its free label becomes a kind and a name (`Dependency.of`, `UmlModel.relabel`); a keyword of UML 1.4 that UML 2.5.1 no longer defines (e.g. «friend») is converted (below). |
+| Nested classifier | A line with a circled plus (⊕) at the end of the enclosing class: the notation of the members of a package (§12.2.4), that a tool may also use for the nested classifiers of a class (§7.4.4). | `Nesting`, the line, an element of its own, that gives the nested classifier its owner, a class or an interface, only one (`NESTING_OWNER`), never itself (`NESTING_CYCLE`; decided by the maintainer, 2026-12-11). |
+| Data type, primitive type | Rectangle with the keyword «dataType», or «primitive», its attributes and operations (§10.2.4). | `DataType`, `PrimitiveType`, held by the model, drawn by beta.5; a generalization joins classifiers of the same kind (`specialize_type`, `GENERALIZATION_KINDS`). |
+| Signal and reception | Signal: rectangle with the keyword «signal» and its attributes, no operation (§10.3.4); reception of a class: `«signal» name (parameters)` in a compartment “receptions” below the operations (§10.3.4). | `Signal` (`SIGNAL_OPERATION`), `Reception` held by `UmlClass`, drawn by beta.3 and beta.5. |
+| Active class | A vertical bar on each side of the rectangle (§11.4.4). | `UmlClass.isActive`, drawn by beta.5. |
+| Port | A small square on the border of the class, `name : Type [multiplicity]`, `~Type` for a conjugated port (§11.3.4). | `Port` held by `UmlClass`, drawn by beta.5. |
+| Qualifier | A small rectangle at the end of the association, holding the qualifier attributes (§11.5.4). | `Property.getQualifiers`, drawn by beta.4. |
+| Generalization set | A label `{complete | incomplete, disjoint | overlapping}` near the generalizations of the set, with `:Powertype` (§9.7.4). | `GeneralizationSet` (`GENERALIZATION_SET`), drawn by beta.4. |
+| Template and binding | Template: a dashed rectangle at the upper right corner with the parameters, `T`, `n : Integer = 10` (§7.3.4, §9.3.4); binding: a dashed arrow with the keyword «bind» and the substitutions `<T -> Book>` towards the template (§7.3.4). | `TemplateParameter` of a `Classifier`, `TemplateBinding` (`TEMPLATE_BINDING`), drawn by beta.5. |
+| Comment and constraint | Comment: rectangle with the upper right corner bent, attached to its elements by dashed lines (§7.2.4); constraint: text in braces `{…}`, near its element, in a note symbol or on a dashed line between two elements (§7.6.4). | `Note` (`model.project`), `NoteFigure`: unchanged; a constraint between elements is a `Constraint` of the model (specification, constrained elements), drawn by beta.4. |
 
 The class diagram of UML 2.5.1 is supported completely (decided by the maintainer, 2026-12-10): every modifier of a
 property, of an operation and of a parameter, and the elements that Slyum does not draw yet (templates, §7.3 and §9.3;
@@ -190,6 +205,8 @@ implemented, following [`doc/uml-class-diagram-plan.md`](doc/uml-class-diagram-p
 | Interface name in *italics* | Upright, its operations without `{abstract}` | Decided (2026-12-11) |
 | Composition whose whole has an upper bound above 1 | Shared aggregation, the multiplicities kept | Decided (2026-12-11) |
 | Generalization making an end of the association of an association class specialize it | Left out | Decided (2026-12-11) |
+| Classifier nested in several classifiers, or in itself | Its first nesting kept, the others left out | Decided (2026-12-11; plan, D16) |
+| Association class and its association, two elements | One element; the name of the association dropped; a note attached to both keeps its first line | Decided (2026-12-11; plan, D17) |
 
 The label of a dependency of Slyum 5.x is free: compared without its guillemets and without case, a keyword of UML 1.4
 (Appendix A and §3.51.2 of its specification) gives the kind of the dependency in UML 2.5.1; any other text becomes the
@@ -286,6 +303,10 @@ The GitLab pipeline runs SAST (Semgrep), Secret Detection and SonarQube; GitHub 
 - Prefer guard clauses (early returns) over deep nesting.
 - Keep cyclomatic complexity low — extract helper methods when a method exceeds ~8 decision points.
 - No raw types, no empty blocks, no unused code, no commented-out code.
+- The model follows the metaclasses of UML 2.5.1 (§1): the rule S110 of SonarQube (inheritance tree too deep) is
+  suppressed on `InterfaceRealization` and `Substitution` only, whose depth is the one of the specification
+  (`@SuppressWarnings("java:S110")`, the reason in their Javadoc; decided by the maintainer, 2026-12-13, decision D20
+  of [`doc/uml-class-diagram-plan.md`](doc/uml-class-diagram-plan.md)).
 
 ### 4.3 Jacoco test coverage — single source of truth
 
@@ -358,16 +379,20 @@ later".
 - **File formats**:
   - **Legacy format** `.sly` (XML, described by [`doc/DescriptionFileXML.xsd`](doc/DescriptionFileXML.xsd)): read
     only, by a dedicated importer (`persistence.legacy`), for the files of every released version (§1); never written.
-  - **Project format** (new, extension `.slyum`, decided by the maintainer, 2026-11-30): a ZIP archive holding a `project.xml` (the
-    project, its models and diagrams — each `<diagram>` with its type, attribute `type` such as `uml.class`, a UML
-    class diagram when it is missing (`uml14.class` of 6.0.0-alpha.1 read as `uml.class`), an unknown type
-    rejected —, with a `formatVersion`, described by an XSD)
-    and, later, the resources of the project. Once a version of the application is released — a pre-release included — every change of its schema
-    increments the format version
-    and adds an explicit conversion of the older versions in the reader, covered by tests with files of every older
-    version; a file of a newer version is rejected (`UNSUPPORTED_VERSION`) with a clear, localized message, never
-    silently truncated. Accept only the expected entry names (no path traversal), cap the number and the uncompressed
-    size of the entries.
+  - **Project format** (new, extension `.slyum`, decided by the maintainer, 2026-11-30): a ZIP archive holding a
+    `project.xml` and, later, the resources of the project. Its format version 3 (beta.2, approved by the maintainer
+    on 2026-12-12, plan of the class diagram §2.1) holds the project, its models — each in the namespace of its
+    notation, `uml.xsd` for UML, its elements named after the metaclasses of UML 2.5.1 in their packages —, its notes
+    and its diagrams — each with its type (`uml.class`, an unknown type rejected) and its model, nodes and edges naming
+    their element —, described by `project.xsd`, which imports `uml.xsd`. The versions 1 and 2 (the alphas and
+    beta.1) are read by `LegacyProjectReader` against `project-2.xsd` and converted, never written: they open after
+    a warning, without copy, the changes of their model listed (decided by the maintainer, 2026-12-12). Once a
+    version of the application is released — a pre-release included — every change of its schemas increments the
+    format version and adds an explicit conversion of the older versions in the reader, covered by tests with files
+    of every older version; a file of a newer version is rejected (`UNSUPPORTED_VERSION`) with a clear, localized
+    message, never silently truncated. Accept only the expected entry names (no path traversal), cap the number and
+    the uncompressed size of the entries; the schemas are given to the validator together, no schema read from an
+    external location.
   - **Imported formats** (PowerDesigner, later): read only, by an importer per format, which creates a new project.
 - **Files**: validate every opened file (size, encoding, format) and reject invalid content with a clear, localized
   error. Never execute or evaluate opened content. When XML is parsed, disable the external entities and the DTDs

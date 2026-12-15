@@ -19,15 +19,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 final class MultiTest {
 
   /** The model of the test. */
-  private final ClassModel model = new ClassModel();
+  private final UmlModel model = new UmlModel();
   /** A class of the model. */
-  private final ClassEntity first = model.add(new ClassEntity(model.nextId(), "A"));
+  private final UmlClass first = model.add(new UmlClass(model.nextId(), "A"));
   /** A class of the model. */
-  private final ClassEntity second = model.add(new ClassEntity(model.nextId(), "B"));
+  private final UmlClass second = model.add(new UmlClass(model.nextId(), "B"));
   /** A class of the model. */
-  private final ClassEntity third = model.add(new ClassEntity(model.nextId(), "C"));
+  private final UmlClass third = model.add(new UmlClass(model.nextId(), "C"));
   /** A class of the model. */
-  private final ClassEntity fourth = model.add(new ClassEntity(model.nextId(), "D"));
+  private final UmlClass fourth = model.add(new UmlClass(model.nextId(), "D"));
 
   /**
    * An n-ary association joins at least three distinct classifiers, one end each.
@@ -37,11 +37,11 @@ final class MultiTest {
   void testConstructor() {
     final Multi multi = new Multi(model.nextId(), List.of(first, second, third));
     final int id = model.nextId();
-    final List<Entity> two = List.of(first, second);
-    final List<Entity> repeated = List.of(first, second, first);
+    final List<Classifier> two = List.of(first, second);
+    final List<Classifier> repeated = List.of(first, second, first);
     final ModelException tooFew = assertThrows(ModelException.class, () -> new Multi(id, two));
     assertAll(
-        () -> assertEquals(List.of(first, second, third), multi.getEntities()),
+        () -> assertEquals(List.of(first, second, third), multi.getClassifiers()),
         () -> assertSame(first, multi.getSource()),
         () -> assertSame(third, multi.getTarget()),
         () -> assertEquals(ValidationError.TOO_FEW_CLASSIFIERS, tooFew.getError()),
@@ -57,12 +57,12 @@ final class MultiTest {
     final Multi multi = model.add(new Multi(model.nextId(), List.of(first, second, third)));
     final RecordingListener listener = new RecordingListener();
     model.addListener(listener);
-    final Role added = multi.addEntity(fourth);
-    final Role again = multi.addEntity(fourth);
+    final Property added = multi.addEntity(fourth);
+    final Property again = multi.addEntity(fourth);
     assertAll(
         () -> assertSame(added, again),
         () -> assertSame(multi, added.getAssociation()),
-        () -> assertEquals(List.of(first, second, third, fourth), multi.getEntities()),
+        () -> assertEquals(List.of(first, second, third, fourth), multi.getClassifiers()),
         () -> assertEquals(List.of(RecordingListener.changed(multi)), listener.take()));
   }
 
@@ -73,7 +73,7 @@ final class MultiTest {
   @DisplayName("Association: an n-ary association keeps at least three classifiers")
   void testRemoveEntity() {
     final Multi multi = model.add(new Multi(model.nextId(), List.of(first, second, third, fourth)));
-    final Role role = multi.roleOf(fourth).orElseThrow();
+    final Property role = multi.memberEndOf(fourth).orElseThrow();
     final RecordingListener listener = new RecordingListener();
     model.addListener(listener);
     final boolean removed = multi.removeEntity(fourth);
@@ -83,7 +83,7 @@ final class MultiTest {
         () -> assertNull(role.getAssociation()),
         () -> assertFalse(multi.removeEntity(fourth)),
         () -> assertEquals(ValidationError.TOO_FEW_CLASSIFIERS, exception.getError()),
-        () -> assertEquals(List.of(first, second, third), multi.getEntities()),
+        () -> assertEquals(List.of(first, second, third), multi.getClassifiers()),
         () -> assertEquals(List.of(RecordingListener.changed(multi)), listener.take()));
   }
 
@@ -94,10 +94,10 @@ final class MultiTest {
   @DisplayName("Association: a classifier added to an n-ary association of a model is an element of the model")
   void testAddUnknownEntity() {
     final Multi multi = model.add(new Multi(model.nextId(), List.of(first, second, third)));
-    final ClassEntity outside = new ClassEntity(model.nextId(), "Outside");
+    final UmlClass outside = new UmlClass(model.nextId(), "Outside");
     final ModelException exception = assertThrows(ModelException.class, () -> multi.addEntity(outside));
     assertAll(
         () -> assertEquals(ValidationError.UNKNOWN_ELEMENT, exception.getError()),
-        () -> assertEquals(List.of(first, second, third), multi.getEntities()));
+        () -> assertEquals(List.of(first, second, third), multi.getClassifiers()));
   }
 }

@@ -88,6 +88,21 @@ final class KnownFile {
   }
 
   /**
+   * Takes a content that the window wrote itself over the one it had read, without the user: it is known, unless the
+   * window follows another file since, or the content replaced was not the one known, a change by another program that
+   * is still to be reported.
+   *
+   * @param written the file written.
+   * @param before the content replaced.
+   * @param after the content written, read-only.
+   */
+  void rewritten(final Path written, final ByteBuffer before, final ByteBuffer after) {
+    if (written.equals(file) && before.equals(content)) {
+      known(written, after);
+    }
+  }
+
+  /**
    * Returns the operation that reads the state of the file, to run in the background.
    *
    * @return the operation, whose result is the state of the file if its time changed, {@code null} otherwise or if it

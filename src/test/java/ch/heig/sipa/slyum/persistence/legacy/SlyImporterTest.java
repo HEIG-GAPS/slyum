@@ -11,19 +11,20 @@ import ch.heig.sipa.slyum.model.project.Note;
 import ch.heig.sipa.slyum.model.project.Project;
 import ch.heig.sipa.slyum.model.uml.AggregationKind;
 import ch.heig.sipa.slyum.model.uml.AssociationClass;
-import ch.heig.sipa.slyum.model.uml.Attribute;
+import ch.heig.sipa.slyum.model.uml.Classifier;
+import ch.heig.sipa.slyum.model.uml.Property;
 import ch.heig.sipa.slyum.model.uml.Binary;
 import ch.heig.sipa.slyum.model.uml.ClassDisplay;
-import ch.heig.sipa.slyum.model.uml.ClassEntity;
-import ch.heig.sipa.slyum.model.uml.ClassModel;
+import ch.heig.sipa.slyum.model.uml.UmlClass;
+import ch.heig.sipa.slyum.model.uml.UmlModel;
 import ch.heig.sipa.slyum.model.uml.Dependency;
-import ch.heig.sipa.slyum.model.uml.EntityDisplay;
-import ch.heig.sipa.slyum.model.uml.EnumEntity;
-import ch.heig.sipa.slyum.model.uml.EnumValue;
-import ch.heig.sipa.slyum.model.uml.Inheritance;
-import ch.heig.sipa.slyum.model.uml.InnerClass;
-import ch.heig.sipa.slyum.model.uml.InterfaceEntity;
-import ch.heig.sipa.slyum.model.uml.Method;
+import ch.heig.sipa.slyum.model.uml.ClassifierDisplay;
+import ch.heig.sipa.slyum.model.uml.Enumeration;
+import ch.heig.sipa.slyum.model.uml.EnumerationLiteral;
+import ch.heig.sipa.slyum.model.uml.Nesting;
+import ch.heig.sipa.slyum.model.uml.InterfaceRealization;
+import ch.heig.sipa.slyum.model.uml.Interface;
+import ch.heig.sipa.slyum.model.uml.Operation;
 import ch.heig.sipa.slyum.model.uml.Multi;
 import ch.heig.sipa.slyum.model.uml.Multiplicity;
 import ch.heig.sipa.slyum.model.uml.Navigation;
@@ -45,6 +46,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -165,25 +167,25 @@ final class SlyImporterTest {
   @Test
   @DisplayName("Format 5.x: the classifiers and their members are imported")
   void testClassifiers() throws Exception {
-    final ClassModel model = import5x().project().getModel();
-    final ClassEntity customer = (ClassEntity) model.find(CUSTOMER).orElseThrow();
-    final Attribute max = customer.getAttributes().get(1);
-    final Method constructor = customer.getMethods().getFirst();
-    final Method total = ((ClassEntity) model.find(ORDER).orElseThrow()).getMethods().getFirst();
+    final UmlModel model = import5x().project().getModel();
+    final UmlClass customer = (UmlClass) model.find(CUSTOMER).orElseThrow();
+    final Property max = customer.getAttributes().get(1);
+    final Operation constructor = customer.getOperations().getFirst();
+    final Operation total = ((UmlClass) model.find(ORDER).orElseThrow()).getOperations().getFirst();
     assertAll(
         () -> assertEquals("Customer", customer.getName()),
         () -> assertEquals(Visibility.PRIVATE, customer.getAttributes().getFirst().getVisibility()),
-        () -> assertTrue(max.isStatic() && max.isConstant()),
+        () -> assertTrue(max.isStatic() && max.isReadOnly()),
         () -> assertEquals(MAX_VALUE, max.getDefaultValue()),
         () -> assertTrue(constructor.isConstructor()),
         () -> assertEquals("«Create» + Customer (name : String) : Customer",
                            constructor.toText(ParametersView.DEFAULT)),
-        () -> assertEquals(ParametersView.TYPE_AND_NAME, customer.getMethods().get(1).getParametersView()),
-        () -> assertInstanceOf(InterfaceEntity.class, model.find(PAYABLE).orElseThrow()),
-        () -> assertEquals(List.of("NEW", "PAID"), ((EnumEntity) model.find(STATUS).orElseThrow()).getValues()
-            .stream().map(EnumValue::getValue).toList()),
+        () -> assertEquals(ParametersView.TYPE_AND_NAME, customer.getOperations().get(1).getParametersView()),
+        () -> assertInstanceOf(Interface.class, model.find(PAYABLE).orElseThrow()),
+        () -> assertEquals(List.of("NEW", "PAID"), ((Enumeration) model.find(STATUS).orElseThrow()).getLiterals()
+            .stream().map(EnumerationLiteral::getName).toList()),
         () -> assertTrue(total.isAbstract()),
-        () -> assertEquals(Visibility.PACKAGE, ((ClassEntity) model.find(ITEM).orElseThrow()).getVisibility()));
+        () -> assertEquals(Visibility.PACKAGE, ((UmlClass) model.find(ITEM).orElseThrow()).getVisibility()));
   }
 
   /**
@@ -194,19 +196,19 @@ final class SlyImporterTest {
   @Test
   @DisplayName("Format 5.x: the associations, generalizations, inner classes and dependencies are imported")
   void testRelations() throws Exception {
-    final ClassModel model = import5x().project().getModel();
-    final Binary contains = (Binary) model.find(CONTAINS).orElseThrow();
+    final UmlModel model = import5x().project().getModel();
     final AssociationClass line = (AssociationClass) model.find(LINE).orElseThrow();
+    final Binary contains = line.getAssociation();
     assertAll(
-        () -> assertEquals("contains", contains.getName()),
+        () -> assertTrue(model.find(CONTAINS).isEmpty(), "the association is merged into its association class"),
+        () -> assertEquals("", contains.getName(), "the association class has one name"),
         () -> assertEquals(Navigation.FIRST_TO_SECOND, contains.getNavigation()),
-        () -> assertEquals("-order", contains.getFirst().toText()),
+        () -> assertEquals("-order", contains.getFirst().toEndText()),
         () -> assertEquals(Multiplicity.ONE_OR_MORE, contains.getSecond().getMultiplicity()),
         () -> assertEquals(AggregationKind.COMPOSITION, ((Binary) model.find(COMPOSITION).orElseThrow()).getKind()),
-        () -> assertEquals(Multi.MIN_ENDS, ((Multi) model.find(SALE).orElseThrow()).getRoles().size()),
-        () -> assertEquals(contains, line.getAssociation()),
-        () -> assertInstanceOf(Inheritance.class, model.find(GENERALIZATION).orElseThrow()),
-        () -> assertInstanceOf(InnerClass.class, model.find(INNER).orElseThrow()),
+        () -> assertEquals(Multi.MIN_ENDS, ((Multi) model.find(SALE).orElseThrow()).getMemberEnds().size()),
+        () -> assertInstanceOf(InterfaceRealization.class, model.find(GENERALIZATION).orElseThrow()),
+        () -> assertInstanceOf(Nesting.class, model.find(INNER).orElseThrow()),
         () -> assertEquals("uses", ((Dependency) model.find(DEPENDENCY).orElseThrow()).getLabel()));
   }
 
@@ -222,7 +224,7 @@ final class SlyImporterTest {
     final List<Diagram> diagrams = import5x().project().getDiagrams();
     final Diagram overview = diagrams.getFirst();
     final NodeLayout customer = overview.node(CUSTOMER).orElseThrow();
-    final EdgeLayout contains = overview.edge(CONTAINS).orElseThrow();
+    final EdgeLayout contains = overview.edge(LINE).orElseThrow();
     final MultiLayout sale = overview.multi(SALE).orElseThrow();
     final Note note = overview.getNotes().getFirst();
     assertAll(
@@ -230,16 +232,18 @@ final class SlyImporterTest {
         () -> assertEquals(DiagramType.UML_CLASS, overview.getType()),
         () -> assertEquals(GRID, overview.getGridSize()),
         () -> assertEquals(CUSTOMER_BOUNDS, customer.bounds()),
-        () -> assertEquals(new EntityDisplay(false, true, false, EntityDisplay.EnumValues.DEFAULT), customer.display()),
+        () -> assertEquals(new ClassifierDisplay(false, true, false, ClassifierDisplay.EnumValues.DEFAULT),
+                           customer.display()),
         () -> assertEquals(LIGHT_GREY, overview.node(STATUS).orElseThrow().color()),
-        () -> assertEquals(EntityDisplay.EnumValues.VISIBLE, overview.node(STATUS).orElseThrow().display()
+        () -> assertEquals(ClassifierDisplay.EnumValues.VISIBLE, overview.node(STATUS).orElseThrow().display()
             .enumValues()),
         () -> assertFalse(overview.shows(PAYABLE)),
         () -> assertEquals(2, contains.points().size()),
         () -> assertEquals(2, contains.roles().size()),
         () -> assertEquals(2, contains.multiplicities().size()),
-        () -> assertTrue(overview.edge(LINE).orElseThrow().roles().isEmpty()),
-        () -> assertNull(overview.edge(LINE).orElseThrow().label()),
+        () -> assertTrue(overview.edge(Diagram.classLineKey(LINE)).orElseThrow().roles().isEmpty()),
+        () -> assertNull(overview.edge(Diagram.classLineKey(LINE)).orElseThrow().label()),
+        () -> assertTrue(overview.edge(CONTAINS).isEmpty()),
         () -> assertFalse(overview.getEdges().containsKey(SALE)),
         () -> assertEquals(List.of(CUSTOMER), List.copyOf(sale.lines().keySet())),
         () -> assertEquals("Prices include\nthe VAT", note.text()),
@@ -253,14 +257,16 @@ final class SlyImporterTest {
   }
 
   /**
-   * The file of 5.x is imported without correction.
+   * The file of 5.x is imported with one change of UML 2.5.1 only: the name of the association of its association
+   * class is dropped, an association class having one name.
    *
    * @throws Exception if the file cannot be read.
    */
   @Test
-  @DisplayName("Format 5.x: a valid file is imported without correction")
+  @DisplayName("Format 5.x: a valid file is imported with the changes of UML 2.5.1 only")
   void testNoNotice() throws Exception {
-    assertTrue(import5x().notices().isEmpty());
+    assertEquals(List.of(new Notice(Notice.Kind.ASSOCIATION_NAME_DROPPED, "Line", List.of("contains"))),
+                 import5x().notices());
   }
 
   /**
@@ -299,8 +305,8 @@ final class SlyImporterTest {
           </diagramElements>
         </classDiagram>
         """);
-    final ClassModel model = result.project().getModel();
-    final ClassEntity entity = (ClassEntity) model.find(1).orElseThrow();
+    final UmlModel model = result.project().getModel();
+    final UmlClass entity = (UmlClass) model.find(1).orElseThrow();
     final List<Notice.Kind> kinds = result.notices().stream().map(Notice::kind).toList();
     final Binary binary = model.elementsOf(Binary.class).getFirst();
     assertAll(
@@ -311,10 +317,10 @@ final class SlyImporterTest {
         () -> assertEquals("int[]", entity.getAttributes().getFirst().getType().text()),
         () -> assertEquals(Visibility.PRIVATE, entity.getAttributes().getFirst().getVisibility()),
         () -> assertEquals("void", entity.getAttributes().get(1).getType().text()),
-        () -> assertFalse(entity.getMethods().getFirst().isAbstract()),
-        () -> assertTrue(model.getEntities().stream().anyMatch(item -> "Unnamed".equals(item.getName()))),
-        () -> assertEquals("A_B", model.elementsOf(EnumEntity.class).getFirst().getValues().getFirst().getValue()),
-        () -> assertTrue(model.getEntities().stream().anyMatch(item -> "Orphan".equals(item.getName()))),
+        () -> assertFalse(entity.getOperations().getFirst().isAbstract()),
+        () -> assertTrue(model.getClassifiers().stream().anyMatch(item -> "Unnamed".equals(item.getName()))),
+        () -> assertEquals("A_B", model.elementsOf(Enumeration.class).getFirst().getLiterals().getFirst().getName()),
+        () -> assertTrue(model.getClassifiers().stream().anyMatch(item -> "Orphan".equals(item.getName()))),
         () -> assertTrue(model.elementsOf(AssociationClass.class).isEmpty()),
         () -> assertEquals(Navigation.FIRST_TO_SECOND, binary.getNavigation()),
         () -> assertEquals(AggregationKind.AGGREGATION, binary.getKind()),
@@ -350,9 +356,10 @@ final class SlyImporterTest {
         () -> assertEquals("Old", project.getName()),
         () -> assertEquals(DEFAULT_DIAGRAM, diagram.getName()),
         () -> assertEquals(DiagramType.UML_CLASS, diagram.getType()),
-        () -> assertEquals(project.getModel().getEntities().size(), diagram.getNodes().size()),
-        () -> assertTrue(diagram.shows(2 + 2)),
+        () -> assertEquals(project.getModel().getClassifiers().size(), diagram.getNodes().size()),
+        () -> assertFalse(diagram.shows(2 + 2)),
         () -> assertTrue(diagram.edge(2 + 2 + 1).isPresent()),
+        () -> assertTrue(diagram.edge(Diagram.classLineKey(2 + 2 + 1)).isPresent()),
         () -> assertTrue(diagram.multi(2 + 2 + 2).isPresent()));
   }
 
@@ -453,7 +460,7 @@ final class SlyImporterTest {
             <role componentId="3"/></association>
         </classDiagram>
         """);
-    final ClassModel model = result.project().getModel();
+    final UmlModel model = result.project().getModel();
     assertAll(
         () -> assertTrue(model.find(2 + 2).isEmpty()),
         () -> assertInstanceOf(Binary.class, model.find(2 + 2 + 1).orElseThrow()),
@@ -511,7 +518,7 @@ final class SlyImporterTest {
           <association id="5" aggregation="COMPOSE"><role componentId="1"/><role componentId="2"/></association>
         </classDiagram>
         """);
-    final ClassModel model = result.project().getModel();
+    final UmlModel model = result.project().getModel();
     final Binary corrected = (Binary) model.find(2 + 1).orElseThrow();
     assertAll(
         () -> assertEquals(AggregationKind.AGGREGATION, corrected.getKind()),
@@ -541,11 +548,36 @@ final class SlyImporterTest {
           <inheritance id="5"><child>1</child><parent>4</parent></inheritance>
         </classDiagram>
         """);
-    final ClassModel model = result.project().getModel();
+    final UmlModel model = result.project().getModel();
     assertAll(
         () -> assertInstanceOf(AssociationClass.class, model.find(2 + 2).orElseThrow()),
         () -> assertTrue(model.find(2 + 2 + 1).isEmpty()),
-        () -> assertEquals(List.of(new Notice(Notice.Kind.ELEMENT_SKIPPED, "5")), corrections(result)));
+        () -> assertEquals(List.of(new Notice(Notice.Kind.GENERALIZATION_SKIPPED, "Person → Job")),
+                           corrections(result)));
+  }
+
+  /**
+   * A classifier nested in two classes keeps the first nesting, the second one left out with a notice (a classifier
+   * has one owner, decided by the maintainer on 2026-12-11).
+   *
+   * @throws IOException if the document cannot be imported.
+   */
+  @Test
+  @DisplayName("Conversion: a classifier nested in two classes keeps the first nesting")
+  void testSecondNestingSkipped() throws IOException {
+    final SlyImporter.Result result = importText("""
+        <classDiagram>
+          <entity id="1" name="Entry"/><entity id="2" name="Map"/><entity id="3" name="Table"/>
+          <inheritance id="4" innerClass="true"><child>1</child><parent>2</parent></inheritance>
+          <inheritance id="5" innerClass="true"><child>1</child><parent>3</parent></inheritance>
+        </classDiagram>
+        """);
+    final UmlModel model = result.project().getModel();
+    assertAll(
+        () -> assertEquals(Optional.of(model.find(2).orElseThrow()), model.nestingOf(model.find(1).orElseThrow()
+            instanceof Classifier entry ? entry : null)),
+        () -> assertTrue(model.find(2 + 2 + 1).isEmpty()),
+        () -> assertEquals(List.of(new Notice(Notice.Kind.NESTING_SKIPPED, "Entry → Table")), corrections(result)));
   }
 
   /**

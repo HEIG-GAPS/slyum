@@ -12,12 +12,16 @@ import ch.heig.sipa.slyum.model.project.Project;
 import ch.heig.sipa.slyum.model.uml.AggregationKind;
 import ch.heig.sipa.slyum.model.uml.AssociationClass;
 import ch.heig.sipa.slyum.model.uml.Binary;
-import ch.heig.sipa.slyum.model.uml.ClassEntity;
-import ch.heig.sipa.slyum.model.uml.ClassModel;
+import ch.heig.sipa.slyum.model.uml.Relationship;
+import ch.heig.sipa.slyum.model.uml.UmlClass;
+import ch.heig.sipa.slyum.model.uml.Interface;
+import ch.heig.sipa.slyum.model.uml.UmlModel;
 import ch.heig.sipa.slyum.model.uml.Dependency;
-import ch.heig.sipa.slyum.model.uml.EntityDisplay;
-import ch.heig.sipa.slyum.model.uml.Inheritance;
-import ch.heig.sipa.slyum.model.uml.InnerClass;
+import ch.heig.sipa.slyum.model.uml.Usage;
+import ch.heig.sipa.slyum.model.uml.ClassifierDisplay;
+import ch.heig.sipa.slyum.model.uml.Generalization;
+import ch.heig.sipa.slyum.model.uml.Nesting;
+import ch.heig.sipa.slyum.model.uml.InterfaceRealization;
 import ch.heig.sipa.slyum.model.uml.Multi;
 import ch.heig.sipa.slyum.model.uml.Multiplicity;
 import ch.heig.sipa.slyum.model.uml.Navigation;
@@ -32,6 +36,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiFunction;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -43,8 +48,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * drawing and the hit test.
  *
  * <p>The diagram of the tests shows Reader (1) and Book (2) side by side, Shelf (3) below Reader and the association
- * class Loan (15) below Book; Hidden (4), Ghost (5) and Phantom (6) are not shown. Reader owns Books (composition 10,
- * of association class Loan); Shelf specializes Reader (11), is an inner class of Loan (12) and is used by Reader (13);
+ * class Loan (15) below Book; Hidden (4), Ghost (5) and Phantom (6) are not shown. Reader owns Books (composition 10)
+ * and borrows them (association class Loan, its line under the composition); Shelf specializes Reader (11), is an
+ * inner class of Loan (12) and is used by Reader (13);
  * the n-ary association 14 joins Reader, Book and Shelf; 16 and 17 join Reader and Hidden; 18 is a loop on Reader;
  * the n-ary associations 19 and 20 involve hidden classifiers; the association classes 21 and 22 have no line.</p>
  */
@@ -72,7 +78,7 @@ final class ClassDiagramFiguresTest {
   private static final int DEPENDENCY = 13;
   /** The n-ary association of Reader, Book and Shelf. */
   private static final int SALE = 14;
-  /** The association class Loan, of the composition. */
+  /** The association class Loan, between Reader and Book as the composition. */
   private static final int LOAN = 15;
   /** An association of Reader with Hidden. */
   private static final int TO_HIDDEN = 16;
@@ -84,7 +90,7 @@ final class ClassDiagramFiguresTest {
   private static final int PLACED = 19;
   /** An n-ary association of hidden classifiers. */
   private static final int INVISIBLE = 20;
-  /** An association class of an association not shown. */
+  /** An association class shown, an end of its association not shown. */
   private static final int ORPHAN_CLASS = 21;
   /** An association class not shown. */
   private static final int HIDDEN_CLASS = 22;
@@ -128,7 +134,7 @@ final class ClassDiagramFiguresTest {
    * @return the layout, of the width of the tests.
    */
   private static NodeLayout node(final double x, final double y) {
-    return new NodeLayout(new Rectangle(x, y, WIDTH, 0), Rgb.WHITE, EntityDisplay.DEFAULT);
+    return new NodeLayout(new Rectangle(x, y, WIDTH, 0), Rgb.WHITE, ClassifierDisplay.DEFAULT);
   }
 
   /**
@@ -136,27 +142,27 @@ final class ClassDiagramFiguresTest {
    *
    * @param model the model.
    */
-  private static void model(final ClassModel model) {
-    final ClassEntity reader = model.add(new ClassEntity(READER, "Reader"));
-    final ClassEntity book = model.add(new ClassEntity(BOOK, "Book"));
-    final ClassEntity shelf = model.add(new ClassEntity(SHELF, "Shelf"));
-    final ClassEntity hidden = model.add(new ClassEntity(HIDDEN, "Hidden"));
-    final ClassEntity ghost = model.add(new ClassEntity(GHOST, "Ghost"));
-    final ClassEntity phantom = model.add(new ClassEntity(PHANTOM, "Phantom"));
+  private static void model(final UmlModel model) {
+    final UmlClass reader = model.add(new UmlClass(READER, "Reader"));
+    final UmlClass book = model.add(new UmlClass(BOOK, "Book"));
+    final UmlClass shelf = model.add(new UmlClass(SHELF, "Shelf"));
+    final UmlClass hidden = model.add(new UmlClass(HIDDEN, "Hidden"));
+    final UmlClass ghost = model.add(new UmlClass(GHOST, "Ghost"));
+    final UmlClass phantom = model.add(new UmlClass(PHANTOM, "Phantom"));
     final Binary owns = model.add(new Binary(OWNS, AggregationKind.COMPOSITION, reader, book));
     owns.setName("owns");
-    final AssociationClass loan = model.add(new AssociationClass(LOAN, "Loan", owns));
-    model.add(new Inheritance(GENERALIZATION, shelf, reader));
-    model.add(new InnerClass(INNER, shelf, loan));
+    final AssociationClass loan = model.add(new AssociationClass(LOAN, "Loan", reader, book));
+    model.add(new Generalization(GENERALIZATION, shelf, reader));
+    model.add(new Nesting(INNER, shelf, loan));
     model.add(new Dependency(DEPENDENCY, reader, shelf));
     model.add(new Multi(SALE, List.of(reader, book, shelf)));
-    final Binary toHidden = model.add(new Binary(TO_HIDDEN, AggregationKind.NONE, reader, hidden));
+    model.add(new Binary(TO_HIDDEN, AggregationKind.NONE, reader, hidden));
     model.add(new Binary(FROM_HIDDEN, AggregationKind.NONE, hidden, reader));
-    final Binary loop = model.add(new Binary(LOOP, AggregationKind.NONE, reader, reader));
+    model.add(new Binary(LOOP, AggregationKind.NONE, reader, reader));
     model.add(new Multi(PLACED, List.of(reader, book, hidden)));
     model.add(new Multi(INVISIBLE, List.of(hidden, ghost, phantom)));
-    model.add(new AssociationClass(ORPHAN_CLASS, "Orphan", toHidden));
-    model.add(new AssociationClass(HIDDEN_CLASS, "Secret", loop));
+    model.add(new AssociationClass(ORPHAN_CLASS, "Orphan", reader, hidden));
+    model.add(new AssociationClass(HIDDEN_CLASS, "Secret", reader, reader));
   }
 
   /**
@@ -179,7 +185,8 @@ final class ClassDiagramFiguresTest {
     diagram.putMulti(INVISIBLE, new MultiLayout(Rectangle.EMPTY, COLOR, Map.of()));
     diagram.putMulti(OWNS, new MultiLayout(Rectangle.EMPTY, COLOR, Map.of()));
     for (final int id : new int[] {LOAN, ORPHAN_CLASS, HIDDEN_CLASS, OWNS, GENERALIZATION, INNER, DEPENDENCY,
-                                   TO_HIDDEN, FROM_HIDDEN, LOOP, READER, SALE}) {
+                                   TO_HIDDEN, FROM_HIDDEN, LOOP, READER, SALE, -LOAN, -ORPHAN_CLASS,
+                                   -HIDDEN_CLASS}) {
       diagram.putEdge(id, EdgeLayout.of(COLOR));
     }
     final EdgeLayout route = EdgeLayout.of(COLOR);
@@ -209,7 +216,8 @@ final class ClassDiagramFiguresTest {
     final ClassDiagramFigures figures = figures();
     assertAll(
         () -> assertEquals(Set.of(READER, BOOK, SHELF, LOAN, ORPHAN_CLASS), figures.entities().keySet()),
-        () -> assertEquals(Set.of(OWNS, LOAN, GENERALIZATION, INNER, DEPENDENCY, LOOP), figures.links().keySet()),
+        () -> assertEquals(Set.of(OWNS, LOAN, -LOAN, GENERALIZATION, INNER, DEPENDENCY, LOOP),
+                           figures.links().keySet()),
         () -> assertEquals(Set.of(SALE, PLACED, INVISIBLE), figures.diamonds().keySet()));
   }
 
@@ -247,7 +255,12 @@ final class ClassDiagramFiguresTest {
   @DisplayName("Figures: the line of an association class goes from the middle of its association")
   void testAssociationClass() {
     final ClassDiagramFigures figures = figures();
-    assertEquals(LinkFigure.middle(figures.links().get(OWNS).points()), figures.links().get(LOAN).points().getFirst());
+    assertAll(
+        () -> assertEquals(LinkFigure.middle(figures.links().get(LOAN).points()),
+                           figures.links().get(Diagram.classLineKey(LOAN)).points().getFirst()),
+        () -> assertTrue(figures.links().get(LOAN).labels().stream()
+                             .noneMatch(label -> label.kind() == LinkFigure.LabelKind.NAME),
+                         "the association class has one name"));
   }
 
   /**
@@ -260,10 +273,10 @@ final class ClassDiagramFiguresTest {
     final Project project = new Project("Library");
     model(project.getModel());
     final Diagram diagram = diagram();
-    diagram.putEdge(LOAN, EdgeLayout.of(COLOR).withPoints(List.of(new Point(ON_LINK_X, STEP),
+    diagram.putEdge(-LOAN, EdgeLayout.of(COLOR).withPoints(List.of(new Point(ON_LINK_X, STEP),
                                                                  new Point(STEP + WIDTH / 2, STEP))));
     final ClassDiagramFigures figures = ClassDiagramFigures.layout(project, diagram, STYLE, MEASURER);
-    assertEquals(new Point(ON_LINK_X, LINK_Y), figures.links().get(LOAN).points().getFirst());
+    assertEquals(new Point(ON_LINK_X, LINK_Y), figures.links().get(-LOAN).points().getFirst());
   }
 
   /**
@@ -316,7 +329,7 @@ final class ClassDiagramFiguresTest {
   @DisplayName("Figures: the hit test finds the figure drawn last at a point")
   void testHit() {
     final ClassDiagramFigures figures = figures();
-    final EntityFigure reader = figures.entities().get(READER);
+    final ClassifierFigure reader = figures.entities().get(READER);
     final LinkFigure.Label name = figures.links().get(OWNS).labels().getFirst();
     assertAll(
         () -> assertEquals(Optional.of(new ClassDiagramFigures.NoteHit(0)),
@@ -357,8 +370,8 @@ final class ClassDiagramFiguresTest {
   @Test
   @DisplayName("Notation: composition a filled diamond at the aggregate (first end), aggregation a hollow one")
   void testAssociationEnds() {
-    final ClassEntity first = new ClassEntity(READER, "Reader");
-    final ClassEntity second = new ClassEntity(BOOK, "Book");
+    final UmlClass first = new UmlClass(READER, "Reader");
+    final UmlClass second = new UmlClass(BOOK, "Book");
     final Binary binary = new Binary(OWNS, AggregationKind.COMPOSITION, first, second);
     final Ends[] composition = ClassDiagramFigures.endsOf(binary);
     binary.setNavigation(Navigation.FIRST_TO_SECOND);
@@ -387,16 +400,20 @@ final class ClassDiagramFiguresTest {
   @Test
   @DisplayName("Notation: generalization a triangle at the parent, inner class an anchor, dependency an arrow")
   void testOtherEnds() {
-    final ClassEntity child = new ClassEntity(READER, "Reader");
-    final ClassEntity parent = new ClassEntity(BOOK, "Book");
-    final ClassEntity third = new ClassEntity(SHELF, "Shelf");
+    final UmlClass child = new UmlClass(READER, "Reader");
+    final UmlClass parent = new UmlClass(BOOK, "Book");
+    final UmlClass third = new UmlClass(SHELF, "Shelf");
     assertAll(
         () -> assertArrayEquals(new Ends[] {Ends.NONE, Ends.TRIANGLE},
-                                ClassDiagramFigures.endsOf(new Inheritance(GENERALIZATION, child, parent))),
+                                ClassDiagramFigures.endsOf(new Generalization(GENERALIZATION, child, parent))),
         () -> assertArrayEquals(new Ends[] {Ends.NONE, Ends.ANCHOR},
-                                ClassDiagramFigures.endsOf(new InnerClass(INNER, child, parent))),
+                                ClassDiagramFigures.endsOf(new Nesting(INNER, child, parent))),
         () -> assertArrayEquals(new Ends[] {Ends.NONE, Ends.ARROW},
                                 ClassDiagramFigures.endsOf(new Dependency(DEPENDENCY, child, parent))),
+        () -> assertArrayEquals(new Ends[] {Ends.NONE, Ends.TRIANGLE},
+                                ClassDiagramFigures.endsOf(Dependency.of(DEPENDENCY, child, parent, "realize"))),
+        () -> assertArrayEquals(new Ends[] {Ends.NONE, Ends.ARROW},
+                                ClassDiagramFigures.endsOf(Dependency.of(DEPENDENCY, child, parent, "substitute"))),
         () -> assertArrayEquals(new Ends[] {Ends.NONE, Ends.NONE},
                                 ClassDiagramFigures.endsOf(new Multi(SALE, List.of(child, parent, third)))));
   }
@@ -408,19 +425,19 @@ final class ClassDiagramFiguresTest {
   @Test
   @DisplayName("Notation: a realization (class towards an interface) is dashed, a generalization solid")
   void testRealization() {
-    final ClassEntity type = new ClassEntity(READER, "Reader");
-    final ClassEntity parent = new ClassEntity(BOOK, "Book");
-    final ch.heig.sipa.slyum.model.uml.InterfaceEntity contract =
-        new ch.heig.sipa.slyum.model.uml.InterfaceEntity(SHELF, "Contract");
-    final ch.heig.sipa.slyum.model.uml.InterfaceEntity general =
-        new ch.heig.sipa.slyum.model.uml.InterfaceEntity(HIDDEN, "General");
+    final UmlClass type = new UmlClass(READER, "Reader");
+    final UmlClass parent = new UmlClass(BOOK, "Book");
+    final Interface contract =
+        new Interface(SHELF, "Contract");
+    final Interface general =
+        new Interface(HIDDEN, "General");
     assertAll(
         () -> assertEquals(LineStyle.LONG_DASHED,
-                           ClassDiagramFigures.styleOf(new Inheritance(GENERALIZATION, type, contract))),
+                           ClassDiagramFigures.styleOf(new InterfaceRealization(GENERALIZATION, type, contract))),
         () -> assertEquals(LineStyle.SOLID,
-                           ClassDiagramFigures.styleOf(new Inheritance(GENERALIZATION, type, parent))),
+                           ClassDiagramFigures.styleOf(new Generalization(GENERALIZATION, type, parent))),
         () -> assertEquals(LineStyle.SOLID,
-                           ClassDiagramFigures.styleOf(new Inheritance(GENERALIZATION, contract, general))),
+                           ClassDiagramFigures.styleOf(new Generalization(GENERALIZATION, contract, general))),
         () -> assertEquals(LineStyle.LONG_DASHED,
                            ClassDiagramFigures.styleOf(new Dependency(DEPENDENCY, type, parent))),
         () -> assertEquals(LineStyle.SOLID,
@@ -434,21 +451,21 @@ final class ClassDiagramFiguresTest {
   @Test
   @DisplayName("Notation: an association shows its name, roles and multiplicities, a dependency its label")
   void testTexts() {
-    final ClassEntity first = new ClassEntity(READER, "Reader");
-    final ClassEntity second = new ClassEntity(BOOK, "Book");
+    final UmlClass first = new UmlClass(READER, "Reader");
+    final UmlClass second = new UmlClass(BOOK, "Book");
     final Binary binary = new Binary(OWNS, AggregationKind.NONE, first, second);
     binary.setName("borrows");
     binary.getFirst().setName("reader");
-    binary.getRoles().getLast().setMultiplicity(Multiplicity.ZERO_OR_MORE);
+    binary.getMemberEnds().getLast().setMultiplicity(Multiplicity.ZERO_OR_MORE);
     final LinkFigure.Texts texts = ClassDiagramFigures.texts(binary);
     assertAll(
         () -> assertEquals("borrows", texts.name()),
-        () -> assertEquals(List.of(binary.getFirst().toText(), ""), texts.roles()),
+        () -> assertEquals(List.of(binary.getFirst().toEndText(), ""), texts.roles()),
         () -> assertEquals(List.of("1", Multiplicity.ZERO_OR_MORE.toString()), texts.multiplicities()),
-        () -> assertEquals(new LinkFigure.Texts("use", List.of(), List.of(), true),
-                           ClassDiagramFigures.texts(new Dependency(DEPENDENCY, first, second))),
+        () -> assertEquals(new LinkFigure.Texts("«use»", List.of(), List.of(), true),
+                           ClassDiagramFigures.texts(new Usage(DEPENDENCY, first, second))),
         () -> assertEquals(LinkFigure.Texts.NONE,
-                           ClassDiagramFigures.texts(new Inheritance(GENERALIZATION, first, second))));
+                           ClassDiagramFigures.texts(new Generalization(GENERALIZATION, first, second))));
   }
 
   /**
@@ -471,16 +488,14 @@ final class ClassDiagramFiguresTest {
    *
    * @return the figures.
    */
-  private static ClassDiagramFigures crossing(final java.util.function.BiFunction<ClassEntity, ClassEntity,
-                                                  ch.heig.sipa.slyum.model.uml.Relation> first,
-                                              final java.util.function.BiFunction<ClassEntity, ClassEntity,
-                                                  ch.heig.sipa.slyum.model.uml.Relation> second) {
+  private static ClassDiagramFigures crossing(final BiFunction<UmlClass, UmlClass, Relationship> first,
+                                              final BiFunction<UmlClass, UmlClass, Relationship> second) {
     final Project project = new Project("Crossing");
-    final ClassModel model = project.getModel();
-    final ClassEntity topLeft = model.add(new ClassEntity(READER, "TopLeft"));
-    final ClassEntity topRight = model.add(new ClassEntity(BOOK, "TopRight"));
-    final ClassEntity bottomLeft = model.add(new ClassEntity(SHELF, "BottomLeft"));
-    final ClassEntity bottomRight = model.add(new ClassEntity(HIDDEN, "BottomRight"));
+    final UmlModel model = project.getModel();
+    final UmlClass topLeft = model.add(new UmlClass(READER, "TopLeft"));
+    final UmlClass topRight = model.add(new UmlClass(BOOK, "TopRight"));
+    final UmlClass bottomLeft = model.add(new UmlClass(SHELF, "BottomLeft"));
+    final UmlClass bottomRight = model.add(new UmlClass(HIDDEN, "BottomRight"));
     model.add(first.apply(topLeft, bottomRight));
     model.add(second.apply(topRight, bottomLeft));
     final Diagram diagram = new Diagram("Crossing");
@@ -520,11 +535,11 @@ final class ClassDiagramFiguresTest {
   @Test
   @DisplayName("Crossings: a generalization does not jump over a generalization")
   void testInheritanceJump() {
-    final ClassDiagramFigures generalizations = crossing((from, to) -> new Inheritance(OWNS, from, to),
-                                                         (from, to) -> new Inheritance(GENERALIZATION, from, to));
+    final ClassDiagramFigures generalizations = crossing((from, to) -> new Generalization(OWNS, from, to),
+                                                         (from, to) -> new Generalization(GENERALIZATION, from, to));
     final ClassDiagramFigures overAssociation = crossing(
         (from, to) -> new Binary(OWNS, AggregationKind.NONE, from, to),
-        (from, to) -> new Inheritance(GENERALIZATION, from, to));
+        (from, to) -> new Generalization(GENERALIZATION, from, to));
     final LinkFigure under = generalizations.links().get(GENERALIZATION);
     final LinkFigure over = overAssociation.links().get(GENERALIZATION);
     assertAll(() -> assertEquals(under.points(), under.line()),

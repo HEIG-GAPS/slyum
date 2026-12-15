@@ -8,11 +8,11 @@ import ch.heig.sipa.slyum.model.project.Note;
 import ch.heig.sipa.slyum.model.project.Project;
 import ch.heig.sipa.slyum.model.uml.AggregationKind;
 import ch.heig.sipa.slyum.model.uml.Binary;
-import ch.heig.sipa.slyum.model.uml.ClassEntity;
-import ch.heig.sipa.slyum.model.uml.ClassModel;
-import ch.heig.sipa.slyum.model.uml.Entity;
-import ch.heig.sipa.slyum.model.uml.Relation;
-import ch.heig.sipa.slyum.model.uml.UmlElement;
+import ch.heig.sipa.slyum.model.uml.UmlClass;
+import ch.heig.sipa.slyum.model.uml.UmlModel;
+import ch.heig.sipa.slyum.model.uml.Classifier;
+import ch.heig.sipa.slyum.model.uml.Relationship;
+import ch.heig.sipa.slyum.model.uml.Element;
 import javafx.scene.Scene;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
@@ -85,9 +85,9 @@ final class ProjectTreeTest {
   private static Project project() {
     final Project project = new Project("");
     project.addDiagram(new Diagram("Main"));
-    final ClassModel model = project.getModel();
-    final ClassEntity b = new ClassEntity(model.nextId(), "B");
-    final ClassEntity a = new ClassEntity(model.nextId(), "A");
+    final UmlModel model = project.getModel();
+    final UmlClass b = new UmlClass(model.nextId(), "B");
+    final UmlClass a = new UmlClass(model.nextId(), "A");
     model.add(b);
     model.add(a);
     model.add(new Binary(model.nextId(), AggregationKind.NONE, a, b));
@@ -153,7 +153,7 @@ final class ProjectTreeTest {
     assertAll(
         () -> assertEquals(List.of(project.getDiagrams().getFirst(), project.getDiagrams().getFirst()), opened),
         () -> assertEquals(List.of(project.getDiagrams().getFirst()), actions.renamed()),
-        () -> assertEquals(List.of("A"), revealed.stream().map(element -> ((UmlElement) element).getName()).toList()));
+        () -> assertEquals(List.of("A"), revealed.stream().map(element -> ((Element) element).getName()).toList()));
   }
 
   /**
@@ -207,7 +207,7 @@ final class ProjectTreeTest {
                            menu.getItems().stream().map(item -> item.getText().replace("_", "")).toList()),
         () -> assertEquals("New diagram", groupCell.getContextMenu().getItems().getFirst().getText().replace("_", "")),
         () -> assertTrue(cells.stream().filter(cell -> !(cell.getItem() instanceof Diagram))
-                              .filter(cell -> !(cell.getItem() instanceof Entity || cell.getItem() instanceof Note))
+                              .filter(cell -> !(cell.getItem() instanceof Classifier || cell.getItem() instanceof Note))
                               .filter(cell -> cell != groupCell)
                               .allMatch(cell -> cell.getContextMenu() == null)));
   }
@@ -229,14 +229,14 @@ final class ProjectTreeTest {
     WaitForAsyncUtils.waitForFxEvents();
     final List<TreeCell<?>> cells = robot.lookup(".tree-cell").queryAllAs(TreeCell.class).stream()
                                          .<TreeCell<?>>map(cell -> cell).toList();
-    final List<TreeCell<?>> addable = cells.stream().filter(cell -> cell.getItem() instanceof Entity
+    final List<TreeCell<?>> addable = cells.stream().filter(cell -> cell.getItem() instanceof Classifier
                                                                     || cell.getItem() instanceof Note).toList();
     robot.interact(() -> addable.forEach(cell -> cell.getContextMenu().getItems().getFirst().fire()));
     assertAll(
-        () -> assertEquals(project.getModel().getEntities().size() + project.getNotes().size(), added.size()),
-        () -> assertTrue(added.containsAll(project.getModel().getEntities())),
+        () -> assertEquals(project.getModel().getClassifiers().size() + project.getNotes().size(), added.size()),
+        () -> assertTrue(added.containsAll(project.getModel().getClassifiers())),
         () -> assertTrue(added.containsAll(project.getNotes())),
-        () -> assertTrue(cells.stream().filter(cell -> cell.getItem() instanceof Relation)
+        () -> assertTrue(cells.stream().filter(cell -> cell.getItem() instanceof Relationship)
                               .allMatch(cell -> cell.getContextMenu() == null)),
         () -> assertEquals("Add to the current diagram",
                            addable.getFirst().getContextMenu().getItems().getFirst().getText()));
@@ -264,7 +264,7 @@ final class ProjectTreeTest {
         () -> assertTrue(tag.getStyleClass().contains("diagram-type")),
         () -> assertEquals("Main, class diagram, UML", main.getAccessibleText()),
         () -> assertTrue(cells.stream().filter(cell -> cell != main)
-                              .filter(cell -> !(cell.getItem() instanceof UmlElement || cell.getItem() instanceof Note))
+                              .filter(cell -> !(cell.getItem() instanceof Element || cell.getItem() instanceof Note))
                               .allMatch(cell -> cell.getGraphic() == null && cell.getAccessibleText() == null)));
   }
 
@@ -321,7 +321,7 @@ final class ProjectTreeTest {
     });
     WaitForAsyncUtils.waitForFxEvents();
     final List<TreeCell<?>> cells = robot.lookup(".tree-cell").queryAllAs(TreeCell.class).stream()
-                                         .filter(cell -> cell.getItem() instanceof UmlElement
+                                         .filter(cell -> cell.getItem() instanceof Element
                                                          || cell.getItem() instanceof Note)
                                          .<TreeCell<?>>map(cell -> cell).toList();
     assertAll(

@@ -1,5 +1,7 @@
 package ch.heig.sipa.slyum.model.uml;
 
+import java.util.List;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -54,6 +56,21 @@ final class NamesTest {
         () -> assertEquals("first_name", Names.sanitize("  first   name ")),
         () -> assertEquals("a_b_c", Names.sanitize("a\tb\nc")),
         () -> assertEquals("name", Names.sanitize("name")));
+  }
+
+  /**
+   * A list of names is checked name by name; a list of free texts is stripped, without blank text.
+   */
+  @Test
+  @DisplayName("Names: a list of names is checked, a list of texts stripped and without blank text")
+  void testLists() {
+    final List<String> spaced = List.of("a", "b c");
+    final List<String> blank = List.of("ok", "\t");
+    assertAll(
+        () -> assertEquals(List.of("a", "b"), Names.checkAll(List.of("a", "b"))),
+        () -> assertThrows(ModelException.class, () -> Names.checkAll(spaced)),
+        () -> assertEquals(List.of("x > 0"), Names.texts(List.of(" x > 0 "))),
+        () -> assertThrows(IllegalArgumentException.class, () -> Names.texts(blank)));
   }
 
 }

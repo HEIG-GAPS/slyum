@@ -2,7 +2,7 @@ package ch.heig.sipa.slyum.app;
 
 import ch.heig.sipa.slyum.model.project.Diagram;
 import ch.heig.sipa.slyum.model.project.Project;
-import ch.heig.sipa.slyum.model.uml.ClassEntity;
+import ch.heig.sipa.slyum.model.uml.UmlClass;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -53,16 +53,16 @@ final class SessionTest {
     session.onState(states::incrementAndGet);
     session.recordAction(ADD);
     final boolean unchanged = session.history().canUndo();
-    project.getModel().add(new ClassEntity(project.getModel().nextId(), "Book"));
+    project.getModel().add(new UmlClass(project.getModel().nextId(), "Book"));
     session.recordAction(ADD);
     session.undo();
-    final int undone = session.project().getModel().getEntities().size();
+    final int undone = session.project().getModel().getClassifiers().size();
     session.redo();
     session.redo();
     assertAll(
         () -> assertFalse(unchanged),
         () -> assertEquals(0, undone),
-        () -> assertEquals(1, session.project().getModel().getEntities().size()),
+        () -> assertEquals(1, session.project().getModel().getClassifiers().size()),
         () -> assertNotSame(project, session.project()),
         () -> assertEquals(2, replaced.size()),
         () -> assertEquals(2 + 2, states.get()),
