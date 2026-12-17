@@ -640,4 +640,90 @@ final class SelectionActionsTest {
         () -> assertThrows(NullPointerException.class, () -> actions.setOverridesChooser(null)));
   }
 
+  /**
+   * The selection copied is shown by another diagram of the project, the same elements and the same note, selected;
+   * pasted where they are shown already, they are only selected; copying nothing keeps the previous copy.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Copy and paste: another diagram shows the same elements and note, nothing is added to the model")
+  void testCopyPaste(final FxRobot robot) {
+    final Project project = twoClasses();
+    final List<Classifier> classes = List.copyOf(project.getModel().getClassifiers());
+    link(project, new Dependency(project.getModel().nextId(), classes.getFirst(), classes.getLast()));
+    final int elements = project.getModel().getElements().size();
+    final Diagram diagram = project.getDiagrams().getFirst();
+    diagram.addNote(new Note(project.nextId(), "Why", new Rectangle(0, 0, 1, 1), Rgb.WHITE, List.of()));
+    final Diagram other = new Diagram("Other");
+    final DiagramClipboard clipboard = new DiagramClipboard();
+    final DiagramView view = show(robot, project);
+    final List<Integer> selected = new ArrayList<>();
+    robot.interact(() -> {
+      view.actions().setClipboard(clipboard);
+      view.actions().paste();
+      view.selectAll();
+      view.actions().copySelection();
+      view.selection().clear();
+      view.actions().copySelection();
+      view.actions().paste();
+      selected.add(view.selection().size());
+    });
+    final List<String> before = List.copyOf(recorded);
+    robot.interact(() -> {
+      project.addDiagram(other);
+      project.moveDiagram(other, 0);
+    });
+    final DiagramView second = show(robot, project);
+    robot.interact(() -> {
+      second.actions().setClipboard(clipboard);
+      second.actions().paste();
+      selected.add(second.selection().size());
+      second.selection().clear();
+      second.selection().add(Selected.note(0));
+      second.actions().copySelection();
+      clipboard.clear();
+      second.actions().paste();
+    });
+    assertAll(
+        () -> assertEquals(List.of(2 * 2, 2 * 2), selected, "two classes, the dependency and the note"),
+        () -> assertEquals(List.of(), before),
+        () -> assertEquals(List.of("action.paste"), recorded),
+        () -> assertEquals(elements, project.getModel().getElements().size()),
+        () -> assertEquals(diagram.getNodes(), other.getNodes()),
+        () -> assertEquals(diagram.getEdges().keySet(), other.getEdges().keySet()),
+        () -> assertEquals(1, project.getNotes().size()));
+  }
+
+  /**
+   * A hidden relation is shown again by adding it to the diagram; without its classifiers, the view explains why it
+   * stays hidden.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Add to diagram: a hidden relation is shown again, refused with an explanation without its ends")
+  void testHiddenRelation(final FxRobot robot) {
+    final Project project = twoClasses();
+    final List<Classifier> classes = List.copyOf(project.getModel().getClassifiers());
+    final Dependency uses = link(project, new Dependency(project.getModel().nextId(), classes.getFirst(),
+                                                         classes.getLast()));
+    final Diagram diagram = project.getDiagrams().getFirst();
+    final DiagramView view = show(robot, project);
+    final List<Boolean> shown = new ArrayList<>();
+    robot.interact(() -> {
+      diagram.hide(uses.getId());
+      view.addExisting(uses);
+      shown.add(diagram.shows(uses.getId()));
+      diagram.hide(classes.getFirst().getId());
+      diagram.hide(uses.getId());
+      view.addExisting(uses);
+      shown.add(diagram.shows(uses.getId()));
+    });
+    assertAll(
+        () -> assertEquals(List.of(true, false), shown),
+        () -> assertEquals(List.of(ValidationError.RELATION_ENDS_HIDDEN),
+                           refusals.stream().map(ModelException::getError).toList()));
+  }
+
 }

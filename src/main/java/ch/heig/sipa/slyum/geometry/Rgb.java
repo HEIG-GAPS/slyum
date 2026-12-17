@@ -18,7 +18,7 @@ import java.util.Locale;
  * @param blue the blue channel, 0 to 255.
  * @param alpha the opacity, 0 (transparent) to 255 (opaque).
  */
-public record Rgb(int red, int green, int blue, int alpha) {
+public record Rgb(int red, int green, int blue, int alpha) implements Comparable<Rgb> {
 
   /** The largest value of a channel. */
   public static final int MAX = 255;
@@ -79,6 +79,19 @@ public record Rgb(int red, int green, int blue, int alpha) {
     if (isOut(red) || isOut(green) || isOut(blue) || isOut(alpha)) {
       throw new IllegalArgumentException("A channel of a colour must be between 0 and 255.");
     }
+  }
+
+  /**
+   * Compares two colours by their integer ARGB, unsigned: an order consistent with {@code equals}, without meaning for
+   * the eye, which lets the maps keyed by a colour stay fast when their keys collide.
+   *
+   * @param other the other colour.
+   *
+   * @return a negative number, zero or a positive number if this colour is before, equal to or after the other one.
+   */
+  @Override
+  public int compareTo(final Rgb other) {
+    return Integer.compareUnsigned(argb(), other.argb());
   }
 
   /**

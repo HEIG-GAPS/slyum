@@ -119,6 +119,9 @@ public enum ValidationError {
    * An element is added twice to the model, two elements have the same identifier, or a classifier would be twice an
    * end of a multi-association.
    */
-  DUPLICATE_ELEMENT
+  DUPLICATE_ELEMENT,
+
+  /** A diagram would show a relation without all its classifiers. */
+  RELATION_ENDS_HIDDEN
 
 }

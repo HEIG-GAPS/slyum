@@ -17,11 +17,13 @@ import ch.heig.sipa.slyum.model.uml.UmlClass;
 import ch.heig.sipa.slyum.model.uml.UmlModel;
 import ch.heig.sipa.slyum.model.uml.Classifier;
 import ch.heig.sipa.slyum.model.uml.ClassifierDisplay;
+import ch.heig.sipa.slyum.model.uml.Generalization;
 import ch.heig.sipa.slyum.model.uml.Interface;
 import ch.heig.sipa.slyum.model.uml.Multi;
 import ch.heig.sipa.slyum.model.uml.Multiplicity;
 import ch.heig.sipa.slyum.model.uml.Type;
 import ch.heig.sipa.slyum.model.uml.Element;
+import ch.heig.sipa.slyum.model.uml.ValidationError;
 import ch.heig.sipa.slyum.render.uml.ClassDiagramFigures;
 import ch.heig.sipa.slyum.render.uml.DiagramStyle;
 import ch.heig.sipa.slyum.render.uml.ClassifierFigure;
@@ -1328,6 +1330,159 @@ final class DiagramViewGesturesTest {
         () -> assertTrue(canvas.getHeight() <= view.getViewportBounds().getHeight()),
         () -> assertTrue(canvas.getLayoutX() > 0),
         () -> assertEquals(List.of(Selected.element(far.getId())), view.selection()));
+  }
+
+  // *******************************************************************************************************************
+  // Ends of the relations
+  // *******************************************************************************************************************
+
+  /**
+   * Returns the end of a link drawn.
+   *
+   * @param view the view.
+   * @param id the identifier of the link.
+   *
+   * @return the last point of its route.
+   */
+  private static Point lastOf(final DiagramView view, final int id) {
+    return view.figures().links().get(id).points().getLast();
+  }
+
+  /**
+   * An end of a selected association dropped on another class attaches the association to it, its straight route
+   * following; dropped on the class of the other end, it makes a loop; dropped back on a class, the route is straight
+   * again (issue 127 of GitLab).
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Relation moved: an end dropped on another class attaches the association to it, its route straight")
+  void testMoveEnd(final FxRobot robot) {
+    final Project project = twoClasses();
+    final UmlModel model = project.getModel();
+    final Classifier a = model.getClassifiers().getFirst();
+    final Classifier b = model.getClassifiers().getLast();
+    final Binary association = association(project, EdgeLayout.of(Rgb.BLACK));
+    final int id = association.getId();
+    final Classifier c = place(project, project.getDiagrams().getFirst(), new UmlClass(model.nextId(), "C"), RIGHT,
+                               EMPTY);
+    final DiagramView view = show(robot, project);
+    robot.interact(() -> view.reveal(id));
+    final List<List<Classifier>> ends = new ArrayList<>();
+    final List<Integer> sizes = new ArrayList<>();
+    for (final Classifier target : List.of(c, a, b)) {
+      drag(robot, view, lastOf(view, id), center(view, target));
+      ends.add(association.getClassifiers());
+      sizes.add(view.diagram().edge(id).orElseThrow().points().size());
+    }
+    drag(robot, view, view.figures().links().get(id).points().getFirst(), center(view, c));
+    assertAll(
+        () -> assertEquals(List.of(List.of(a, c), List.of(a, a), List.of(a, b)), ends),
+        () -> assertEquals(List.of(0, 0, 0), sizes, "placed automatically"),
+        () -> assertEquals(List.of(c, b), association.getClassifiers()),
+        () -> assertEquals(Collections.nCopies(2 + 2, "action.move.end"), recorded));
+  }
+
+  /**
+   * An end of a route with bends dropped on another class keeps the bends; dropped on the class it is on, or a bend
+   * dropped on a class, changes the route only.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Relation moved: the bends are kept; a bend, or an end dropped on its own class, moves the route only")
+  void testMoveEndBent(final FxRobot robot) {
+    final Project project = twoClasses();
+    final UmlModel model = project.getModel();
+    final Classifier a = model.getClassifiers().getFirst();
+    final Classifier b = model.getClassifiers().getLast();
+    final Point bend = new Point(LEFT + DRAG, EMPTY / 2);
+    final Binary association = association(project, EdgeLayout.of(Rgb.BLACK).withPoints(
+        List.of(new Point(LEFT + DRAG, TOP), bend, new Point(RIGHT, TOP + DRAG))));
+    final int id = association.getId();
+    final Classifier c = place(project, project.getDiagrams().getFirst(), new UmlClass(model.nextId(), "C"), RIGHT,
+                               EMPTY);
+    final DiagramView view = show(robot, project);
+    robot.interact(() -> view.reveal(id));
+    drag(robot, view, lastOf(view, id), center(view, b));
+    final List<Classifier> same = association.getClassifiers();
+    drag(robot, view, lastOf(view, id), center(view, c));
+    final List<Point> route = view.diagram().edge(id).orElseThrow().points();
+    drag(robot, view, route.get(1), center(view, b));
+    final List<Classifier> bendMoved = association.getClassifiers();
+    drag(robot, view, lastOf(view, id), center(view, a));
+    assertAll(
+        () -> assertEquals(List.of(a, b), same),
+        () -> assertEquals(List.of(a, c), bendMoved),
+        () -> assertEquals(List.of(a, a), association.getClassifiers()),
+        () -> assertEquals(List.of(), view.diagram().edge(id).orElseThrow().points(), "a loop, placed automatically"),
+        () -> assertEquals(ONE_BEND, route.size()),
+        () -> assertEquals(bend.y(), route.get(1).y(), DRAG),
+        () -> assertEquals(List.of("action.bend", "action.move.end", "action.bend", "action.move.end"), recorded));
+  }
+
+  /**
+   * An end dropped on a classifier that the rules of the relation refuse puts the route back, explains the refusal and
+   * records nothing; the line of a note is not attached to another classifier.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Relation moved: a refused end puts the route back and explains why; the line of a note is not moved")
+  void testMoveEndRefused(final FxRobot robot) {
+    final Project project = twoClasses();
+    final UmlModel model = project.getModel();
+    final Diagram diagram = project.getDiagrams().getFirst();
+    final Classifier contract = place(project, diagram, new Interface(model.nextId(), "I"), RIGHT, EMPTY);
+    final UmlClass a = (UmlClass) model.getClassifiers().getFirst();
+    final UmlClass b = (UmlClass) model.getClassifiers().get(1);
+    final Generalization generalization = model.add(new Generalization(model.nextId(), a, b));
+    diagram.putEdge(generalization.getId(), EdgeLayout.of(Rgb.BLACK));
+    note(diagram, new Rectangle(LEFT, EMPTY, DRAG, DRAG), a.getId());
+    final DiagramView view = show(robot, project);
+    final List<ValidationError> refusals = new ArrayList<>();
+    robot.interact(() -> {
+      view.setOnRefused(refusal -> refusals.add(refusal.getError()));
+      view.reveal(generalization.getId());
+    });
+    drag(robot, view, lastOf(view, generalization.getId()), center(view, contract));
+    final List<String> afterRefusal = List.copyOf(recorded);
+    robot.interact(() -> view.selection().setAll(Selected.noteLine(0, 0)));
+    drag(robot, view, view.lineOf(Selected.noteLine(0, 0)).orElseThrow().points().getLast(), center(view, b));
+    assertAll(
+        () -> assertEquals(List.of(ValidationError.CLASS_INHERITS_INTERFACE), refusals),
+        () -> assertEquals(List.of(a, b), generalization.getClassifiers()),
+        () -> assertEquals(EdgeLayout.of(Rgb.BLACK), diagram.edge(generalization.getId()).orElseThrow()),
+        () -> assertEquals(List.of(), afterRefusal),
+        () -> assertEquals(a.getId(), diagram.getNotes().getFirst().links().getFirst().elementId()));
+  }
+
+  /**
+   * Revealing a relation outside of the visible part of the diagram scrolls to the middle of its route, as for a
+   * classifier (issue 127 of GitLab).
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Tree: a relation selected is brought into view, as a classifier")
+  void testRevealRelation(final FxRobot robot) {
+    final Project project = twoClasses();
+    final UmlModel model = project.getModel();
+    final Diagram diagram = project.getDiagrams().getFirst();
+    final Classifier far = place(project, diagram, new UmlClass(model.nextId(), "C"), WINDOW * 2, WINDOW * 2);
+    final Classifier farther = place(project, diagram, new UmlClass(model.nextId(), "D"), WINDOW * 2,
+                                     WINDOW * ONE_BEND);
+    final Binary relation = model.add(new Binary(model.nextId(), AggregationKind.NONE, far, farther));
+    diagram.putEdge(relation.getId(), EdgeLayout.of(Rgb.BLACK));
+    final DiagramView view = show(robot, project);
+    final double before = view.getVvalue();
+    robot.interact(() -> view.reveal(relation.getId()));
+    final Point middle = LinkFigure.middle(view.figures().links().get(relation.getId()).points());
+    final Canvas canvas = view.canvas();
+    assertAll(
+        () -> assertEquals(0, before),
+        () -> assertTrue(new Rectangle(canvas.getLayoutX(), canvas.getLayoutY(), canvas.getWidth(), canvas.getHeight())
+                             .contains(middle)));
   }
 
 }

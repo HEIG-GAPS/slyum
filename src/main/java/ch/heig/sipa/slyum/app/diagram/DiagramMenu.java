@@ -125,8 +125,8 @@ final class DiagramMenu {
   /**
    * Adds the items of an element: the addition of the members of a classifier (attributes and operations of a class
    * or an interface, literals of an enumeration), the compartments shown by a class or an interface, the abstract flag
-   * of a class, the adjustment of its width, the duplication and its arrangement; the reversal of a relation between
-   * two classifiers and the overrides of a generalization; a note attached to the element.
+   * of a class, the adjustment of its width, its copy, its duplication and its arrangement; the reversal of a
+   * relation between two classifiers and the overrides of a generalization; a note attached to the element.
    *
    * @param id the identifier of the element of the first selection.
    * @param element the element of the first selection, or {@code null} for a note or a line.
@@ -149,6 +149,7 @@ final class DiagramMenu {
     }
     if (element instanceof Classifier) {
       menu.getItems().addAll(item("menu.adjust.width", actions::adjustWidth),
+                             item("menu.copy", actions::copySelection),
                              item("menu.duplicate", actions::duplicateSelection), arrange());
     }
     if (element instanceof Relationship relationship && !(relationship instanceof Multi)) {

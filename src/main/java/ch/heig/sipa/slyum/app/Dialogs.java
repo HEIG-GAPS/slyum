@@ -49,6 +49,11 @@ final class Dialogs {
   // Constants
   // *******************************************************************************************************************
 
+  /**
+   * The width of the frame showing the details of an offer, in pixels, at which its texts wrap: without it, the box
+   * would be as wide as their longest paragraph, up to the width of all the screens.
+   */
+  private static final double DETAIL_WIDTH = 480;
   /** The height of the frame showing the details of an offer, in pixels. */
   private static final double DETAIL_HEIGHT = 240;
   /** The suffix of the key of the title of a message box, its header. */
@@ -300,6 +305,7 @@ final class Dialogs {
     frame.getStyleClass().add("details");
     frame.setFitToWidth(true);
     frame.setFocusTraversable(true);
+    frame.setPrefViewportWidth(DETAIL_WIDTH);
     frame.setPrefViewportHeight(DETAIL_HEIGHT);
     final Label heading = new Label(messages.get(key + ".details"));
     heading.getStyleClass().add("section-head");

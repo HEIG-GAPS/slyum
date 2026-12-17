@@ -1,5 +1,6 @@
 package ch.heig.sipa.slyum.app;
 
+import ch.heig.sipa.slyum.app.diagram.DiagramCopy;
 import ch.heig.sipa.slyum.app.diagram.DiagramView;
 import ch.heig.sipa.slyum.model.project.Diagram;
 import ch.heig.sipa.slyum.model.project.DiagramType;
@@ -19,7 +20,7 @@ import java.util.function.Supplier;
 
 /**
  * The commands on the diagrams of the project of a window, run from the Diagram menu, the tree of the project and the
- * tabs (issue 126 of GitLab): adding a diagram, renaming one, deleting one.
+ * tabs (issue 126 of GitLab): adding a diagram, renaming, duplicating or deleting one.
  *
  * <p>A new diagram is named after its type, "Diagramme de classes" for instance, followed by a number when that name
  * is taken ({@link #freeName}). The items of the Diagram menu name the diagram they act on, the one shown, so that the
@@ -168,6 +169,34 @@ final class DiagramCommands implements DiagramActions {
       diagram.setName(name);
       recordAction.accept("action.rename");
     });
+  }
+
+  /**
+   * Duplicates the diagram shown, if any.
+   */
+  void duplicateShown() {
+    view.get().map(DiagramView::diagram).ifPresent(this::duplicate);
+  }
+
+  /**
+   * Duplicates a diagram (issue 127 of GitLab): the copy, named after it ({@link #freeName}) and placed after it,
+   * shows the same elements at the same places ({@link DiagramCopy}), so that its layout evolves without changing the
+   * one of the original; it is opened.
+   *
+   * @param diagram the diagram, of the project of the window.
+   */
+  @Override
+  public void duplicate(final Diagram diagram) {
+    final Project current = project.get();
+    final List<Diagram> diagrams = current.getDiagrams();
+    final Diagram copy = new Diagram(freeName(diagram.getName(), diagrams), diagram.getType(), diagram.getModelId());
+    copy.setVersion(diagram.getVersion());
+    copy.setGridSize(diagram.getGridSize());
+    current.addDiagram(copy);
+    current.moveDiagram(copy, diagrams.indexOf(diagram) + 1);
+    DiagramCopy.all(diagram, copy);
+    recordAction.accept("action.duplicate.diagram");
+    openDiagram.accept(copy);
   }
 
   /**

@@ -1239,8 +1239,8 @@ final class DiagramViewTest {
     assertAll(
         () -> assertEquals(List.of(), nothing),
         () -> assertEquals(List.of("Add an attribute", "Add an operation", "Compartments", "Abstract",
-                                   "Adjust the width", "Duplicate", "Arrange", "New note", "Colour…", "Default colour",
-                                   "Hide from this diagram", "Delete"), items),
+                                   "Adjust the width", "Copy", "Duplicate", "Arrange", "New note", "Colour…",
+                                   "Default colour", "Hide from this diagram", "Delete"), items),
         () -> assertEquals("Add a literal", enumItems.getFirst()),
         () -> assertEquals("- size : int", a.getAttributes().getFirst().toText()),
         () -> assertEquals("grow", a.getOperations().getFirst().getName()),

@@ -5,13 +5,13 @@ import ch.heig.sipa.slyum.geometry.Rgb;
 import ch.heig.sipa.slyum.model.project.Diagram;
 import ch.heig.sipa.slyum.model.project.DiagramType;
 import ch.heig.sipa.slyum.model.project.Note;
+import ch.heig.sipa.slyum.model.project.NodeLayout;
+import ch.heig.sipa.slyum.model.uml.ClassifierDisplay;
 import ch.heig.sipa.slyum.model.project.Project;
 import ch.heig.sipa.slyum.model.uml.AggregationKind;
 import ch.heig.sipa.slyum.model.uml.Binary;
 import ch.heig.sipa.slyum.model.uml.UmlClass;
 import ch.heig.sipa.slyum.model.uml.UmlModel;
-import ch.heig.sipa.slyum.model.uml.Classifier;
-import ch.heig.sipa.slyum.model.uml.Relationship;
 import ch.heig.sipa.slyum.model.uml.Element;
 import javafx.scene.Scene;
 import javafx.scene.control.ContentDisplay;
@@ -34,9 +34,12 @@ import org.testfx.util.WaitForAsyncUtils;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -71,7 +74,8 @@ final class ProjectTreeTest {
    */
   @Start
   void start(final Stage stage) {
-    tree = new ProjectTree(new Messages(Languages.ENGLISH), opened::add, actions, revealed::add, added::add);
+    tree = new ProjectTree(new Messages(Languages.ENGLISH), opened::add, actions, revealed::add, added::add,
+                           added::add);
     stage.setScene(new Scene(tree, SIZE, SIZE));
     stage.show();
   }
@@ -157,9 +161,10 @@ final class ProjectTreeTest {
   }
 
   /**
-   * F2 or the context menu of a diagram renames it, its context menu deletes it, disabled for the last diagram; F2 on
-   * another item does nothing; the group of the diagrams has the context menu that adds one (issue 126 of GitLab); a
-   * classifier or a note has the context menu that adds it to the current diagram, the other groups none.
+   * F2 or the context menu of a diagram renames it, its context menu duplicates or deletes it, the deletion disabled
+   * for the last diagram; F2 on another item does nothing; the group of the diagrams has the context menu that adds one
+   * (issue 126 of GitLab); a classifier or a note has the context menu that adds it to the current diagram, the other
+   * groups none.
    *
    * @param robot the TestFX robot.
    */
@@ -185,8 +190,7 @@ final class ProjectTreeTest {
     final javafx.scene.control.ContextMenu menu = diagramCell.getContextMenu();
     final List<Boolean> disabled = new ArrayList<>();
     robot.interact(() -> {
-      menu.getItems().getFirst().fire();
-      menu.getItems().getLast().fire();
+      menu.getItems().forEach(javafx.scene.control.MenuItem::fire);
       groupCell.getContextMenu().getItems().getFirst().fire();
       actions.setDeletable(false);
       menu.show(diagramCell, 0, 0);
@@ -200,26 +204,27 @@ final class ProjectTreeTest {
     assertAll(
         () -> assertEquals(List.of(project.getDiagrams().getFirst(), project.getDiagrams().getFirst()),
                            actions.renamed()),
+        () -> assertEquals(List.of(project.getDiagrams().getFirst()), actions.duplicated()),
         () -> assertEquals(List.of(project.getDiagrams().getFirst()), actions.deleted()),
         () -> assertEquals(1, actions.added()),
         () -> assertEquals(List.of(true, false), disabled),
-        () -> assertEquals(List.of("Rename the diagram…", "Delete the diagram…"),
+        () -> assertEquals(List.of("Rename the diagram…", "Duplicate the diagram", "Delete the diagram…"),
                            menu.getItems().stream().map(item -> item.getText().replace("_", "")).toList()),
         () -> assertEquals("New diagram", groupCell.getContextMenu().getItems().getFirst().getText().replace("_", "")),
         () -> assertTrue(cells.stream().filter(cell -> !(cell.getItem() instanceof Diagram))
-                              .filter(cell -> !(cell.getItem() instanceof Classifier || cell.getItem() instanceof Note))
+                              .filter(cell -> !(cell.getItem() instanceof Element || cell.getItem() instanceof Note))
                               .filter(cell -> cell != groupCell)
                               .allMatch(cell -> cell.getContextMenu() == null)));
   }
 
   /**
-   * As Slyum 5.x, the context menu of a classifier adds it to the current diagram, and so does the one of a note
-   * (issue #116 of GitHub); a relation has none, it appears by itself with its classifiers (issue 126 of GitLab).
+   * As Slyum 5.x, the context menu of a classifier adds it to the current diagram, and so do the one of a note
+   * (issue #116 of GitHub) and the one of a relation, to show it again once hidden (issue 127 of GitLab).
    *
    * @param robot the TestFX robot.
    */
   @Test
-  @DisplayName("Tree: the context menu of a classifier or a note adds it to the current diagram, a relation has none")
+  @DisplayName("Tree: the context menu of a classifier, a relation or a note adds it to the current diagram")
   void testAddToDiagram(final FxRobot robot) {
     final Project project = project();
     robot.interact(() -> {
@@ -229,15 +234,13 @@ final class ProjectTreeTest {
     WaitForAsyncUtils.waitForFxEvents();
     final List<TreeCell<?>> cells = robot.lookup(".tree-cell").queryAllAs(TreeCell.class).stream()
                                          .<TreeCell<?>>map(cell -> cell).toList();
-    final List<TreeCell<?>> addable = cells.stream().filter(cell -> cell.getItem() instanceof Classifier
+    final List<TreeCell<?>> addable = cells.stream().filter(cell -> cell.getItem() instanceof Element
                                                                     || cell.getItem() instanceof Note).toList();
     robot.interact(() -> addable.forEach(cell -> cell.getContextMenu().getItems().getFirst().fire()));
     assertAll(
-        () -> assertEquals(project.getModel().getClassifiers().size() + project.getNotes().size(), added.size()),
-        () -> assertTrue(added.containsAll(project.getModel().getClassifiers())),
+        () -> assertEquals(project.getModel().getElements().size() + project.getNotes().size(), added.size()),
+        () -> assertTrue(added.containsAll(project.getModel().getElements())),
         () -> assertTrue(added.containsAll(project.getNotes())),
-        () -> assertTrue(cells.stream().filter(cell -> cell.getItem() instanceof Relationship)
-                              .allMatch(cell -> cell.getContextMenu() == null)),
         () -> assertEquals("Add to the current diagram",
                            addable.getFirst().getContextMenu().getItems().getFirst().getText()));
   }
@@ -276,11 +279,11 @@ final class ProjectTreeTest {
   void testDiagramTypeLanguages() {
     final Diagram diagram = new Diagram("Domaine", DiagramType.UML_CLASS);
     final ProjectTree french = new ProjectTree(new Messages(Languages.FRENCH), opened::add, actions,
-                                               revealed::add, added::add);
+                                               revealed::add, added::add, added::add);
     final ProjectTree german = new ProjectTree(new Messages(Languages.GERMAN), opened::add, actions,
-                                               revealed::add, added::add);
+                                               revealed::add, added::add, added::add);
     final ProjectTree italian = new ProjectTree(new Messages(Languages.ITALIAN), opened::add, actions,
-                                                revealed::add, added::add);
+                                                revealed::add, added::add, added::add);
     assertAll(
         () -> assertEquals("[UML · classes]", french.tag(DiagramType.UML_CLASS)),
         () -> assertEquals("Domaine, diagramme de classes, UML", french.accessibleText(diagram)),
@@ -332,6 +335,85 @@ final class ProjectTreeTest {
         () -> assertTrue(cells.stream().anyMatch(cell -> "Unnamed relation, Association"
             .equals(cell.getAccessibleText()))),
         () -> assertTrue(cells.stream().anyMatch(cell -> "Remember, Note".equals(cell.getAccessibleText()))));
+  }
+
+  /**
+   * The elements and the notes that the current diagram does not show are marked, by the state of their cell, their
+   * tooltip and their accessible text (issue 127 of GitLab), apart from those that no diagram shows; without current
+   * diagram, only the latter are.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Tree: the elements and the notes that the current diagram does not show are marked")
+  void testAbsent(final FxRobot robot) {
+    final Project project = project();
+    final Diagram main = project.getDiagrams().getFirst();
+    final Element shown = project.getModel().getClassifiers().getFirst();
+    main.putNode(shown.getId(), new NodeLayout(new Rectangle(0, 0, 1, 1), Rgb.WHITE, ClassifierDisplay.DEFAULT));
+    final Diagram other = project.addDiagram(new Diagram("Other"));
+    other.putNode(project.getModel().getClassifiers().getLast().getId(),
+                  new NodeLayout(new Rectangle(0, 0, 1, 1), Rgb.WHITE, ClassifierDisplay.DEFAULT));
+    main.removeNote(0);
+    robot.interact(() -> {
+      tree.mark(main);
+      tree.show(project);
+      tree.getRoot().getChildren().forEach(group -> group.setExpanded(true));
+      tree.mark(main);
+    });
+    WaitForAsyncUtils.waitForFxEvents();
+    final Set<String> marked = robot.lookup(".tree-cell:absent").queryAllAs(TreeCell.class).stream()
+                                    .map(TreeCell::getAccessibleText).collect(Collectors.toSet());
+    final Set<String> tips = robot.lookup(".tree-cell:absent").queryAllAs(TreeCell.class).stream()
+                                  .map(cell -> cell.getTooltip().getText()).collect(Collectors.toSet());
+    robot.interact(() -> tree.mark(null));
+    WaitForAsyncUtils.waitForFxEvents();
+    final Set<String> orphans = robot.lookup(".tree-cell:orphan").queryAllAs(TreeCell.class).stream()
+                                     .map(TreeCell::getAccessibleText).collect(Collectors.toSet());
+    final Element hidden = project.getModel().getClassifiers().getLast();
+    final boolean before = tree.isOrphan(hidden);
+    robot.interact(() -> {
+      other.hide(hidden.getId());
+      tree.mark(null);
+    });
+    assertAll(
+        () -> assertFalse(before),
+        () -> assertTrue(tree.isOrphan(hidden), "hidden from the last diagram that showed it"),
+        () -> assertEquals(Set.of("A, Class, not shown in the current diagram",
+                                  "Unnamed relation, Association, in no diagram",
+                                  "Remember, Note, in no diagram"), marked),
+        () -> assertEquals(Set.of("Not shown in the current diagram", "In no diagram"), tips),
+        () -> assertEquals(Set.of("Unnamed relation, Association, in no diagram", "Remember, Note, in no diagram"),
+                           orphans),
+        () -> assertTrue(robot.lookup(".tree-cell:absent").queryAll().isEmpty()));
+  }
+
+  /**
+   * Showing the project again keeps the items whose values did not change, and reveals no element; an element added
+   * changes its group only.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Tree: showing the project again keeps the unchanged items and reveals nothing")
+  void testShowAgain(final FxRobot robot) {
+    final Project project = project();
+    final List<TreeItem<Object>> before = new ArrayList<>();
+    robot.interact(() -> {
+      tree.show(project);
+      tree.getRoot().getChildren().forEach(group -> before.addAll(group.getChildren()));
+      tree.getSelectionModel().select(before.get(1));
+      revealed.clear();
+      project.getModel().add(new UmlClass(project.getModel().nextId(), "C"));
+      tree.show(project);
+    });
+    final List<TreeItem<Object>> groups = tree.getRoot().getChildren();
+    assertAll(
+        () -> assertEquals(before.getFirst(), groups.getFirst().getChildren().getFirst()),
+        () -> assertEquals(2 + 1, groups.get(1).getChildren().size()),
+        () -> assertEquals(before.get(2 + 1), groups.get(2).getChildren().getFirst()),
+        () -> assertTrue(revealed.isEmpty()),
+        () -> assertTrue(tree.getSelectionModel().isEmpty()));
   }
 
 }

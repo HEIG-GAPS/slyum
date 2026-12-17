@@ -4,6 +4,39 @@ All notable changes of Slyum are recorded here. The section of a version is the 
 
 ## [Unreleased]
 
+- **Copy and paste**: the classifiers and the notes selected are copied (Ctrl+C) with the relations shown between them
+  and pasted (Ctrl+V) into another diagram of the project, which shows the same elements, never copies of them: the
+  tree of the project does not change.
+
+- **Duplicate a diagram**: the Diagram menu, the tree and the tab of a diagram duplicate it: the copy shows the same
+  elements, and its layout evolves without changing the one of the original.
+
+- **Elements not shown**: the tree of the project dims the elements and the notes that the current diagram does not
+  show, named by a tooltip too; those that no diagram shows are red, and their context menu deletes them from the
+  project.
+
+- **Relation moved**: an end of a selected relation is dragged onto another classifier, framed under the pointer, to
+  attach the relation to it, with its name, its roles and its cardinalities, in every diagram; an end that UML does not
+  allow is refused with its reason. An n-ary association is not concerned.
+
+- **Link of a note**: the tool of the links of the notes attaches a note to an element from the element too, as Slyum 5,
+  and not only from the note.
+
+- **Relation selected in the tree**: the diagram scrolls to it, as for a classifier or a note.
+
+- **Groups of the tree**: the groups of the project tree stay expanded or collapsed as they were left after every
+  change, e.g. hiding a relation or showing it again, instead of going back to their first state.
+
+- **Offer of an update**: its window keeps a reasonable width, in the middle of the application, whatever the length of
+  the notes of the version, instead of spreading over every screen.
+
+- **Colours of the project**: the colours offered again by the Edit menu, the tool bar and the context menu are those
+  that the project uses the most, then the last chosen, so that a project opened again finds its palette; their
+  number, three by default, is chosen in the settings.
+
+- **Hidden relation**: a relation hidden from a diagram is shown again from the tree, by its context menu or by a
+  drag into the diagram; Slyum says so when the diagram does not show its classifiers.
+
 - **Conversion listed**: opening a file of Slyum 5 or a project of a pre-release of Slyum 6 lists the changes that
   UML 2.5.1 asks of its model: a composition made an aggregation, a generalization or a nesting left out, the name of
   an association merged into its association class, a dependency keyword that UML 2.5.1 no longer has, an array of a

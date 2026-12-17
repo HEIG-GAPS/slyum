@@ -5,12 +5,15 @@ import ch.heig.sipa.slyum.app.icons.Icons;
 import ch.heig.sipa.slyum.geometry.Rectangle;
 import ch.heig.sipa.slyum.geometry.Rgb;
 import ch.heig.sipa.slyum.model.project.Diagram;
+import ch.heig.sipa.slyum.model.project.NodeLayout;
 import ch.heig.sipa.slyum.model.project.Note;
+import ch.heig.sipa.slyum.model.project.Project;
 import ch.heig.sipa.slyum.model.uml.AggregationKind;
 import ch.heig.sipa.slyum.model.uml.AssociationClass;
 import ch.heig.sipa.slyum.model.uml.Binary;
 import ch.heig.sipa.slyum.model.uml.UmlClass;
 import ch.heig.sipa.slyum.model.uml.UmlModel;
+import ch.heig.sipa.slyum.model.uml.ClassifierDisplay;
 import ch.heig.sipa.slyum.model.uml.Dependency;
 import ch.heig.sipa.slyum.model.uml.Enumeration;
 import ch.heig.sipa.slyum.model.uml.Generalization;
@@ -42,6 +45,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -64,6 +68,10 @@ final class ProjectTreeCellTest {
   private final FakeDiagramActions actions = new FakeDiagramActions();
   /** The elements added to the current diagram. */
   private final List<Object> added = new ArrayList<>();
+  /** The elements deleted from the project. */
+  private final List<Object> deleted = new ArrayList<>();
+  /** The tree of the cell. */
+  private ProjectTree tree;
   /** The drags not consumed by the cell, received by its parent. */
   private final AtomicInteger bubbled = new AtomicInteger();
   /** The cell, shown in the window. */
@@ -77,8 +85,8 @@ final class ProjectTreeCellTest {
   @Start
   void start(final Stage stage) {
     final Messages messages = new Messages(Languages.ENGLISH);
-    final ProjectTree tree = new ProjectTree(messages, diagram -> { }, actions, element -> { }, added::add);
-    cell = new ProjectTreeCell(tree, messages, actions, added::add);
+    tree = new ProjectTree(messages, diagram -> { }, actions, element -> { }, added::add, deleted::add);
+    cell = new ProjectTreeCell(tree, messages, actions, added::add, deleted::add);
     cell.updateTreeView(tree);
     final StackPane parent = new StackPane(cell);
     parent.addEventHandler(MouseEvent.DRAG_DETECTED, event -> bubbled.incrementAndGet());
@@ -97,8 +105,8 @@ final class ProjectTreeCellTest {
   }
 
   /**
-   * A context menu fired once its cell shows another value does nothing: a diagram is renamed or deleted and an
-   * element added only while the cell shows them.
+   * A context menu fired once its cell shows another value does nothing: a diagram is renamed, duplicated or
+   * deleted and an element added only while the cell shows them.
    *
    * @param robot the TestFX robot.
    */
@@ -109,26 +117,32 @@ final class ProjectTreeCellTest {
     final UmlClass entity = entity();
     final AtomicReference<MenuItem> rename = new AtomicReference<>();
     final AtomicReference<MenuItem> delete = new AtomicReference<>();
+    final AtomicReference<MenuItem> duplicate = new AtomicReference<>();
+    final Dependency relation = new Dependency(entity.getId() + 1, entity, entity);
     final AtomicReference<MenuItem> add = new AtomicReference<>();
     robot.interact(() -> {
       cell.updateItem(diagram, false);
       rename.set(cell.getContextMenu().getItems().getFirst());
+      duplicate.set(cell.getContextMenu().getItems().get(1));
       delete.set(cell.getContextMenu().getItems().getLast());
       cell.updateItem(entity, false);
       add.set(cell.getContextMenu().getItems().getFirst());
       rename.get().fire();
       delete.get().fire();
+      duplicate.get().fire();
       add.get().fire();
       cell.updateItem(diagram, false);
       add.get().fire();
       rename.get().fire();
       delete.get().fire();
-      cell.updateItem(new Dependency(entity.getId() + 1, entity, entity), false);
+      duplicate.get().fire();
+      cell.updateItem(relation, false);
       add.get().fire();
     });
     assertAll(() -> assertEquals(List.of(diagram), actions.renamed()),
               () -> assertEquals(List.of(diagram), actions.deleted()),
-              () -> assertEquals(List.of(entity), added));
+              () -> assertEquals(List.of(diagram), actions.duplicated()),
+              () -> assertEquals(List.of(entity, relation), added));
   }
 
   /**
@@ -154,20 +168,21 @@ final class ProjectTreeCellTest {
   }
 
   /**
-   * An element of the model is dragged from its cell, its identifier as the content of the drag
-   * ({@link DiagramView#ELEMENT}); a diagram is not dragged.
+   * An element of the model, here a relation (issue 127 of GitLab), is dragged from its cell, its identifier
+   * as the content of the drag ({@link DiagramView#ELEMENT}); a diagram is not dragged.
    *
    * @param robot the TestFX robot.
    */
   @Test
-  @DisplayName("Tree: a classifier is dragged with its identifier in decimal as the content of the drag; not a diagram")
+  @DisplayName("Tree: a relation is dragged with its identifier in decimal as the content of the drag; not a diagram")
   void testDrag(final FxRobot robot) {
     final UmlClass entity = entity();
+    final Dependency relation = new Dependency(entity.getId() + 1, entity, entity);
     final AtomicReference<Object> dragged = new AtomicReference<>();
     robot.interact(() -> {
       cell.updateItem(new Diagram("Main"), false);
       drag();
-      cell.updateItem(entity, false);
+      cell.updateItem(relation, false);
       cell.getParent().setOnDragOver(event -> {
         dragged.set(event.getDragboard().getContent(DiagramView.ELEMENT));
         event.acceptTransferModes(TransferMode.COPY);
@@ -176,24 +191,22 @@ final class ProjectTreeCellTest {
     robot.drag(cell, MouseButton.PRIMARY).moveBy(DRAG, DRAG).moveBy(DRAG, DRAG).drop();
     WaitForAsyncUtils.waitForFxEvents();
     assertAll(() -> assertEquals(1, bubbled.get()),
-              () -> assertEquals(String.valueOf(entity.getId()), dragged.get()));
+              () -> assertEquals(String.valueOf(relation.getId()), dragged.get()));
   }
 
   /**
    * A note is dragged from its cell, its identifier after {@link DiagramView#NOTE_PREFIX} as the content of the drag
-   * (issue #116 of GitHub); a relation is not dragged, it appears by itself with its classifiers (issue 126 of
-   * GitLab).
+   * (issue #116 of GitHub); a group of the tree is not dragged.
    *
    * @param robot the TestFX robot.
    */
   @Test
-  @DisplayName("Tree: a note is dragged with its identifier as the content of the drag; not a relation")
+  @DisplayName("Tree: a note is dragged with its identifier as the content of the drag; not a group")
   void testDragNote(final FxRobot robot) {
-    final UmlClass entity = entity();
     final Note note = new Note(NOTE_ID, "Text", new Rectangle(0, 0, 1, 1), Rgb.WHITE, List.of());
     final AtomicReference<Object> dragged = new AtomicReference<>();
     robot.interact(() -> {
-      cell.updateItem(new Dependency(entity.getId() + 1, entity, entity), false);
+      cell.updateItem("Relations", false);
       drag();
       cell.updateItem(note, false);
       cell.getParent().setOnDragOver(event -> {
@@ -245,6 +258,38 @@ final class ProjectTreeCellTest {
   private void drag() {
     cell.fireEvent(new MouseEvent(MouseEvent.DRAG_DETECTED, 1, 1, 1, 1, MouseButton.PRIMARY, 1, false, false, false,
                                   false, true, false, false, false, false, false, null));
+  }
+
+  /**
+   * The context menu of an element deletes it only when no diagram shows it (issue 127 of GitLab); once the cell
+   * shows an element that is shown, the item does nothing.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Tree: the context menu deletes an element that no diagram shows, and only such an element")
+  void testDeleteOrphan(final FxRobot robot) {
+    final Project project = new Project("P");
+    final Diagram diagram = project.addDiagram(new Diagram("Main"));
+    final UmlModel model = project.getModel();
+    final UmlClass shown = model.add(new UmlClass(model.nextId(), "A"));
+    final UmlClass orphan = model.add(new UmlClass(model.nextId(), "B"));
+    diagram.putNode(shown.getId(), new NodeLayout(new Rectangle(0, 0, 1, 1), Rgb.WHITE, ClassifierDisplay.DEFAULT));
+    final List<Boolean> visible = new ArrayList<>();
+    robot.interact(() -> {
+      tree.show(project);
+      tree.mark(diagram);
+      cell.updateItem(orphan, false);
+      final MenuItem delete = cell.getContextMenu().getItems().getLast();
+      visible.add(delete.isVisible());
+      delete.fire();
+      cell.updateItem(shown, false);
+      visible.add(delete.isVisible());
+      delete.fire();
+    });
+    assertAll(() -> assertTrue(visible.getFirst()),
+              () -> assertFalse(visible.getLast()),
+              () -> assertEquals(List.of(orphan), deleted));
   }
 
 }

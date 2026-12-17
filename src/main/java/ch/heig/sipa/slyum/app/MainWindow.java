@@ -2,6 +2,7 @@ package ch.heig.sipa.slyum.app;
 
 import ch.heig.sipa.slyum.app.diagram.Align;
 import ch.heig.sipa.slyum.app.diagram.DiagramSearch;
+import ch.heig.sipa.slyum.app.diagram.DiagramClipboard;
 import ch.heig.sipa.slyum.app.diagram.DiagramView;
 import ch.heig.sipa.slyum.app.diagram.FxTextMeasurer;
 import ch.heig.sipa.slyum.app.diagram.Overrides;
@@ -167,7 +168,7 @@ final class MainWindow {
   private final TabPane tabs = new TabPane();
   /** The tree of the project. */
   private final ProjectTree tree;
-  /** The commands on the diagrams: new, rename, delete (issue 126 of GitLab). */
+  /** The commands on the diagrams: new, rename, duplicate, delete (issue 126 of GitLab). */
   private final DiagramCommands diagramCommands;
   /** The item of the Diagram menu that renames the diagram shown, named after it. */
   private final MenuItem renameDiagramItem;
@@ -183,14 +184,14 @@ final class MainWindow {
   private final ToggleGroup tools = new ToggleGroup();
   /** The menu of the recent projects. */
   private final Menu recentMenu;
-  /** The menu of the recent colours. */
-  private final Menu recentColorsMenu;
+  /** The part of a diagram copied last, pasted into the diagrams of the project. */
+  private final DiagramClipboard clipboard = new DiagramClipboard();
+  /** The colours offered again: their menu and their buttons. */
+  private final UsedColors usedColors;
   /** The sizes of the grid offered by the menu, as the slider of Slyum 5.x; 0 for no grid. */
   private static final int[] GRID_SIZES = {0, 10, 15, 20, 25, 30, 35, 40, 45, 50};
   /** The group of the sizes of the grid of the current diagram. */
   private final ToggleGroup gridSizes = new ToggleGroup();
-  /** The buttons of the recent colours, in the tool bar. */
-  private final HBox recentColorsBar = new HBox();
   /** The field of the search in the diagram (DESIGN.md §6). */
   private final TextField searchField = new TextField();
   /** The item of the menu undo. */
@@ -251,14 +252,15 @@ final class MainWindow {
                                                this::recordAction, this::openDiagram, this::showProject);
     this.renameDiagramItem = item("menu.diagram.rename", null, diagramCommands::renameShown);
     this.deleteDiagramItem = item("menu.diagram.delete", null, diagramCommands::deleteShown);
-    this.tree = new ProjectTree(messages, this::openDiagram, diagramCommands, this::reveal, this::addToDiagram);
+    this.tree = new ProjectTree(messages, this::openDiagram, diagramCommands, this::reveal, this::addToDiagram,
+                                this::deleteElement);
     this.properties = new PropertiesPanel(messages, this::recordAction);
     this.recentMenu = new Menu(messages.get("menu.file.recent"));
     this.undoItem = item(UNDO, "Shortcut+Z", () -> session.undo());
     this.redoItem = item(REDO, "Shortcut+Shift+Z", () -> session.redo());
     recentMenu.setId("menu.file.recent");
-    this.recentColorsMenu = menu("menu.edit.recentColors");
-    recentColorsBar.setId("recentColors");
+    this.usedColors = new UsedColors(messages, menu("menu.edit.recentColors"),
+                                     color -> act(actions -> actions.applyColor(color)));
     tabs.setId("diagrams");
     diagramCommands.watch(tabs);
     tree.setId("tree");
@@ -284,7 +286,6 @@ final class MainWindow {
     final MenuBar menus = menus();
     menus.setUseSystemMenuBar(context.system() == AppContext.OsKind.MAC);
     root.setTop(new VBox(menus, toolBar()));
-    updateRecentColors();
     root.setCenter(panels.node());
     root.setBottom(statusBar());
     final Scene scene = new Scene(root);
@@ -554,8 +555,12 @@ final class MainWindow {
                            item("menu.edit.selectNone", "Shortcut+Shift+A",
                                 () -> view().ifPresent(view -> view.selection().clear())),
                            new SeparatorMenuItem(),
+                           item("menu.edit.copy", "Shortcut+C",
+                                () -> CopyPaste.copy(stage.getScene().getFocusOwner(), view().orElse(null))),
+                           item("menu.edit.paste", "Shortcut+V",
+                                () -> CopyPaste.paste(stage.getScene().getFocusOwner(), view().orElse(null))),
                            item("menu.edit.color", null, () -> view().ifPresent(v -> v.actions().chooseColor())),
-                           recentColorsMenu,
+                           usedColors.menu(),
                            item("menu.edit.duplicate", "Shortcut+D",
                                 () -> view().ifPresent(v -> v.actions().duplicateSelection())),
                            item("menu.edit.hide", null, () -> view().ifPresent(v -> v.actions().hideSelection())),
@@ -604,7 +609,8 @@ final class MainWindow {
    */
   private Menu diagramMenu() {
     final Menu diagram = menu("menu.diagram",
-        item("menu.diagram.new", null, diagramCommands::newDiagram), renameDiagramItem, deleteDiagramItem,
+        item("menu.diagram.new", null, diagramCommands::newDiagram), renameDiagramItem,
+        item("menu.diagram.duplicate", null, diagramCommands::duplicateShown), deleteDiagramItem,
         new SeparatorMenuItem(),
         gridMenu(),
         item("menu.diagram.adjustWidth", null, () -> act(SelectionActions::adjustWidth)),
@@ -782,8 +788,8 @@ final class MainWindow {
   /**
    * Builds the tool bar, as Slyum 5.x, between the buttons of the side panels (the tree at the left, the properties at
    * the right): undo and redo; the tools of the diagram as toggle buttons with their icon, their name and shortcut in a
-   * tooltip (DESIGN.md §6); duplicate, delete, colour and the recent colours of the selection; the field of the
-   * search.
+   * tooltip (DESIGN.md §6); duplicate, delete, colour and the colours of the project for the selection; the field of
+   * the search.
    *
    * @return the tool bar.
    */
@@ -814,7 +820,7 @@ final class MainWindow {
                           button("menu.edit.duplicate", () -> view().ifPresent(v -> v.actions().duplicateSelection())),
                           button("menu.edit.delete", this::deleteSelection),
                           button("menu.edit.color", () -> view().ifPresent(v -> v.actions().chooseColor())),
-                          recentColorsBar, spacer, searchField(), new Separator(), propertiesButton);
+                          usedColors.bar(), spacer, searchField(), new Separator(), propertiesButton);
     return bar;
   }
 
@@ -991,6 +997,8 @@ final class MainWindow {
   private void setSession(final Session newSession) {
     session = newSession;
     known.reset(newSession.file());
+    clipboard.clear();
+    tree.reset();
     session.onReplaced(this::projectRestored);
     session.onState(this::updateState);
     showProject();
@@ -1009,6 +1017,7 @@ final class MainWindow {
     }
     project.getSelectedDiagram().filter(Diagram::isOpen).ifPresent(this::openDiagram);
     tree.show(project);
+    updateColors();
     selectionChanged();
   }
 
@@ -1051,6 +1060,7 @@ final class MainWindow {
       tabs.getSelectionModel().select(current);
     }
     tree.show(restored);
+    updateColors();
     selectionChanged();
   }
 
@@ -1069,17 +1079,20 @@ final class MainWindow {
     final DiagramView view = new DiagramView(session.project(), diagram, style(), measurer, messages::get,
                                              this::recordAction, this::chooseColor);
     view.selection().addListener((javafx.collections.ListChangeListener<Selected>) c -> selectionChanged());
-    view.recentColors().setAll(settings.colors());
+    view.recentColors().setAll(usedColors.colors());
     view.setGridVisible(settings.grid());
     view.setPreferences(preferences());
     view.setOnRefused(this::refused);
     view.actions().setOverridesChooser(this::chooseOverrides);
+    view.actions().setClipboard(clipboard);
     view.zoomProperty().addListener((observable, before, after) -> updateZoom());
     view.toolProperty().addListener((observable, before, after) -> toolChanged(before, after));
     final Tab tab = new Tab(diagram.getName(), view);
     final MenuItem rename = item("menu.diagram.rename", null, () -> diagramCommands.rename(view.diagram()));
     rename.setId("tab.rename");
-    tab.setContextMenu(new ContextMenu(rename));
+    final MenuItem duplicate = item("menu.diagram.duplicate", null, () -> diagramCommands.duplicate(view.diagram()));
+    duplicate.setId("tab.duplicate");
+    tab.setContextMenu(new ContextMenu(rename, duplicate));
     tab.setOnClosed(event -> {
       view.diagram().setOpen(false);
       recordAction("action.close.diagram");
@@ -1148,6 +1161,7 @@ final class MainWindow {
       tab.setText(view.diagram().getName());
     });
     tree.show(session.project());
+    updateColors();
     selectionChanged();
   }
 
@@ -1158,6 +1172,7 @@ final class MainWindow {
     final List<Element> selection = view().map(DiagramView::selectedElements).orElse(List.of());
     properties.show(session.project(), view().map(DiagramView::diagram).orElse(null), selection);
     diagramCommands.label(renameDiagramItem, deleteDiagramItem);
+    tree.mark(view().map(DiagramView::diagram).orElse(null));
     updateZoom();
     updateGridMenu();
     status.setText(selection.isEmpty() ? "" : messages.get("status.selection", selection.size()));
@@ -1237,14 +1252,28 @@ final class MainWindow {
   }
 
   /**
-   * Adds a classifier of the model or a note of the project to the current diagram, from the tree of the project.
+   * Adds an element of the model or a note of the project to the current diagram, from the tree of the project.
    *
-   * @param element a classifier or a {@link Note}.
+   * @param element a classifier, a relation or a {@link Note}.
    */
   private void addToDiagram(final Object element) {
     view().ifPresent(view -> view.addExisting(element));
   }
 
+  /**
+   * Deletes an element of the model or a note that no diagram shows from the project, from the tree of the project
+   * (issue 127 of GitLab), with the relations of a classifier; without confirmation, as it can be undone.
+   *
+   * @param element a classifier, a relation or a {@link Note}.
+   */
+  private void deleteElement(final Object element) {
+    if (element instanceof Note note) {
+      session.project().removeNote(note.id());
+    } else {
+      session.project().getModel().remove((Element) element);
+    }
+    recordAction("action.delete");
+  }
 
   /**
    * Opens the colour chooser (DESIGN.md §2.3), its palette shown at once ({@link ColorPalette}), and hands the colour
@@ -1262,35 +1291,18 @@ final class MainWindow {
     color.ifPresent(rgb -> {
       settings = settings.withColor(rgb);
       saveSettings();
-      updateRecentColors();
+      updateColors();
     });
     chosen.accept(color);
   }
 
   /**
-   * Shows the recent colours in the Edit menu, in the tool bar and in the context menus of the views, as Slyum 5.x;
-   * a recent colour colours the selection of the current view. Its button of the tool bar takes the height of the bar
-   * and the spacing of the other buttons (style sheet), so that it has the size of the other buttons.
+   * Shows the colours of the project ({@link UsedColors}) in the Edit menu, in the tool bar and in the context menus of
+   * the views.
    */
-  private void updateRecentColors() {
-    recentColorsMenu.getItems().clear();
-    recentColorsBar.getChildren().clear();
-    for (final Rgb color : settings.colors()) {
-      final MenuItem item = new MenuItem(color.toHex(), Icons.swatch(color));
-      item.setOnAction(event -> view().ifPresent(view -> view.actions().applyColor(color)));
-      recentColorsMenu.getItems().add(item);
-      final Button button = new Button(color.toHex(), Icons.swatch(color));
-      button.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
-      button.setTooltip(new Tooltip(messages.get("color.recent", color.toHex())));
-      button.setAccessibleText(button.getTooltip().getText());
-      button.setOnAction(event -> view().ifPresent(view -> view.actions().applyColor(color)));
-      button.setMaxHeight(Double.MAX_VALUE);
-      recentColorsBar.getChildren().add(button);
-    }
-    recentColorsMenu.setDisable(settings.colors().isEmpty());
-    for (final Tab tab : tabs.getTabs()) {
-      ((DiagramView) tab.getContent()).recentColors().setAll(settings.colors());
-    }
+  private void updateColors() {
+    usedColors.show(session.project(), settings);
+    tabs.getTabs().forEach(tab -> ((DiagramView) tab.getContent()).recentColors().setAll(usedColors.colors()));
   }
 
   // *******************************************************************************************************************
@@ -1925,7 +1937,7 @@ final class MainWindow {
         view.setDiagramStyle(style());
       }
       saveSettings();
-      updateRecentColors();
+      updateColors();
     }
   }
 

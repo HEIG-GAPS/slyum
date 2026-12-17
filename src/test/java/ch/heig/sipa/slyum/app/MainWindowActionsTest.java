@@ -2,20 +2,26 @@ package ch.heig.sipa.slyum.app;
 
 import ch.heig.sipa.slyum.app.diagram.DiagramView;
 import ch.heig.sipa.slyum.app.diagram.Tool;
+import ch.heig.sipa.slyum.geometry.Point;
 import ch.heig.sipa.slyum.geometry.Rectangle;
 import ch.heig.sipa.slyum.geometry.Rgb;
+import ch.heig.sipa.slyum.model.uml.AggregationKind;
+import ch.heig.sipa.slyum.model.uml.Binary;
 import ch.heig.sipa.slyum.model.uml.UmlClass;
+import ch.heig.sipa.slyum.model.uml.UmlModel;
 import ch.heig.sipa.slyum.model.uml.Element;
 import ch.heig.sipa.slyum.persistence.ProjectFormat;
 import ch.heig.sipa.slyum.persistence.Settings;
 import ch.heig.sipa.slyum.persistence.SettingsStore;
 import ch.heig.sipa.slyum.model.project.Project;
+import javafx.geometry.Point2D;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
+import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 import javafx.scene.input.DataFormat;
 import javafx.scene.input.Dragboard;
@@ -23,6 +29,7 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCombination;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.input.TransferMode;
 import javafx.scene.layout.BorderPane;
 import javafx.stage.Stage;
@@ -38,6 +45,7 @@ import org.testfx.framework.junit5.Start;
 import org.testfx.util.WaitForAsyncUtils;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -57,6 +65,8 @@ final class MainWindowActionsTest {
 
   /** A point of the diagram where the classes are created. */
   private static final double X = 100;
+  /** A point of the diagram, away from the classes, where a note is created. */
+  private static final double NOTE = 300;
   /** A position of the window on no screen. */
   private static final Rectangle LOST_WINDOW = new Rectangle(100_000, 100_000, 1000, 700);
   /** The width of the window placed at its default size. */
@@ -327,6 +337,202 @@ final class MainWindowActionsTest {
         () -> assertEquals(swatch, coloured),
         () -> assertEquals(initial, view.diagram().node(id).orElseThrow().color()),
         () -> assertEquals(List.of(swatch), view.recentColors()));
+  }
+
+  /**
+   * Copy and Paste of the Edit menu act on the diagram, or on the text of the field that has the focus; the Diagram
+   * menu and the tab duplicate the diagram, the copy opened; a class pasted into a new diagram is the same one, and is
+   * marked in the tree while the current diagram does not show it; another project forgets the copy.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Copy, paste and duplicate show the same elements; the tree marks those the diagram does not show")
+  void testCopyAndDuplicate(final FxRobot robot) {
+    window(robot);
+    final DiagramView view = createClass(robot);
+    final ProjectTree tree = robot.lookup("#tree").queryAs(ProjectTree.class);
+    final Element element = view.selectedElements().getFirst();
+    final TabPane tabs = robot.lookup("#diagrams").queryAs(TabPane.class);
+    robot.interact(view.canvas()::requestFocus);
+    UiSupport.menu(robot, "menu.edit.copy");
+    final List<Boolean> absent = new ArrayList<>();
+    absent.add(tree.isAbsent(element));
+    UiSupport.menu(robot, "menu.diagram.duplicate");
+    final DiagramView copy = view(robot);
+    absent.add(tree.isAbsent(element));
+    robot.interact(() -> tabs.getSelectionModel().getSelectedItem().getContextMenu().getItems().getLast().fire());
+    robot.interact(() -> view(robot).actions().hideSelection());
+    robot.interact(() -> {
+      view(robot).selectAll();
+      view(robot).actions().hideSelection();
+    });
+    absent.add(tree.isAbsent(element));
+    robot.interact(view(robot).canvas()::requestFocus);
+    UiSupport.menu(robot, "menu.edit.paste");
+    absent.add(tree.isAbsent(element));
+    final TextField search = robot.lookup("#search").queryAs(TextField.class);
+    robot.interact(() -> {
+      search.requestFocus();
+      search.setText("ab");
+      search.selectAll();
+    });
+    UiSupport.menu(robot, "menu.edit.copy");
+    robot.interact(search::end);
+    UiSupport.menu(robot, "menu.edit.paste");
+    assertAll(
+        () -> assertEquals(List.of(false, false, true, false), absent),
+        () -> assertEquals("abab", search.getText()),
+        () -> assertEquals(2 + 1, tabs.getTabs().size()),
+        () -> assertEquals(view.diagram().getName() + " 2", copy.diagram().getName()),
+        () -> assertEquals(view.diagram().getNodes().keySet(), view(robot).diagram().getNodes().keySet()),
+        () -> assertEquals(1, classifiers(robot).size(), "one class in the tree"));
+  }
+
+  /**
+   * Hiding a relation from the diagram, showing it again and undoing it leave the group of the relations expanded and
+   * the one of the classifiers collapsed, as the user left them (issue 127 of GitLab); another project gets the default
+   * state of the groups.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Tree: hiding a relation, showing it again or undoing it leaves the groups as the user left them")
+  void testGroupsKept(final FxRobot robot) {
+    window(robot);
+    final DiagramView view = createClass(robot);
+    final ProjectTree tree = robot.lookup("#tree").queryAs(ProjectTree.class);
+    final UmlModel model = view.project().getModel();
+    final UmlClass end = (UmlClass) view.selectedElements().getFirst();
+    final Binary relation = new Binary(model.nextId(), AggregationKind.NONE, end, end);
+    robot.interact(() -> {
+      model.add(relation);
+      view.addExisting(relation);
+      tree.getRoot().getChildren().get(1).setExpanded(false);
+      tree.getRoot().getChildren().get(2).setExpanded(true);
+      view.reveal(relation.getId());
+      view.actions().hideSelection();
+    });
+    final List<Boolean> states = new ArrayList<>(List.of(tree.isAbsent(relation)));
+    states.addAll(expanded(tree));
+    robot.interact(() -> view.addExisting(relation));
+    states.add(tree.isAbsent(relation));
+    states.addAll(expanded(tree));
+    UiSupport.menu(robot, "menu.edit.undo");
+    states.addAll(expanded(tree));
+    robot.interact(tree::reset);
+    robot.interact(() -> tree.show(view.project()));
+    assertAll(
+        () -> assertEquals(List.of(true, true, false, true, false,
+                                   false, true, false, true, false,
+                                   true, false, true, false), states),
+        () -> assertEquals(List.of(true, true, false, false), expanded(tree)));
+  }
+
+  /**
+   * Returns the state of the groups of the tree.
+   *
+   * @param tree the tree.
+   *
+   * @return for each group, whether it is expanded.
+   */
+  private static List<Boolean> expanded(final ProjectTree tree) {
+    return tree.getRoot().getChildren().stream().map(TreeItem::isExpanded).toList();
+  }
+
+  /**
+   * The context menu of the tree deletes a class and a note that no diagram shows from the project, at once and
+   * undoable (issue 127 of GitLab).
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Tree: an element or a note that no diagram shows is deleted from the project by its context menu")
+  void testDeleteOrphans(final FxRobot robot) {
+    window(robot);
+    final DiagramView view = createClass(robot);
+    final ProjectTree tree = robot.lookup("#tree").queryAs(ProjectTree.class);
+    final Element element = view.selectedElements().getFirst();
+    robot.interact(() -> view.actions().addNoteTo(element.getId()));
+    robot.interact(view::commitEdit);
+    final boolean shown = tree.isOrphan(element);
+    robot.interact(() -> {
+      view.selectAll();
+      view.actions().hideSelection();
+      tree.getRoot().getChildren().forEach(group -> group.setExpanded(true));
+    });
+    final boolean orphan = tree.isOrphan(element);
+    for (int count = 0; count < 2; count++) {
+      WaitForAsyncUtils.waitForFxEvents();
+      final ProjectTreeCell cell = robot.lookup(".tree-cell:orphan").queryAs(ProjectTreeCell.class);
+      robot.interact(() -> cell.getContextMenu().getItems().getLast().fire());
+    }
+    final Project project = view.project();
+    final int left = project.getModel().getElements().size() + project.getNotes().size();
+    UiSupport.menu(robot, "menu.edit.undo");
+    UiSupport.menu(robot, "menu.edit.undo");
+    assertAll(
+        () -> assertFalse(shown),
+        () -> assertTrue(orphan),
+        () -> assertEquals(0, left),
+        () -> assertEquals(1, classifiers(robot).size()),
+        () -> assertEquals(1, view(robot).project().getNotes().size()));
+  }
+
+  /**
+   * A note is attached to a class with the tool of the links of the notes in the window, from the note or from the
+   * class, by a drag or by two clicks.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Note link: a note created in the window is attached to a class, from either, by a drag or two clicks")
+  void testNoteLink(final FxRobot robot) {
+    window(robot);
+    final DiagramView view = createClass(robot);
+    final int id = view.selectedElements().getFirst().getId();
+    robot.interact(() -> view.toolProperty().set(Tool.NOTE));
+    MainWindowTest.click(robot, view, NOTE, NOTE);
+    final List<Integer> lines = new ArrayList<>();
+    for (final boolean drag : new boolean[] {false, true}) {
+      for (final boolean fromNote : new boolean[] {true, false}) {
+        final Point note = view.figures().notes().getFirst().bounds().center();
+        final Point entity = view.figures().entities().get(id).bounds().center();
+        noteLink(robot, view, drag, fromNote ? note : entity, fromNote ? entity : note);
+        lines.add(view(robot).figures().noteLines().size());
+        if (lines.getLast() > 0) {
+          UiSupport.menu(robot, "menu.edit.undo");
+        }
+      }
+    }
+    assertEquals(List.of(1, 1, 1, 1), lines);
+  }
+
+  /**
+   * Joins two points with the tool of the links of the notes.
+   *
+   * @param robot the TestFX robot.
+   * @param view the view.
+   * @param drag {@code true} for a drag, {@code false} for two clicks.
+   * @param from the first point.
+   * @param to the second point.
+   */
+  private static void noteLink(final FxRobot robot, final DiagramView view, final boolean drag, final Point from,
+                               final Point to) {
+    robot.interact(() -> view.toolProperty().set(Tool.NOTE_LINK));
+    final Point2D first = view.canvas().localToScene(from.x(), from.y());
+    final Point2D second = view.canvas().localToScene(to.x(), to.y());
+    if (drag) {
+      robot.interact(() -> {
+        view.canvas().fireEvent(MainWindowTest.mouse(MouseEvent.MOUSE_PRESSED, first.getX(), first.getY()));
+        view.canvas().fireEvent(MainWindowTest.mouse(MouseEvent.MOUSE_DRAGGED, second.getX(), second.getY()));
+        view.canvas().fireEvent(MainWindowTest.mouse(MouseEvent.MOUSE_RELEASED, second.getX(), second.getY()));
+      });
+    } else {
+      MainWindowTest.click(robot, view, first.getX(), first.getY());
+      MainWindowTest.click(robot, view, second.getX(), second.getY());
+    }
+    WaitForAsyncUtils.waitForFxEvents();
   }
 
 }

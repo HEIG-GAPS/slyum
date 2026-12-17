@@ -27,7 +27,6 @@ import ch.heig.sipa.slyum.model.uml.SimpleClassifier;
 import ch.heig.sipa.slyum.model.uml.Specialization;
 import ch.heig.sipa.slyum.model.uml.ViewEntity;
 import ch.heig.sipa.slyum.render.uml.ClassifierFigure;
-import ch.heig.sipa.slyum.render.uml.LinkFigure;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -38,13 +37,15 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
  * The actions of a {@link DiagramView} on its selection, run from the menus, the tool bar and the context menu: the
- * width, the compartments shown and the colour, hiding, duplicating and deleting, as Slyum 5.x; the alignment
- * ({@link Align}) and the order of drawing ({@link ZOrder}); the reversal of a relation; a note attached to an
- * element; the flags and the order of a member; the zoom on the selection; the overrides and implementations of a
+ * width, the compartments shown and the colour, hiding, duplicating and deleting, as Slyum 5.x; copy and paste; the
+ * alignment ({@link Align}) and the order of drawing ({@link ZOrder}); the reversal of a relation; a note attached to
+ * an element; the flags and the order of a member; the zoom on the selection; the overrides and implementations of a
  * generalization ({@link Overrides}).
  *
  * <p>Each action changes the project of the view, then records itself ({@link DiagramView#recordAction}), so that it
@@ -72,6 +73,8 @@ public final class SelectionActions {
 
   /** The view. */
   private final DiagramView view;
+  /** The part of a diagram copied last, shared by the views of a window. */
+  private DiagramClipboard clipboard = new DiagramClipboard();
   /** Chooses the overrides and implementations of a generalization; by default, nothing is chosen. */
   private Function<List<Overrides.Candidate>, Optional<List<Operation>>> overridesChooser =
       candidates -> Optional.empty();
@@ -235,6 +238,48 @@ public final class SelectionActions {
   }
 
   /**
+   * Copies the selected classifiers and notes, with the relations shown between these classifiers
+   * ({@link DiagramCopy#part}, issue 127 of GitLab); the previous copy is kept when none is selected.
+   */
+  public void copySelection() {
+    final List<Note> shown = view.diagram().getNotes();
+    final List<Note> notes = view.selection().stream().filter(item -> item.is(Selected.Kind.NOTE))
+                                 .map(item -> shown.get(item.note())).toList();
+    final Diagram part = DiagramCopy.part(view.project(), view.diagram(),
+                                          view.elements().stream().map(Selected::id).toList(), notes);
+    if (!part.getNodes().isEmpty() || !part.getNotes().isEmpty()) {
+      clipboard.put(part);
+    }
+  }
+
+  /**
+   * Shows in the diagram the elements and the notes copied, the same ones, not copies of them
+   * ({@link DiagramCopy#paste}), and selects them; it is recorded only if the diagram did not show them all already.
+   */
+  public void paste() {
+    clipboard.get().ifPresent(part -> {
+      final AtomicBoolean changed = new AtomicBoolean();
+      final Consumer<Diagram> listener = diagram -> changed.set(true);
+      view.diagram().addListener(listener);
+      final List<Selected> pasted = DiagramCopy.paste(view.project(), part, view.diagram());
+      view.diagram().removeListener(listener);
+      if (changed.get()) {
+        view.recordAction("action.paste");
+      }
+      view.selection().setAll(pasted);
+    });
+  }
+
+  /**
+   * Sets the clipboard of the diagrams, shared by the views of a window.
+   *
+   * @param newClipboard the clipboard.
+   */
+  public void setClipboard(final DiagramClipboard newClipboard) {
+    clipboard = Objects.requireNonNull(newClipboard, "clipboard");
+  }
+
+  /**
    * Deletes the selected elements from the model, the selected notes and the selected lines of notes from the project
    * (and so from every diagram); the line of an association class is not deleted alone.
    */
@@ -347,9 +392,7 @@ public final class SelectionActions {
    */
   public void addNoteTo(final int id) {
     final Selected element = Selected.element(id);
-    final Rectangle near = view.boundsOf(element)
-        .or(() -> view.lineOf(element).map(link -> Rectangle.of(LinkFigure.middle(link.points()), Dimension.EMPTY)))
-        .orElse(Rectangle.EMPTY);
+    final Rectangle near = EdgeMoves.placeOf(view, element).orElse(Rectangle.EMPTY);
     final Rectangle bounds = Rectangle.of(view.snap(new Point(near.maxX() + NOTE_GAP, near.y())), NEW_NOTE);
     final List<Note.Link> link = List.of(new Note.Link(id, EdgeLayout.of(DiagramView.NEW_LINK_COLOR)));
     final int index = view.diagram().addNote(new Note(view.project().nextId(), "", bounds,

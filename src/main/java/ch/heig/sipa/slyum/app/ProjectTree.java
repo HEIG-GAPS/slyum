@@ -1,5 +1,6 @@
 package ch.heig.sipa.slyum.app;
 
+import ch.heig.sipa.slyum.app.diagram.AddToDiagram;
 import ch.heig.sipa.slyum.model.project.Diagram;
 import ch.heig.sipa.slyum.model.project.DiagramType;
 import ch.heig.sipa.slyum.model.project.Note;
@@ -13,8 +14,11 @@ import javafx.scene.input.MouseButton;
 
 import java.text.Collator;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 /**
  * The tree of the project (DESIGN.md §6): its diagrams, then its classifiers and its relations, sorted by name in the
@@ -26,11 +30,15 @@ import java.util.function.Consumer;
  * [UML · classes]"), and its accessible text names the type in full.</p>
  *
  * <p>A click on a diagram (or Enter) opens or shows its tab; a double-click, F2 or its context menu renames it, its
- * context menu deletes it, and the context menu of the group of the diagrams adds one (issue 126 of GitLab,
- * {@link DiagramActions}); selecting an element or a note shows it in the current diagram if it is there. As Slyum
- * 5.x, a classifier, or a note, is added to the current diagram by its context menu, or dragged into a diagram
+ * context menu duplicates or deletes it, and the context menu of the group of the diagrams adds one (issue 126 of
+ * GitLab, {@link DiagramActions}); selecting an element or a note shows it in the current diagram if it is there. As
+ * Slyum 5.x, an element, or a note, is added to the current diagram by its context menu, or dragged into a diagram
  * ({@link ch.heig.sipa.slyum.app.diagram.DiagramView#ELEMENT}), through its cells ({@link ProjectTreeCell}); a relation
- * appears by itself with its classifiers.</p>
+ * appears by itself with its classifiers, and is added again this way once hidden (issue 127 of GitLab).</p>
+ *
+ * <p>The elements and the notes that the current diagram does not show are marked ({@link #mark}): secondary text,
+ * faded icon, tooltip and accessible text; those that no diagram shows are red, and their context menu deletes them
+ * (issue 127 of GitLab).</p>
  *
  * <p>Confined to the JavaFX Application Thread.</p>
  */
@@ -43,8 +51,12 @@ final class ProjectTree extends TreeView<Object> {
   private final Messages messages;
   /** Opens a diagram. */
   private final Consumer<Diagram> openDiagram;
-  /** The commands on the diagrams: new, rename, delete. */
+  /** The commands on the diagrams: new, rename, duplicate, delete. */
   private final DiagramActions diagramCommands;
+  /** The elements and the notes that the current diagram does not show. */
+  private Set<Object> absent = Set.of();
+  /** The elements and the notes that no diagram of the project shows. */
+  private Set<Object> orphans = Set.of();
   /** The item of the group of the diagrams, whose context menu adds a diagram. */
   private TreeItem<Object> diagramsGroup;
 
@@ -53,19 +65,21 @@ final class ProjectTree extends TreeView<Object> {
    *
    * @param messages the texts of the user interface.
    * @param openDiagram opens a diagram.
-   * @param diagramCommands the commands on the diagrams: new, rename, delete.
+   * @param diagramCommands the commands on the diagrams: new, rename, duplicate, delete.
    * @param reveal shows an element of the model or a note of the project in the current diagram.
-   * @param addToDiagram adds a classifier of the model or a note of the project to the current diagram.
+   * @param addToDiagram adds an element of the model or a note of the project to the current diagram.
+   * @param deleteElement deletes an element of the model or a note that no diagram shows from the project.
    */
   @SuppressWarnings("java:S3366")
   ProjectTree(final Messages messages, final Consumer<Diagram> openDiagram, final DiagramActions diagramCommands,
-              final Consumer<Object> reveal, final Consumer<Object> addToDiagram) {
+              final Consumer<Object> reveal, final Consumer<Object> addToDiagram,
+              final Consumer<Object> deleteElement) {
     this.messages = messages;
     this.openDiagram = openDiagram;
     this.diagramCommands = diagramCommands;
     setShowRoot(true);
     setAccessibleText(messages.get("tree.accessible"));
-    setCellFactory(view -> new ProjectTreeCell(this, messages, diagramCommands, addToDiagram));
+    setCellFactory(view -> new ProjectTreeCell(this, messages, diagramCommands, addToDiagram, deleteElement));
     setOnMouseClicked(event -> {
       if (event.getButton() != MouseButton.PRIMARY) {
         return;
@@ -154,30 +168,145 @@ final class ProjectTree extends TreeView<Object> {
   }
 
   /**
-   * Shows a project, its groups expanded.
+   * Forgets the project shown, before another one is opened: its groups get their default state again, the diagrams and
+   * the classifiers expanded.
+   */
+  void reset() {
+    setRoot(null);
+  }
+
+  /**
+   * Shows a project, or its new state after a change, an undo or a redo: the groups stay expanded or collapsed as the
+   * user left them, and the tree stays scrolled where it was (issue 127 of GitLab), until {@link #reset}. The
+   * selection is cleared, so that a click on an element reveals it again.
    *
    * @param project the project.
    */
   void show(final Project project) {
+    getSelectionModel().clearSelection();
+    if (getRoot() == null) {
+      setRoot(groups());
+    }
     final Collator collator = Collator.getInstance(messages.locale());
     final Comparator<Element> byName = Comparator.comparing(Element::getName, collator);
-    final TreeItem<Object> root = new TreeItem<>(project);
-    final TreeItem<Object> diagrams = new TreeItem<>(messages.get("tree.diagrams"));
-    diagramsGroup = diagrams;
-    project.getDiagrams().forEach(diagram -> diagrams.getChildren().add(new TreeItem<>(diagram)));
+    final List<List<?>> contents = List.of(
+        project.getDiagrams(), project.getModel().getClassifiers().stream().sorted(byName).toList(),
+        project.getModel().getRelationships().stream().map(Relationship.class::cast).sorted(byName).toList(),
+        project.getNotes());
+    getRoot().setValue(project);
+    for (int i = 0; i < contents.size(); i++) {
+      fill(getRoot().getChildren().get(i), contents.get(i));
+    }
+    refresh();
+  }
+
+  /**
+   * Creates the root of the tree and its groups, empty, in the order of the tree; the diagrams and the classifiers are
+   * expanded.
+   *
+   * @return the root, without project yet.
+   */
+  private TreeItem<Object> groups() {
+    final TreeItem<Object> root = new TreeItem<>();
+    diagramsGroup = new TreeItem<>(messages.get("tree.diagrams"));
     final TreeItem<Object> entities = new TreeItem<>(messages.get("tree.entities"));
-    project.getModel().getClassifiers().stream().sorted(byName)
-           .forEach(entity -> entities.getChildren().add(new TreeItem<>(entity)));
-    final TreeItem<Object> relations = new TreeItem<>(messages.get("tree.relations"));
-    project.getModel().getRelationships().stream().map(Relationship.class::cast).sorted(byName)
-           .forEach(relation -> relations.getChildren().add(new TreeItem<>(relation)));
-    final TreeItem<Object> notes = new TreeItem<>(messages.get("tree.notes"));
-    project.getNotes().forEach(note -> notes.getChildren().add(new TreeItem<>(note)));
-    root.getChildren().setAll(java.util.List.of(diagrams, entities, relations, notes));
+    root.getChildren().setAll(List.of(diagramsGroup, entities, new TreeItem<>(messages.get("tree.relations")),
+                                      new TreeItem<>(messages.get("tree.notes"))));
     root.setExpanded(true);
-    diagrams.setExpanded(true);
+    diagramsGroup.setExpanded(true);
     entities.setExpanded(true);
-    setRoot(root);
+    return root;
+  }
+
+  /**
+   * Fills a group; its items are kept when its values are the same, in the same order.
+   *
+   * @param group the group.
+   * @param values the values to show.
+   */
+  private static void fill(final TreeItem<Object> group, final List<?> values) {
+    if (!group.getChildren().stream().map(TreeItem::getValue).toList().equals(values)) {
+      group.getChildren().setAll(values.stream().map(value -> new TreeItem<Object>(value)).toList());
+    }
+  }
+
+  /**
+   * Marks the elements and the notes that the current diagram does not show, and those that no diagram of the project
+   * shows (issue 127 of GitLab); the cells are drawn again only when they changed.
+   *
+   * @param current the current diagram, or {@code null}: only the elements that no diagram shows are then marked.
+   */
+  void mark(final Diagram current) {
+    final List<Diagram> diagrams = values().stream().filter(Diagram.class::isInstance).map(Diagram.class::cast)
+                                           .toList();
+    final Set<Object> nowhere = absentFrom(diagrams);
+    final Set<Object> marked = current == null ? Set.of() : absentFrom(List.of(current));
+    if (!marked.equals(absent) || !nowhere.equals(orphans)) {
+      absent = marked;
+      orphans = nowhere;
+      refresh();
+    }
+  }
+
+  /**
+   * Returns the values of the groups of the tree.
+   *
+   * @return the diagrams, the elements and the notes, in order; nothing without project.
+   */
+  private List<Object> values() {
+    return getRoot() == null ? List.of()
+                             : getRoot().getChildren().stream().flatMap(group -> group.getChildren().stream())
+                                        .map(TreeItem::getValue).toList();
+  }
+
+  /**
+   * Returns the values of the tree that none of some diagrams shows.
+   *
+   * @param diagrams the diagrams.
+   *
+   * @return the elements and the notes.
+   */
+  private Set<Object> absentFrom(final List<Diagram> diagrams) {
+    return values().stream().filter(value -> diagrams.stream().allMatch(diagram -> isAbsent(diagram, value)))
+                   .collect(Collectors.toSet());
+  }
+
+  /**
+   * Tells whether a value of the tree is missing from a diagram.
+   *
+   * @param diagram the diagram.
+   * @param value the value.
+   *
+   * @return {@code true} for an element or a note that the diagram does not show.
+   */
+  private static boolean isAbsent(final Diagram diagram, final Object value) {
+    return switch (value) {
+      case Element element -> !AddToDiagram.isShown(diagram, element);
+      case Note note -> diagram.indexOfNote(note.id()).isEmpty();
+      default -> false;
+    };
+  }
+
+  /**
+   * Tells whether the current diagram does not show a value of the tree.
+   *
+   * @param value the value, or {@code null}.
+   *
+   * @return {@code true} if it is an element or a note marked ({@link #mark}).
+   */
+  boolean isAbsent(final Object value) {
+    return value != null && absent.contains(value);
+  }
+
+  /**
+   * Tells whether no diagram of the project shows a value of the tree.
+   *
+   * @param value the value, or {@code null}.
+   *
+   * @return {@code true} if it is an element or a note marked so ({@link #mark}).
+   */
+  boolean isOrphan(final Object value) {
+    return value != null && orphans.contains(value);
   }
 
 }

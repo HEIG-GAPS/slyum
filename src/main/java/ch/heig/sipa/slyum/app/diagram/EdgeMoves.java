@@ -26,6 +26,9 @@ import java.util.Set;
  */
 final class EdgeMoves {
 
+  /** The base of the encoding of a note as an end of a link: {@code NOTE_SOURCE - index}. */
+  public static final int NOTE_SOURCE = -2;
+
   /**
    * Not instantiable.
    */
@@ -288,6 +291,32 @@ final class EdgeMoves {
     final Relationship relationship = relationOf(model, line.id()).orElseThrow();
     return new Rectangle[] {entities.get(relationship.getSource().getId()).bounds(),
                             entities.get(relationship.getTarget().getId()).bounds()};
+  }
+
+  /**
+   * Returns the end of a link on what is under a point.
+   *
+   * @param hit what is under the point.
+   *
+   * @return the identifier of an element, {@code NOTE_SOURCE - index} for a note, -1 for the line of a note.
+   */
+  @SuppressWarnings("java:S6878")
+  static int endOf(final ClassDiagramFigures.Hit hit) {
+    return hit instanceof ClassDiagramFigures.NoteHit note ? (NOTE_SOURCE - note.index()) : hit.elementId();
+  }
+
+  /**
+   * Returns the place of something selected, where a view is centred.
+   *
+   * @param view the view.
+   * @param selected the selection.
+   *
+   * @return the bounds of a classifier, a note or a diamond ({@link DiagramView#boundsOf}), the middle of the route of
+   *     a link or of a line (a rectangle of size zero), or nothing if it is not drawn.
+   */
+  static Optional<Rectangle> placeOf(final DiagramView view, final Selected selected) {
+    return view.boundsOf(selected).or(() -> view.lineOf(selected).map(
+        link -> around(LinkFigure.middle(link.points()))));
   }
 
   /**

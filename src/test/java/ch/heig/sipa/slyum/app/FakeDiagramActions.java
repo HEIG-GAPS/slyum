@@ -16,6 +16,8 @@ final class FakeDiagramActions implements DiagramActions {
 
   /** The diagrams to rename. */
   private final List<Diagram> renamed = new CopyOnWriteArrayList<>();
+  /** The diagrams to duplicate. */
+  private final List<Diagram> duplicated = new CopyOnWriteArrayList<>();
   /** The diagrams to delete. */
   private final List<Diagram> deleted = new CopyOnWriteArrayList<>();
   /** The number of diagrams to add. */
@@ -39,6 +41,25 @@ final class FakeDiagramActions implements DiagramActions {
   @Override
   public void rename(final Diagram diagram) {
     renamed.add(diagram);
+  }
+
+  /**
+   * Records a diagram to duplicate.
+   *
+   * @param diagram the diagram.
+   */
+  @Override
+  public void duplicate(final Diagram diagram) {
+    duplicated.add(diagram);
+  }
+
+  /**
+   * Returns the diagrams to duplicate.
+   *
+   * @return the diagrams, in the order asked.
+   */
+  List<Diagram> duplicated() {
+    return duplicated;
   }
 
   /**

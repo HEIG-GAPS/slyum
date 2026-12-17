@@ -20,18 +20,18 @@ codebase. All rules below are **mandatory** unless explicitly overridden by a hu
      **follows the latest version of UML** (decided by the maintainer, 2026-12-07): the UML 1.4 class diagrams are
      converted to it when they are opened, and the other diagrams are implemented in the latest version only, never
      in UML 1.4;
-  4. **Merise**: conceptual, logical and physical data models (MCD, MLD, MPD) and the treatment models, with the
+  4. an **MCP server** (`slyum --mcp`, standard input and output only) so that an AI agent can drive Slyum to produce
+     diagrams (plan, §10), made right after the class diagram, before the other diagrams and notations;
+  5. **Merise**: conceptual, logical and physical data models (MCD, MLD, MPD) and the treatment models, with the
      **import of PowerDesigner** projects;
-  5. **Entity-relationship** diagrams;
-  6. **MADS** (after Merise and the entity-relationship diagrams), its reference work to be fixed by the maintainer;
-  7. an **MCP server** (`slyum --mcp`, standard input and output only) so that an AI agent can drive Slyum to produce
-     diagrams (plan, §10).
+  6. **Entity-relationship** diagrams;
+  7. **MADS** (after Merise and the entity-relationship diagrams), its reference work to be fixed by the maintainer.
 
-  The **versions** (decided by the maintainer, 2026-12-10): 6.0.0-alpha.4 is the last alpha; the betas
-  (6.0.0-beta.N, from beta.1) bring the class diagram to a **100 % conformance with UML 2.5.1**; **6.0.0** is released
-  once it is conformant; **6.1.0** brings every diagram of UML 2.5.1; **6.2.0** is about Merise (with the import of
-  PowerDesigner); **6.3.0** about the entity-relationship diagrams; **6.4.0** about MADS, once its definition is
-  fixed. The roadmap and its order are in the plan (§7 of the plan). The features are specified by the maintainer — **do not
+  The **versions** (decided by the maintainer, 2026-12-10; the MCP server brought forward to 6.1.0,
+  2026-12-15): 6.0.0-alpha.4 is the last alpha; the betas (6.0.0-beta.N, from beta.1) bring the class diagram to a **100 % conformance with UML 2.5.1**; **6.0.0** is released
+  once it is conformant; **6.1.0** brings the MCP server; **6.2.0** every diagram of UML 2.5.1; **6.3.0** is about
+  Merise (with the import of PowerDesigner); **6.4.0** about the entity-relationship diagrams; **6.5.0** about MADS,
+  once its definition is fixed. The roadmap and its order are in the plan (§7 of the plan). The features are specified by the maintainer — **do not
   invent features** that have not been requested, and do not implement a notation before its source of truth (§2) is
   fixed.
 - **Compatibility of the projects** (decided by the maintainer, 2026-11-29): the old files must be **easy to take
@@ -229,6 +229,9 @@ name of the dependency, an empty label a dependency without keyword (decided by 
 - Never change the notation of an element without the maintainer: the diagrams are used to teach UML.
 - Every rule of notation or of validation implemented in the code is covered by a test whose `@DisplayName` names it
   (e.g. `"Multiplicity: the lower bound cannot exceed the upper bound"`).
+- The diagrams of a project share the elements of its model and its notes: copying and pasting between diagrams and
+  duplicating a diagram show the **same elements**, never copies of them, so that the tree of the project does not
+  change (decided by the maintainer, 2026-12-15).
 - The notation (and the version of UML) is a property of each model of the project. Slyum follows the latest version
   of UML (decided by the maintainer, 2026-12-07): a diagram of an older version of UML is converted to the latest one
   when it is opened, without loss, the corrections made listed to the user, and it always opens, never blocked; each

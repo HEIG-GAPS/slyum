@@ -22,8 +22,8 @@ of UML 1.4 kept (D5).
   concepts of UML 2.5.1 that it introduces are mapped onto the format version 2 (e.g. the attribute `constant` read as
   `readOnly`).
 - **One new format, designed for the whole roadmap** (decided by the maintainer, 2026-12-10): the format version 3,
-  released by beta.2, is designed once so that the other diagrams of UML 2.5.1 (6.1.0), Merise (6.2.0), the
-  entity-relationship diagrams (6.3.0) and MADS (6.4.0) are added to it without redesigning it (§2). Its schema holds
+  released by beta.2, is designed once so that the other diagrams of UML 2.5.1 (6.2.0), Merise (6.3.0), the
+  entity-relationship diagrams (6.4.0) and MADS (6.5.0) are added to it without redesigning it (§2). Its schema holds
   the whole class diagram of UML 2.5.1 from beta.2, even the parts implemented by the later betas, so that they do not
   change it; a later change of the schema remains possible, with a new format version and the conversion of the older
   ones ([`AGENTS.md`](../AGENTS.md) §5).
@@ -52,8 +52,8 @@ Decided by the maintainer on 2026-12-10 (D7, §4).
   `interface`, `dataType`, `primitiveType`, `enumeration`, `signal`, `associationClass`, `association`,
   `generalization`, `generalizationSet`, `interfaceRealization`, `dependency`, `usage`, `abstraction`, `realization`,
   `substitution`, `templateBinding`, `constraint`…), nested in **packages** (the namespaces of UML), so that the
-  package diagram of 6.1.0 needs no change; the applied stereotypes are named by their profile (the standard profile
-  in 6.0.0, the profiles of the users with the profile diagram of 6.1.0).
+  package diagram of 6.2.0 needs no change; the applied stereotypes are named by their profile (the standard profile
+  in 6.0.0, the profiles of the users with the profile diagram of 6.2.0).
 - **Identifiers unique in the project**, so that a diagram, a note or a later model may refer to any element.
 - **Notes of the project** (decided by the maintainer, 2026-12-11): the notes are elements of the project, outside the
   diagrams, each diagram only placing them; a note hidden from every diagram stays in the project and in its tree, to

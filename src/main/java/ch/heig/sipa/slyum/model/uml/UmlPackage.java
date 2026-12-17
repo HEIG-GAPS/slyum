@@ -4,7 +4,7 @@ package ch.heig.sipa.slyum.model.uml;
  * A package of a class model (UML 2.5.1, §12.2): a namespace grouping classifiers, relationships and other packages,
  * each element telling the package that owns it ({@link Element#getNamespace()}).
  *
- * <p>The packages are held by the model, ready for the package diagram (6.1.0); the class diagram does not draw them
+ * <p>The packages are held by the model, ready for the package diagram (6.2.0); the class diagram does not draw them
  * yet. Removing a package removes the elements it owns ({@link UmlModel#remove(Element)}).</p>
  *
  * <p>Not thread-safe, as its model.</p>

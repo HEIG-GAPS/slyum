@@ -23,6 +23,7 @@ import ch.heig.sipa.slyum.model.uml.Interface;
 import ch.heig.sipa.slyum.model.uml.Member;
 import ch.heig.sipa.slyum.model.uml.Operation;
 import ch.heig.sipa.slyum.model.uml.ModelException;
+import ch.heig.sipa.slyum.model.uml.ValidationError;
 import ch.heig.sipa.slyum.model.uml.SimpleClassifier;
 import ch.heig.sipa.slyum.model.uml.Specialization;
 import ch.heig.sipa.slyum.model.uml.Type;
@@ -113,8 +114,6 @@ public final class DiagramView extends ScrollPane {
   private static final double SELECTION_WIDTH = 2;
   /** The opacity of the rubber band. */
   private static final int RUBBER_ALPHA = 48;
-  /** The base of the encoding of a note as the start of a link: {@code NOTE_SOURCE - index}. */
-  private static final int NOTE_SOURCE = -2;
   /** The default colour of a new classifier, as Slyum 5.x (cream), unless the settings choose another one. */
   public static final Rgb NEW_COLOR = AddToDiagram.NEW_COLOR;
   /** The default colour of a new link, as Slyum 5.x. */
@@ -451,6 +450,8 @@ public final class DiagramView extends ScrollPane {
     ghost.paint(painter, preferences.classColor(), 1 / zoomFactor.get());
     multiEnds.paint(painter, figures, FxPainter.rgb(javafx.application.Platform.getPreferences().getAccentColor()),
                     SELECTION_WIDTH / zoomFactor.get());
+    drags.paint(painter, FxPainter.rgb(javafx.application.Platform.getPreferences().getAccentColor()),
+                SELECTION_WIDTH / zoomFactor.get());
     switch (gesture) {
       case RUBBER -> paintRubber(painter);
       case LINK -> {
@@ -733,10 +734,9 @@ public final class DiagramView extends ScrollPane {
 
   /**
    * Starts or ends a link at the point pressed: a link waiting for its second element (issue #123) ends there;
-   * otherwise the drawing of a link starts from the classifier, the link or the note pressed (a note being encoded
-   * as {@code NOTE_SOURCE - index} in {@link #linkSource}), and no gesture starts elsewhere.
+   * otherwise the drawing of a link starts from the classifier, the link or the note pressed
+   * ({@link EdgeMoves#endOf}), and no gesture starts elsewhere.
    */
-  @SuppressWarnings("java:S6878")
   private void pressedWithLink() {
     if (linkPending) {
       linkPending = false;
@@ -745,13 +745,8 @@ public final class DiagramView extends ScrollPane {
       paint();
       return;
     }
-    final Optional<ClassDiagramFigures.Hit> hit = figures.hit(start);
-    linkSource = hit.map(ClassDiagramFigures.Hit::elementId).orElse(-1);
-    final boolean onNote = hit.filter(ClassDiagramFigures.NoteHit.class::isInstance).isPresent();
-    gesture = (linkSource >= 0 || onNote) ? Gesture.LINK : Gesture.NONE;
-    if (hit.orElse(null) instanceof ClassDiagramFigures.NoteHit note) {
-      linkSource = NOTE_SOURCE - note.index();
-    }
+    linkSource = figures.hit(start).map(EdgeMoves::endOf).orElse(-1);
+    gesture = linkSource == -1 ? Gesture.NONE : Gesture.LINK;
   }
 
   /**
@@ -835,7 +830,7 @@ public final class DiagramView extends ScrollPane {
     switch (gesture) {
       case MOVE -> moveTo(point);
       case RESIZE -> resizeSelection(snap(point));
-      case BEND -> drags.moveBend(snap(point));
+      case BEND -> drags.moveBend(point);
       case SEGMENT -> drags.moveSegment(point);
       case LABEL -> drags.moveLabel(point);
       case RUBBER, LINK -> paint();
@@ -1081,14 +1076,14 @@ public final class DiagramView extends ScrollPane {
   }
 
   /**
-   * Selects an element of the model, if the diagram shows it, and centres the diagram on it.
+   * Selects an element of the model, if the diagram shows it, and centres the diagram on it: on the middle of its route
+   * for a relation (issue 127 of GitLab).
    *
    * @param id the identifier of the element.
    */
   public void reveal(final int id) {
-    if (diagram.shows(id)) {
-      revealSelected(Selected.element(id));
-    }
+    project.getModel().find(id).filter(element -> AddToDiagram.isShown(diagram, element))
+           .ifPresent(element -> revealSelected(Selected.element(id)));
   }
 
   /**
@@ -1107,7 +1102,7 @@ public final class DiagramView extends ScrollPane {
    */
   private void revealSelected(final Selected selected) {
     selection.setAll(selected);
-    boundsOf(selected).ifPresent(bounds -> centerOn(bounds, false));
+    EdgeMoves.placeOf(this, selected).ifPresent(bounds -> centerOn(bounds, false));
   }
 
   /**
@@ -1177,7 +1172,8 @@ public final class DiagramView extends ScrollPane {
 
   /**
    * Adds an element of the model that this diagram does not show ({@link AddToDiagram}) at a point, snapped to the
-   * grid, records it and selects it; selects it when the diagram shows it already.
+   * grid, records it and selects it; selects it when the diagram shows it already; explains why a relation cannot be
+   * shown without its classifiers.
    *
    * @param element a classifier or a relation of the model.
    * @param at the top left corner of a classifier.
@@ -1189,6 +1185,9 @@ public final class DiagramView extends ScrollPane {
     if (result == AddToDiagram.Result.ADDED) {
       recorder.accept("action.add.existing");
       refresh();
+    }
+    if (result == AddToDiagram.Result.MISSING_ENDS) {
+      refuse(new ModelException(ValidationError.RELATION_ENDS_HIDDEN));
     }
     reveal(element.getId());
     return result;
@@ -1569,17 +1568,18 @@ public final class DiagramView extends ScrollPane {
   }
 
   /**
-   * Attaches the note where the drag started to an element, in every diagram that shows the note
-   * ({@link Project#attachNote}).
+   * Attaches a note to an element, whichever the drag started from (as Slyum 5.x), in every diagram that shows the note
+   * ({@link Project#attachNote}); nothing between two notes or two elements.
    *
    * @param hit the element under the end of the drag.
    */
   private void linkNote(final ClassDiagramFigures.Hit hit) {
-    final int target = hit.elementId();
-    if (linkSource > NOTE_SOURCE || target < 0) {
+    final int note = Math.min(linkSource, EdgeMoves.endOf(hit));
+    final int target = Math.max(linkSource, EdgeMoves.endOf(hit));
+    if (note > EdgeMoves.NOTE_SOURCE || target < 0) {
       return;
     }
-    project.attachNote(diagram.getNotes().get(NOTE_SOURCE - linkSource).id(), target, NEW_LINK_COLOR);
+    project.attachNote(diagram.getNotes().get(EdgeMoves.NOTE_SOURCE - note).id(), target, NEW_LINK_COLOR);
     recorder.accept("action.add.note_link");
     refresh();
   }

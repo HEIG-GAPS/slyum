@@ -40,14 +40,17 @@ automatic update.
 - **Projects**: a project holds one model and several diagrams (views) of it; an element can be hidden from a diagram
   without being deleted from the model, and a classifier is added to a diagram from the tree (context menu or drag),
   with its relations to the classifiers shown; a relation appears by itself in every diagram that shows its
-  classifiers, an association class with its association. The notes belong to the project too: a note is shown by
+  classifiers, an association class with its association, and once hidden it is shown again from the tree in the same
+  way. The notes belong to the project too: a note is shown by
   several diagrams, added to one from the tree, with the same text and the same attachments everywhere, its line to
   an element drawn wherever both are shown. The tree of the project lists the diagrams, each with the tag of its
   notation and type (e.g. "[UML · classes]"), the classifiers and the relations, each with the icon of its kind, and
-  the notes; a new diagram is
+  the notes, those that the current diagram does not show being dimmed, those that no diagram shows being red and
+  deleted from the project by their context menu; selecting one brings it into view in the diagram; a new diagram is
   named after its type ("Class diagram"); a diagram is opened by a click in the tree, added from the context menu of
-  the group of the diagrams, renamed by a double-click on it or on its tab, F2 or a context menu, and deleted from its
-  context menu; the items of the Diagram menu that rename and delete name the diagram shown.
+  the group of the diagrams, renamed by a double-click on it or on its tab, F2 or a context menu, and duplicated
+  (the copy shows the same elements, its layout evolving on its own) or deleted from its context
+  menu; the items of the Diagram menu that rename and delete name the diagram shown.
 - **Editing**: tools chosen from the tool bar, the Diagram menu or a single letter; the names and members are edited in
   place, the shadow of a new class following the pointer as in Slyum 5; a relation is drawn by a drag or by two
   clicks, an n-ary association by a click on each of its classes then a click on the background or Enter, its roles
@@ -55,19 +58,22 @@ automatic update.
   association class tool; links, the dashed lines of the association classes and the lines of the notes are moved by
   a drag on a segment and bent from the context menu, the name, roles and cardinalities of a link are moved by a drag
   and follow it, kept off its line and off the elements, and a generalization is routed automatically with right
-  angles; a selected link shows the boxes of its labels, the empty name and roles included, edited in place by a
+  angles; an end of a selected relation dragged onto another classifier attaches the relation to it, when UML allows it;
+  a selected link shows the boxes of its labels, the empty name and roles included, edited in place by a
   double-click; the elements snap to a grid of dots whose spacing is
   chosen per diagram, their width and height fill whole steps of it, and the ends of the links and the bends of the
   automatic routes follow it; the properties panel, on the right of the diagram, edits
   the selection, and lists the attributes, operations, parameters or literals of a classifier in tables to edit, add,
   duplicate, reorder and remove them; the context menu of a member makes it static or abstract and moves it;
-  classifiers are duplicated (Ctrl+D) with their members; the selection is aligned and brought to the front or sent
+  classifiers are duplicated (Ctrl+D) with their members; a part of a diagram, its classifiers, the relations shown
+  between them and its notes, is copied (Ctrl+C) and pasted (Ctrl+V) into another diagram of the
+  project, which shows the same elements; the selection is aligned and brought to the front or sent
   to the back (Diagram › Arrange); a relation is reversed; the operations inherited by a class are chosen and added to
   it (Overrides and implementations); a note is attached to an element from its context menu; undo and redo of every
   change, the current diagram staying in front.
 - **Colours**: each element has its colour, chosen in a palette that offers its default colour too, or reset to
-  its default on request; a new class is cream, as in Slyum 5, or of the colour chosen in the settings; the last
-  colours chosen (three by default) are offered again by the Edit menu, the context menu and the tool bar.
+  its default on request; a new class is cream, as in Slyum 5, or of the colour chosen in the settings; the
+  colours used the most by the project, then the last chosen (three by default, up to ten), are offered again by the Edit menu, the context menu and the tool bar.
 - **Display**: zoom by the menus (to fit the diagram or the selection), Ctrl/⌘ and the wheel, or a pinch of a
   touchpad; the display of the attributes,
   operations and parameters is chosen per project, and the compartments of a class per diagram (context menu or
@@ -95,7 +101,7 @@ automatic update.
   once. A copy of each original file is kept, named `<name> (Slyum 5).sly`. A project of the pre-releases of Slyum 6
   (alphas, 6.0.0-beta.1) opens after the same warning, its changes listed.
 - **Settings**: appearance, update check, colour of the new classes, background of the diagrams, colour and opacity
-  of the grid, size of the text, jumps of the lines, number of recent colours, automatic route of the new
+  of the grid, size of the text, jumps of the lines, number of colours offered again, automatic route of the new
   generalizations, messages when a relation cannot be created, display of the members of a new project.
 - **Files**: the folder of the project is shown by the file manager of the system; when another program changes the
   content of the file of the open project, Slyum offers to open it again.

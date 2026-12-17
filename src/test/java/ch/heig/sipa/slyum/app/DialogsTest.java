@@ -5,6 +5,7 @@ import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
@@ -47,6 +48,10 @@ final class DialogsTest {
 
   /** The index of the destructive confirmation among the questions. */
   private static final int DESTRUCTIVE = 3;
+  /** The number of repetitions of a text longer than several screens. */
+  private static final int LONG = 500;
+  /** The largest width of the box of an offer, in pixels. */
+  private static final double MAX_WIDTH = 640;
   /** The number of converted files of the information. */
   private static final int CONVERTED = 4;
   /** The style of the root of the window, the accent of the system. */
@@ -328,6 +333,27 @@ final class DialogsTest {
         () -> assertSame(details, frame.getContent()),
         () -> assertEquals(List.of("Télécharger et installer", "Plus tard"),
                            offer.getButtonTypes().stream().map(ButtonType::getText).toList()));
+  }
+
+  /**
+   * The box of an offer keeps a reasonable width whatever the length of the notes of the release, which wrap, instead
+   * of the width of all the screens.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("An offer with long notes keeps a reasonable width, its notes wrap")
+  void testOfferWidth(final FxRobot robot) {
+    final FakeNatives natives = new FakeNatives().answer(false);
+    final AtomicReference<Double> width = new AtomicReference<>();
+    robot.interact(() -> {
+      dialogs(natives.natives()).offer("update.offer", Markdown.render("- **Note**: " + "long text ".repeat(LONG)),
+                                       "6.1.0", "6.0.0");
+      final DialogPane pane = natives.questions().getFirst().getDialogPane();
+      pane.applyCss();
+      width.set(pane.prefWidth(-1));
+    });
+    assertTrue(width.get() < MAX_WIDTH, "width: " + width.get());
   }
 
   /**

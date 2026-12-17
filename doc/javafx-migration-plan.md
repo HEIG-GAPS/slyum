@@ -225,7 +225,7 @@ on GitHub ([`AGENTS.md`](../AGENTS.md) §7): `slyum-6.0.0-alpha.N` while feature
 | 6 — Automatic update | Core done (package `update`, tests); `UpdateController` with the application |
 | 7 — Packaging and CI | Written: profiles `installer*`, `src/packaging/`, GitHub workflows, `.gitlab-ci.yml` with `github_sync`; macOS app image built locally; first real run on GitHub pending (needs the application) |
 | 8 — Tests, documentation, release | Whole bundle covered (Jacoco 2026-12-09: 100 % of the branches, 99.7 % of the instructions, only the adapters of the printing uncovered, TestFX scenarios of the main window, the diagram, the panels, the dialogs and the update included); coverage ratchet at 0.99; README, wiki, removal of `legacy/` to do |
-| 9 — MCP server (§10) | To do; dependency to decide |
+| 9 — MCP server (§10) | To do in 6.1.0; dependency to decide |
 
 ---
 
@@ -233,18 +233,19 @@ on GitHub ([`AGENTS.md`](../AGENTS.md) §7): `slyum-6.0.0-alpha.N` while feature
 
 Decided by the maintainer on 2026-11-29, MADS added on 2026-12-01, the step "UML 1.4 complete" dropped on
 2026-12-07 for the latest version of UML, the versions fixed on 2026-12-10 (the entity-relationship diagrams before
-MADS) ([`AGENTS.md`](../AGENTS.md) §1). Each step starts
+MADS), the MCP server brought forward to 6.1.0 and the following versions moved by one minor on 2026-12-15 ([`AGENTS.md`](../AGENTS.md) §1). Each step starts
 with the table of the rules of its notation in [`AGENTS.md`](../AGENTS.md) §2, citing its source of truth; the details
 of each step are specified with the maintainer before it starts.
 
 | Step | Content | Prerequisites | Version |
 |---|---|---|---|
 | R1 — Projects | Project explorer (models, diagrams), several diagrams per project, a model element shown in several diagrams, diagram of a given type created from the project; started: the diagrams form a flat typed list (decided 2026-12-01), each with its `DiagramType` (notation and kind) saved in the project format and shown as a tag in the tree, the UML 1.4 class diagram being the only type yet | Phases 1–4 (model `model.project`, project format) | 6.0.0 |
-| R2 — UML 2.5.1 | The latest version of UML, followed by Slyum (decided 2026-12-07): the model `model.uml` brought to UML 2.5.1; the class diagram first, the UML 1.4 class diagrams (`.slyum` and `.sly`) converted when they are opened, without loss, the changes of their model listed to the user (keywords of dependency removed by 2.5.1, compositions, arrays…; the notation changes are not listed, decision D18 of the plan of the betas), following the plan of the betas, [`uml-class-diagram-plan.md`](uml-class-diagram-plan.md); then the other structure diagrams (object, package, composite structure, component, deployment, profile) and the behaviour diagrams (use case, activity, state machine, sequence, communication, timing, interaction overview), none of them in UML 1.4 | R1 | 6.0.0 (class diagram, the betas), 6.1.0 (the other diagrams) |
-| R3 — Merise | Model `model.merise`: MCD (entities, associations, cardinalities, CIF), MLD and MPD derived from the MCD, treatment models (MCT, MOT); generation of SQL if requested | R1; source of truth fixed | 6.2.0 |
-| R4 — PowerDesigner import | Importers of the conceptual and physical models of PowerDesigner into a Merise project | R3; formats and versions fixed | 6.2.0 |
-| R5 — Entity-relationship | Model `model.er`: entities, relationships, attributes, keys, cardinalities, weak entities, in the notation of the reference fixed | R1; source of truth fixed | 6.3.0 |
-| R6 — MADS | Model `model.mads`, in the notation of the reference work fixed by the maintainer; its types of diagram added to `DiagramType` | R1; source of truth fixed | 6.4.0 |
+| R2 — UML 2.5.1 | The latest version of UML, followed by Slyum (decided 2026-12-07): the model `model.uml` brought to UML 2.5.1; the class diagram first, the UML 1.4 class diagrams (`.slyum` and `.sly`) converted when they are opened, without loss, the changes of their model listed to the user (keywords of dependency removed by 2.5.1, compositions, arrays…; the notation changes are not listed, decision D18 of the plan of the betas), following the plan of the betas, [`uml-class-diagram-plan.md`](uml-class-diagram-plan.md); then the other structure diagrams (object, package, composite structure, component, deployment, profile) and the behaviour diagrams (use case, activity, state machine, sequence, communication, timing, interaction overview), none of them in UML 1.4 | R1 | 6.0.0 (class diagram, the betas), 6.2.0 (the other diagrams) |
+| MCP server (§10) | `slyum --mcp`: an AI agent creates, changes and exports the diagrams of Slyum, the UML class diagram first | 6.0.0; dependency decided | 6.1.0 |
+| R3 — Merise | Model `model.merise`: MCD (entities, associations, cardinalities, CIF), MLD and MPD derived from the MCD, treatment models (MCT, MOT); generation of SQL if requested | R1; source of truth fixed | 6.3.0 |
+| R4 — PowerDesigner import | Importers of the conceptual and physical models of PowerDesigner into a Merise project | R3; formats and versions fixed | 6.3.0 |
+| R5 — Entity-relationship | Model `model.er`: entities, relationships, attributes, keys, cardinalities, weak entities, in the notation of the reference fixed | R1; source of truth fixed | 6.4.0 |
+| R6 — MADS | Model `model.mads`, in the notation of the reference work fixed by the maintainer; its types of diagram added to `DiagramType` | R1; source of truth fixed | 6.5.0 |
 
 ---
 
@@ -305,5 +306,5 @@ Protocol (MCP).
   ([`AGENTS.md`](../AGENTS.md) §5).
 - **Security**: the tools read and write only the files whose paths the agent gives, inside the folders allowed by
   the command line (`--mcp --allow <folder>`); no execution of content, the same limits of size as the application.
-- **Order**: after the migration (phase 8), before the roadmap R1–R6, so that the new notations are added to the server
-  as they come.
+- **Order**: version 6.1.0 (decided by the maintainer, 2026-12-15), once the class diagram is conformant (6.0.0) and
+  before the other diagrams of UML and the other notations, which are added to the server as they come.

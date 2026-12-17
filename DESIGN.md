@@ -116,7 +116,10 @@ ignored (screen removed).
   element; the text of an element switches to a light colour on a dark background colour chosen by the user.
 - Red is used only for what requires an action (error, invalid name, destructive action). Never as a decoration.
 - Minimum contrast: 4.5:1 for the text, 3:1 for the borders of the controls and the focus ring.
-- Colour never carries an information alone: an invalid name has a red border **and** a message.
+- Colour never carries an information alone: an invalid name has a red border **and** a message; an element of the
+  tree that the current diagram does not show has the secondary text colour **and** a faded icon, a tooltip and an
+  accessible text that say so; one that no diagram shows is red, as it has to be shown in a diagram or deleted (asked
+  by the maintainer, 2026-12-16), with the same faded icon and its own tooltip and accessible text.
 
 ---
 
@@ -231,6 +234,8 @@ is a property of the diagram, drawn by the `Painter`.
 - Title = the question or the action ("Delete the view “Overview”?"), text = the consequence ("The elements stay in
   the project and in the other views.").
 - Destructive action: named, never the default button.
+- Width bounded, whatever the length of the text, which wraps (480 px for the notes of a version); centred on the
+  window of the application.
 
 ### Status feedback
 
@@ -272,6 +277,7 @@ Shortcuts (written here for Windows/Linux, Ctrl becomes ⌘ on macOS):
 | Print | Ctrl+P |
 | Undo / Redo | Ctrl+Z / Ctrl+Shift+Z (and Ctrl+Y on Windows) |
 | Copy the selection as an image | Ctrl+Shift+C |
+| Copy / Paste (the text of a field when it has the focus) | Ctrl+C / Ctrl+V |
 | Duplicate | Ctrl+D |
 | Select all / none | Ctrl+A / Ctrl+Shift+A |
 | Delete | Del (⌫ on macOS) |
@@ -365,4 +371,5 @@ Before merging a screen:
 | Legacy shortcuts | Decided by the maintainer (2026-11-30): the shortcuts are those of each system (§2.2, §10), never those of Slyum 5 when they differ. Changed (legacy in parentheses): Duplicate Ctrl+D (Ctrl+B), Select none Ctrl+Shift+A (Ctrl+U), Zoom fit Ctrl+Shift+0 (Ctrl+Shift+Z, Redo on macOS and Linux), New window Ctrl+Shift+N (`ctrl shit W`, broken), tools V select (Q), G generalization (H), R aggregation (G), T inner class (N), N note (O); the exports have no shortcut (Alt+Shift+letter, no convention). |
 | Fonts of the diagram | `segoeui.ttf` (proprietary, licence of Microsoft) is not redistributable and is removed; the default font of the diagram is Ubuntu (Ubuntu Font Licence), already bundled. |
 | Icons | The menus and the tool bar use the colour bitmaps of Slyum 5 (`app/icons`), at 16 px only, for the tools **and** the commands, as asked by the maintainer (conformity with Slyum 5): no `@2x` variant (blurred on HiDPI screens) and no line-icon family for the commands (§8). **To do**: 32 px variants, and a decision of the maintainer on the icons of the commands. |
+| Keyboard and the routes of the links | The bends and the labels of a link, and its ends moved to another classifier, are dragged with the mouse only. From the keyboard, a relation is deleted and created again. **To do**: a way to do it from the keyboard (§10). |
 | Not applied yet | Accessibility of the elements of the diagram for the screen readers (§10); Space+drag. Tracked by the migration plan. |

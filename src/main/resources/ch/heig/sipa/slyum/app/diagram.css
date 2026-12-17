@@ -55,6 +55,25 @@
     -fx-text-fill: -fx-selection-bar-text;
 }
 
+/* Element of the tree that the current diagram does not show: secondary text and faded icon (DESIGN.md, 3). */
+.tree-cell:filled:absent {
+    -fx-text-fill: -c-text-2;
+}
+
+.tree-cell:filled:absent > .image-view {
+    -fx-opacity: 0.4;
+}
+
+/* Element of the tree that no diagram shows: to be shown in a diagram or deleted (DESIGN.md, 3). */
+.tree-cell:filled:orphan {
+    -fx-text-fill: -c-danger;
+}
+
+.tree-view:focused .tree-cell:filled:selected:orphan,
+.tree-view:focused .tree-cell:filled:selected:absent {
+    -fx-text-fill: -fx-selection-bar-text;
+}
+
 /* Recent colours of the tool bar: spaced as the other buttons of the tool bar (4 px, as Modena, DESIGN.md 5). */
 #recentColors {
     -fx-spacing: 4;

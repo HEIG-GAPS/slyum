@@ -14,7 +14,6 @@ import ch.heig.sipa.slyum.model.uml.Dependency;
 import ch.heig.sipa.slyum.model.uml.Realization;
 import ch.heig.sipa.slyum.model.uml.Substitution;
 import ch.heig.sipa.slyum.model.uml.Usage;
-import ch.heig.sipa.slyum.model.uml.Classifier;
 import ch.heig.sipa.slyum.model.uml.Enumeration;
 import ch.heig.sipa.slyum.model.uml.Generalization;
 import ch.heig.sipa.slyum.model.uml.Nesting;
@@ -22,10 +21,12 @@ import ch.heig.sipa.slyum.model.uml.Interface;
 import ch.heig.sipa.slyum.model.uml.InterfaceRealization;
 import ch.heig.sipa.slyum.model.uml.Multi;
 import ch.heig.sipa.slyum.model.uml.Element;
+import javafx.css.PseudoClass;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.Tooltip;
 import javafx.scene.control.TreeCell;
 import javafx.scene.input.Dragboard;
 import javafx.scene.input.TransferMode;
@@ -38,9 +39,10 @@ import java.util.function.Consumer;
  * A cell of the {@link ProjectTree}: the name of its value and, for a diagram, the tag of its type after the name.
  *
  * <p>An element of the model or a note shows the icon of its kind ({@link #kindOf}) before its name, a diagram the tag
- * of its type after it. A diagram has a context menu that
- * renames or deletes it; a classifier or a note has a context menu that adds it to the current diagram, and is dragged
- * into a diagram ({@link DiagramView#ELEMENT}); a relation has none, it appears by itself with its classifiers.</p>
+ * of its type after it. A diagram has a context menu that renames, duplicates or deletes it; an element or a note has a
+ * context menu that adds it to the current diagram, and deletes it when no diagram shows it, and is dragged into a
+ * diagram ({@link DiagramView#ELEMENT}): a
+ * relation appears by itself with its classifiers, but is shown again this way once hidden (issue 127 of GitLab).</p>
  *
  * <p>Confined to the JavaFX Application Thread.</p>
  */
@@ -50,6 +52,10 @@ final class ProjectTreeCell extends TreeCell<Object> {
   // Attributes
   // *******************************************************************************************************************
 
+  /** The state of an element that the current diagram does not show (issue 127 of GitLab), for the style sheet. */
+  private static final PseudoClass ABSENT = PseudoClass.getPseudoClass("absent");
+  /** The state of an element that no diagram shows (issue 127 of GitLab), for the style sheet. */
+  private static final PseudoClass ORPHAN = PseudoClass.getPseudoClass("orphan");
   /** The key of the tool of the dependencies, which creates every kind of dependency. */
   private static final String DEPENDENCY_TOOL = "tool.dependency";
   /**
@@ -77,6 +83,12 @@ final class ProjectTreeCell extends TreeCell<Object> {
       AggregationKind.AGGREGATION, "tool.aggregation",
       AggregationKind.COMPOSITION, "tool.composition");
 
+  /** The tooltip of an element that the current diagram does not show. */
+  private final Tooltip absentTip = new Tooltip();
+  /** The tooltip of an element that no diagram shows. */
+  private final Tooltip orphanTip = new Tooltip();
+  /** The item that deletes an element that no diagram shows, visible for such an element only. */
+  private final MenuItem deleteItem = new MenuItem();
   /** The tree of the cell, which gives the tag and the accessible text of a diagram. */
   private final ProjectTree tree;
   /** The texts of the user interface. */
@@ -95,20 +107,23 @@ final class ProjectTreeCell extends TreeCell<Object> {
   // *******************************************************************************************************************
 
   /**
-   * Creates a cell, its tag after its text, the context menus of a diagram (rename it, delete it unless it is the
-   * last one), of the group of the diagrams (add one) and of an element (add it to the current diagram), and the drag
-   * of an element into a diagram.
+   * Creates a cell, its tag after its text, the context menus of a diagram (rename it, duplicate it, delete it unless
+   * it is the last one), of the group of the diagrams (add one) and of an element (add it to the current diagram,
+   * delete it when no diagram shows it), and the drag of an element into a diagram.
    *
    * @param tree the tree of the cell.
    * @param messages the texts of the user interface.
-   * @param diagramCommands the commands on the diagrams: new, rename, delete.
-   * @param addToDiagram adds a classifier of the model or a note of the project to the current diagram.
+   * @param diagramCommands the commands on the diagrams: new, rename, duplicate, delete.
+   * @param addToDiagram adds an element of the model or a note of the project to the current diagram.
+   * @param deleteElement deletes an element of the model or a note that no diagram shows from the project.
    */
   ProjectTreeCell(final ProjectTree tree, final Messages messages, final DiagramActions diagramCommands,
-                  final Consumer<Object> addToDiagram) {
+                  final Consumer<Object> addToDiagram, final Consumer<Object> deleteElement) {
     this.tree = tree;
     this.messages = messages;
     typeTag.getStyleClass().add("diagram-type");
+    absentTip.setText(messages.get("tree.absent"));
+    orphanTip.setText(messages.get("tree.orphan"));
     final MenuItem rename = new MenuItem(messages.get("menu.diagram.rename"));
     rename.setId("tree.rename");
     rename.setOnAction(event -> {
@@ -123,7 +138,14 @@ final class ProjectTreeCell extends TreeCell<Object> {
         diagramCommands.delete(diagram);
       }
     });
-    diagramMenu.getItems().addAll(rename, delete);
+    final MenuItem duplicate = new MenuItem(messages.get("menu.diagram.duplicate"));
+    duplicate.setId("tree.duplicate");
+    duplicate.setOnAction(event -> {
+      if (getItem() instanceof Diagram diagram) {
+        diagramCommands.duplicate(diagram);
+      }
+    });
+    diagramMenu.getItems().addAll(rename, duplicate, delete);
     diagramMenu.setOnShowing(event -> delete.setDisable(!diagramCommands.canDelete()));
     final MenuItem newDiagram = new MenuItem(messages.get("menu.diagram.new"));
     newDiagram.setId("tree.newDiagram");
@@ -136,12 +158,19 @@ final class ProjectTreeCell extends TreeCell<Object> {
         addToDiagram.accept(getItem());
       }
     });
-    elementMenu.getItems().add(add);
+    deleteItem.setText(messages.get("tree.deleteElement"));
+    deleteItem.setId("tree.deleteElement");
+    deleteItem.setOnAction(event -> {
+      if (tree.isOrphan(getItem())) {
+        deleteElement.accept(getItem());
+      }
+    });
+    elementMenu.getItems().addAll(add, deleteItem);
     setOnDragDetected(event -> {
       if (isAddable(getItem())) {
         final Dragboard dragboard = startDragAndDrop(TransferMode.COPY);
         final String content = (getItem() instanceof Note note) ? (DiagramView.NOTE_PREFIX + note.id())
-                                                                : String.valueOf(((Classifier) getItem()).getId());
+                                                                : String.valueOf(((Element) getItem()).getId());
         dragboard.setContent(Map.of(DiagramView.ELEMENT, content));
         event.consume();
       }
@@ -176,6 +205,29 @@ final class ProjectTreeCell extends TreeCell<Object> {
                             .orElse(null));
       setContextMenu(contextMenuOf(item));
     }
+    mark(!empty && tree.isAbsent(item), !empty && tree.isOrphan(item));
+  }
+
+  /**
+   * Marks the cell of an element or of a note that is not shown: its style, its tooltip, its accessible text, and the
+   * item that deletes it when no diagram shows it.
+   *
+   * @param absent {@code true} if the current diagram does not show it.
+   * @param orphan {@code true} if no diagram shows it, which is then said rather than the previous.
+   */
+  private void mark(final boolean absent, final boolean orphan) {
+    pseudoClassStateChanged(ABSENT, absent);
+    pseudoClassStateChanged(ORPHAN, orphan);
+    deleteItem.setVisible(orphan);
+    if (orphan) {
+      setTooltip(orphanTip);
+      setAccessibleText(messages.get("tree.orphan.accessible", getAccessibleText()));
+      return;
+    }
+    setTooltip(absent ? absentTip : null);
+    if (absent) {
+      setAccessibleText(messages.get("tree.absent.accessible", getAccessibleText()));
+    }
   }
 
   /**
@@ -195,15 +247,15 @@ final class ProjectTreeCell extends TreeCell<Object> {
 
 
   /**
-   * Tells whether a value of the tree is added to a diagram by the context menu or by a drag: a classifier or a note;
-   * a relation appears by itself once its classifiers are shown (issue 126 of GitLab).
+   * Tells whether a value of the tree is added to a diagram by the context menu or by a drag: a classifier, a
+   * relation, hidden before (issue 127 of GitLab), or a note.
    *
    * @param item the value, possibly {@code null}.
    *
-   * @return {@code true} for a classifier or a note.
+   * @return {@code true} for an element or a note.
    */
   private static boolean isAddable(final Object item) {
-    return item instanceof Classifier || item instanceof Note;
+    return item instanceof Element || item instanceof Note;
   }
 
   /**
@@ -211,7 +263,7 @@ final class ProjectTreeCell extends TreeCell<Object> {
    *
    * @param item the value, possibly {@code null}.
    *
-   * @return the menu of a classifier or of a note, of the group of the diagrams, or nothing.
+   * @return the menu of an element or of a note, of the group of the diagrams, or nothing.
    */
   private ContextMenu contextMenuOf(final Object item) {
     if (isAddable(item)) {

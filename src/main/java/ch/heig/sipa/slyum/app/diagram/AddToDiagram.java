@@ -20,6 +20,8 @@ import ch.heig.sipa.slyum.model.uml.Element;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * Adds an element of the model that a diagram does not show to that diagram, as "Add to current view" and the drop of
@@ -99,7 +101,7 @@ public final class AddToDiagram {
   static Result add(final Project project, final Diagram diagram, final Element element, final Point location,
                     final Rgb color) {
     if (diagram.node(element.getId()).isPresent()
-        || (element instanceof Relationship && diagram.shows(element.getId()))) {
+        || (element instanceof Relationship && isShown(diagram, element))) {
       return Result.SHOWN;
     }
     if (element instanceof Classifier classifier) {
@@ -123,6 +125,30 @@ public final class AddToDiagram {
     }
     show(project, diagram, relationship);
     return Result.ADDED;
+  }
+
+  /**
+   * Shows the relations between classifiers just pasted into a diagram and those it showed before, as when they are
+   * added one by one; a relation between two elements pasted is left as it was where they were copied, possibly hidden.
+   *
+   * @param project the project.
+   * @param diagram the diagram.
+   * @param placed the identifiers of the classifiers just placed.
+   * @param pasted the identifiers of all the classifiers pasted, those that the diagram showed before included.
+   */
+  static void join(final Project project, final Diagram diagram, final Set<Integer> placed,
+                   final Set<Integer> pasted) {
+    final Predicate<Relationship> joins = relation -> {
+      final List<Integer> ends = relation.getClassifiers().stream().map(Classifier::getId).toList();
+      return ends.stream().anyMatch(placed::contains) && !pasted.containsAll(ends);
+    };
+    final UmlModel model = project.getModel();
+    model.getRelationships().stream().filter(joins).filter(relation -> !diagram.shows(relation.getId()))
+         .filter(relation -> endsShown(diagram, relation)).forEach(relation -> show(project, diagram, relation));
+    model.elementsOf(AssociationClass.class).stream()
+         .filter(associationClass -> joins.test(associationClass.getAssociation()))
+         .forEach(associationClass -> showClass(project, diagram, associationClass));
+    showAssociationClasses(project, diagram);
   }
 
   /**
@@ -188,11 +214,7 @@ public final class AddToDiagram {
    * @param relationship the relation, of the model of the project.
    */
   public static void spread(final Project project, final Relationship relationship) {
-    for (final Diagram diagram : project.getDiagrams()) {
-      if (endsShown(diagram, relationship) && !diagram.shows(relationship.getId())) {
-        show(project, diagram, relationship);
-      }
-    }
+    project.getDiagrams().forEach(diagram -> spread(project, diagram, relationship));
   }
 
   /**
@@ -207,6 +229,24 @@ public final class AddToDiagram {
       spread(project, associationClass);
     } else {
       spread(project, (Relationship) element);
+    }
+  }
+
+  /**
+   * Shows an association class or a relation in a diagram, if it shows its classifiers.
+   *
+   * @param project the project.
+   * @param diagram the diagram, of the project.
+   * @param element the association class or the relation, of the model of the project.
+   */
+  static void spread(final Project project, final Diagram diagram, final Element element) {
+    if (element instanceof AssociationClass associationClass) {
+      showClass(project, diagram, associationClass);
+      return;
+    }
+    final Relationship relationship = (Relationship) element;
+    if (endsShown(diagram, relationship) && !diagram.shows(relationship.getId())) {
+      show(project, diagram, relationship);
     }
   }
 
@@ -267,6 +307,26 @@ public final class AddToDiagram {
   }
 
   /**
+   * Tells whether a diagram draws an element: a link keeps its place in a diagram whose classifiers are hidden, to
+   * find its route again with them, but is not drawn there meanwhile.
+   *
+   * @param diagram the diagram.
+   * @param element a classifier or a relation of the model.
+   *
+   * @return {@code true} for a classifier or an n-ary association of the diagram, or for a link of the diagram whose
+   *     classifiers are shown too.
+   */
+  public static boolean isShown(final Diagram diagram, final Element element) {
+    return switch (element) {
+      case Classifier classifier -> diagram.node(classifier.getId()).isPresent();
+      case Multi multi -> diagram.multi(multi.getId()).isPresent();
+      case Relationship relationship -> diagram.edge(relationship.getId()).isPresent()
+                                        && endsShown(diagram, relationship);
+      default -> false;
+    };
+  }
+
+  /**
    * Tells whether a diagram shows every classifier of a relation.
    *
    * @param diagram the diagram.
@@ -274,7 +334,7 @@ public final class AddToDiagram {
    *
    * @return {@code true} if each of its classifiers is a node of the diagram.
    */
-  private static boolean endsShown(final Diagram diagram, final Relationship relationship) {
+  static boolean endsShown(final Diagram diagram, final Relationship relationship) {
     return relationship.getClassifiers().stream().allMatch(entity -> diagram.node(entity.getId()).isPresent());
   }
 

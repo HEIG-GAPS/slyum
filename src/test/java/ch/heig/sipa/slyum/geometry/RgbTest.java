@@ -56,6 +56,19 @@ final class RgbTest {
   }
 
   /**
+   * The colours are ordered by their unsigned ARGB, in agreement with their equality.
+   */
+  @Test
+  @DisplayName("The order of the colours agrees with their equality")
+  void testCompareTo() {
+    assertAll(
+        () -> assertEquals(0, GREY.compareTo(Rgb.parse("#404040"))),
+        () -> assertTrue(Rgb.BLACK.compareTo(Rgb.WHITE) < 0),
+        () -> assertTrue(Rgb.WHITE.compareTo(Rgb.BLACK) > 0),
+        () -> assertTrue(MIXED.compareTo(Rgb.BLACK) < 0));
+  }
+
+  /**
    * The channels must be between 0 and 255.
    */
   @Test

@@ -22,7 +22,10 @@ enum Gesture {
   /** Drawing a link from an element. */
   LINK,
 
-  /** Moving a point of the route of a selected link: a bend or an end. */
+  /**
+   * Moving a point of the route of a selected link: a bend or an end, dropped on another classifier to attach the
+   * relation to it.
+   */
   BEND,
 
   /** Moving a segment of the route of a link, as Slyum 5.x (issue 126 of GitLab). */

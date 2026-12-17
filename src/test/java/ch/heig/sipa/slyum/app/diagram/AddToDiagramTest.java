@@ -12,6 +12,7 @@ import ch.heig.sipa.slyum.model.project.Project;
 import ch.heig.sipa.slyum.model.uml.AssociationClass;
 import ch.heig.sipa.slyum.model.uml.UmlClass;
 import ch.heig.sipa.slyum.model.uml.UmlModel;
+import ch.heig.sipa.slyum.model.uml.Constraint;
 import ch.heig.sipa.slyum.model.uml.Dependency;
 import ch.heig.sipa.slyum.model.uml.ClassifierDisplay;
 import ch.heig.sipa.slyum.model.uml.Generalization;
@@ -257,6 +258,27 @@ final class AddToDiagramTest {
         () -> assertEquals(List.of(new Note(1, "Shared", Rectangle.of(WHERE, ELSEWHERE.size()), OTHER_COLOR,
                                             List.of(new Note.Link(order.getId(), EdgeLayout.of(OTHER_COLOR))))),
                            diagram.getNotes()));
+  }
+
+  /**
+   * A relation whose classifier is hidden keeps its place in the diagram, but is not shown there; nor is an element
+   * that the diagrams do not draw, such as a constraint.
+   */
+  @Test
+  @DisplayName("Add to diagram: a relation is shown with its classifiers only, even if the diagram keeps its route")
+  void testShown() {
+    AddToDiagram.add(project, diagram, order, WHERE, COLOR);
+    final boolean before = AddToDiagram.isShown(diagram, uses);
+    diagram.hide(order.getId());
+    final Constraint constraint = new Constraint(project.getModel().nextId(), "xor", List.of(customer));
+    assertAll(
+        () -> assertTrue(before),
+        () -> assertTrue(diagram.shows(uses.getId())),
+        () -> assertFalse(AddToDiagram.isShown(diagram, uses)),
+        () -> assertEquals(AddToDiagram.Result.MISSING_ENDS, AddToDiagram.add(project, diagram, uses, WHERE, COLOR)),
+        () -> assertTrue(AddToDiagram.isShown(diagram, sale), "the diamond stays"),
+        () -> assertTrue(AddToDiagram.isShown(diagram, customer)),
+        () -> assertFalse(AddToDiagram.isShown(diagram, constraint)));
   }
 
 }

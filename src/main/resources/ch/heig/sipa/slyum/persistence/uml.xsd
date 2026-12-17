@@ -4,7 +4,7 @@
   maintainer on 2026-12-12 (doc/uml-class-diagram-plan.md, 2.1): the elements carry the names of the metaclasses of
   UML 2.5.1 (formal/17-12-05), their properties the names of the specification, the values of its enumerations in
   lower case. It holds the whole class diagram of UML 2.5.1, the parts drawn by the later betas included, so that they
-  do not change it; the other diagrams of UML (6.1.0) add their elements here.
+  do not change it; the other diagrams of UML (6.2.0) add their elements here.
 -->
 <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
            xmlns="urn:ch.heig.sipa.slyum:uml"

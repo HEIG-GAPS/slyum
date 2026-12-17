@@ -95,4 +95,19 @@ public record EdgeLayout(Rgb color, List<Point> points, Rectangle label, List<Re
     return new EdgeLayout(color, points, newLabel, newRoles, newMultiplicities);
   }
 
+  /**
+   * Returns this route moved, with its labels.
+   *
+   * @param dx the horizontal offset.
+   * @param dy the vertical offset.
+   *
+   * @return the route moved.
+   */
+  public EdgeLayout translate(final double dx, final double dy) {
+    return new EdgeLayout(color, points.stream().map(point -> point.translate(dx, dy)).toList(),
+                          label == null ? null : label.translate(dx, dy),
+                          roles.stream().map(role -> role.translate(dx, dy)).toList(),
+                          multiplicities.stream().map(multiplicity -> multiplicity.translate(dx, dy)).toList());
+  }
+
 }

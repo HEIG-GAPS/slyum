@@ -2,8 +2,13 @@ package ch.heig.sipa.slyum.app.diagram;
 
 import ch.heig.sipa.slyum.geometry.Point;
 import ch.heig.sipa.slyum.geometry.Rectangle;
+import ch.heig.sipa.slyum.geometry.Rgb;
 import ch.heig.sipa.slyum.model.project.EdgeLayout;
 import ch.heig.sipa.slyum.model.project.MultiLayout;
+import ch.heig.sipa.slyum.model.uml.Classifier;
+import ch.heig.sipa.slyum.model.uml.ModelException;
+import ch.heig.sipa.slyum.model.uml.Relationship;
+import ch.heig.sipa.slyum.render.LineStyle;
 import ch.heig.sipa.slyum.render.uml.ClassDiagramFigures;
 import ch.heig.sipa.slyum.render.uml.LabelPlaces;
 import ch.heig.sipa.slyum.render.uml.LinkFigure;
@@ -31,6 +36,11 @@ import java.util.Optional;
  * {@link EdgeLayout#multiplicities()}, one place per end); the place of an end before it that the user did not move is
  * kept empty ({@link Rectangle#EMPTY}), so that it stays placed automatically ({@link LinkFigure}).</p>
  *
+ * <p><b>End moved to another classifier</b> (issue 127 of GitLab): an end of a relation dropped on another classifier
+ * attaches the relation to it ({@link RelationEnds}), if the rules of its kind allow it; otherwise the route is put
+ * back and the refusal explained. While the pointer is over the classifier, it is framed and a dashed line joins it to
+ * the route. A straight route stays straight; the bends of another one are kept.</p>
+ *
  * <p>Confined to the JavaFX Application Thread.</p>
  */
 final class LineDrags {
@@ -57,6 +67,10 @@ final class LineDrags {
   private int multiEnd = -1;
   /** The point where the gesture started. */
   private Point origin = Point.ORIGIN;
+  /** The other classifier under the end of the relation being moved, or {@code null}. */
+  private Classifier target;
+  /** The place of the pointer over {@link #target}. */
+  private Point pointer = Point.ORIGIN;
   /** {@code true} once the gesture moved its point, its segment or its label. */
   private boolean moved;
 
@@ -146,14 +160,69 @@ final class LineDrags {
   }
 
   /**
-   * Moves the point of the route being shaped.
+   * Moves the point of the route being shaped to the pointer, on the grid.
    *
-   * @param point the new place of the point, on the grid.
+   * @param point the point of the pointer, in the diagram.
    */
   void moveBend(final Point point) {
+    aim(point);
     final List<Point> points = new ArrayList<>(route);
-    points.set(index, point);
+    points.set(index, view.snap(point));
     reshape(points);
+  }
+
+  /**
+   * Finds the classifier to which the end of a relation being moved would be attached: the one under the pointer,
+   * other than the current one of the end; nothing for a bend, nor for a line that is not a relation.
+   *
+   * @param point the point of the pointer, in the diagram.
+   */
+  @SuppressWarnings("java:S6878")
+  private void aim(final Point point) {
+    pointer = point;
+    target = null;
+    if (line.is(Selected.Kind.ELEMENT) && (index == 0 || index == route.size() - 1)
+        && view.figures().hit(point).orElse(null) instanceof ClassDiagramFigures.EntityHit hit) {
+      final Relationship relation = relation();
+      final Classifier end = index == 0 ? relation.getSource() : relation.getTarget();
+      target = view.project().getModel().find(hit.id(), Classifier.class).filter(other -> other != end).orElse(null);
+    }
+  }
+
+  /**
+   * Returns the relation being shaped.
+   *
+   * @return the relation, or the association of an association class.
+   */
+  private Relationship relation() {
+    return EdgeMoves.relationOf(view.project().getModel(), line.id()).orElseThrow();
+  }
+
+  /**
+   * Draws the classifier to which the end being moved would be attached, if any: a frame around it, and a dashed line
+   * from the next point of the route to the pointer.
+   *
+   * @param painter the surface, in the coordinates of the diagram.
+   * @param color the colour, the accent of the system.
+   * @param width the width of the frame, in the coordinates of the diagram.
+   */
+  void paint(final FxPainter painter, final Rgb color, final double width) {
+    if (target == null) {
+      return;
+    }
+    painter.setStroke(color, width, LineStyle.SOLID);
+    painter.strokeRectangle(view.figures().entities().get(target.getId()).bounds().grow(width));
+    painter.setStroke(color, width, LineStyle.DASHED);
+    painter.strokeLine(neighbour(), pointer);
+  }
+
+  /**
+   * Returns the point of the route next to the end being moved.
+   *
+   * @return the second point, or the one before the last.
+   */
+  private Point neighbour() {
+    return route.get(index == 0 ? 1 : (index - 1));
   }
 
   /**
@@ -186,19 +255,62 @@ final class LineDrags {
   }
 
   /**
-   * Ends the move of a point or of a segment of a route, if it changed: tidies the route ({@link Routes#tidy}), moves
-   * its labels that cross its line or hide behind an element to a free place ({@link #freed}), and records one action.
+   * Ends the move of a point or of a segment of a route, if it changed: attaches the end of a relation dropped on
+   * another classifier to it ({@link #attach}), or leaves the route as it is shaped ({@link #settle}).
    */
   void endRoute() {
-    if (moved) {
-      final LinkFigure link = view.lineOf(line).orElseThrow();
-      view.putRoute(line, view.routeOf(line).orElseThrow().withPoints(Routes.tidy(link.points(), nodes[0],
-                                                                                    nodes[1])));
-      view.refresh();
-      view.putRoute(line, freed(view.routeOf(line).orElseThrow(), view.lineOf(line).orElseThrow()));
-      view.recordAction("action.bend");
+    final boolean bent = moved && target == null;
+    if (target != null) {
+      attach();
+    }
+    if (bent) {
+      settle("action.bend");
     }
     line = null;
+    target = null;
+  }
+
+  /**
+   * Attaches the end being moved to the classifier under the pointer ({@link RelationEnds#move}): a straight route, or
+   * the loop of a relation of a classifier with itself, is placed automatically, another one keeps its bends, its end
+   * on the side of the new classifier closest to the next bend. A refusal of the model puts the route back and is
+   * explained.
+   */
+  private void attach() {
+    final boolean first = index == 0;
+    try {
+      RelationEnds.move(view.project(), view.diagram(), relation(), first, target);
+    } catch (final ModelException e) {
+      view.putRoute(line, initial);
+      view.refresh();
+      view.refuse(e);
+      return;
+    }
+    final boolean bent = route.size() > 2 && !nodes[0].equals(nodes[1]);
+    nodes[first ? 0 : 1] = view.figures().entities().get(target.getId()).bounds();
+    final List<Point> points = new ArrayList<>();
+    if (bent && !nodes[0].equals(nodes[1])) {
+      points.addAll(route);
+      points.set(index, neighbour());
+    }
+    reshape(points);
+    settle("action.move.end");
+  }
+
+  /**
+   * Leaves the route as it is shaped: tidies it ({@link Routes#tidy}), unless it is placed automatically, moves its
+   * labels that cross its line or hide behind an element to a free place ({@link #freed}), and records one action.
+   *
+   * @param action the key of the name of the action.
+   */
+  private void settle(final String action) {
+    final EdgeLayout edge = view.routeOf(line).orElseThrow();
+    if (!edge.points().isEmpty()) {
+      view.putRoute(line, edge.withPoints(Routes.tidy(view.lineOf(line).orElseThrow().points(), nodes[0], nodes[1])));
+      view.refresh();
+    }
+    view.putRoute(line, freed(view.routeOf(line).orElseThrow(), view.lineOf(line).orElseThrow()));
+    view.recordAction(action);
   }
 
   /**
