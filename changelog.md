@@ -4,6 +4,15 @@ All notable changes of Slyum are recorded here. The section of a version is the 
 
 ## [Unreleased]
 
+## [6.0.0-beta.2] - 2026-12-18
+
+Second beta of Slyum 6, for testing: it is not offered to the users of Slyum 5. It saves the projects in a new format,
+version 3, which holds the model of UML 2.5.1 and which beta.1 cannot open: a project of beta.1 or of an alpha opens
+after a warning and its changes are listed. A `.sly` file converted and saved by Slyum 6 can no longer be opened by
+Slyum 5; Slyum keeps a copy of the original file next to it, named "(Slyum 5)". The installers are not signed yet: on
+macOS, open the application the first time with a right click › Open; on Windows, choose "More info › Run anyway"
+when SmartScreen warns.
+
 - **Copy and paste**: the classifiers and the notes selected are copied (Ctrl+C) with the relations shown between them
   and pasted (Ctrl+V) into another diagram of the project, which shows the same elements, never copies of them: the
   tree of the project does not change.
