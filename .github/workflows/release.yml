@@ -252,20 +252,20 @@ jobs:
       - name: Smoke test (macOS)
         if: runner.os == 'macOS'
         run: >-
-          target/installer/image/Slyum.app/Contents/MacOS/Slyum --smoke-test
+          "target/installer/image/Slyum 6.app/Contents/MacOS/Slyum 6" --smoke-test
       - name: Smoke test (Linux, images of the Debian and RPM packages)
         if: runner.os == 'Linux'
         run: |
           xvfb-run --auto-servernum \
-            target/installer/image/Slyum/bin/Slyum --smoke-test
+            "target/installer/image/Slyum 6/bin/Slyum 6" --smoke-test
           xvfb-run --auto-servernum \
-            target/installer/image-rpm/Slyum/bin/Slyum --smoke-test
+            "target/installer/image-rpm/Slyum 6/bin/Slyum 6" --smoke-test
       - name: Smoke test (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $process = Start-Process `
-            -FilePath "target\installer\image\Slyum\Slyum.exe" `
+            -FilePath "target\installer\image\Slyum 6\Slyum 6.exe" `
             -ArgumentList '--smoke-test' -Wait -PassThru
           if ($process.ExitCode -ne 0) {
             throw "Smoke test failed: exit code $($process.ExitCode)"

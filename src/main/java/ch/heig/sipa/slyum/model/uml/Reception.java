@@ -2,21 +2,23 @@ package ch.heig.sipa.slyum.model.uml;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 /**
  * A reception of a class (UML 2.5.1, §10.3.4): the declaration that the class reacts to a signal, shown in a
  * compartment “receptions” below the operations, as an operation with the keyword «signal»:
  * {@code «signal» name (parameters)}, the name being the one of the signal received.
  *
- * <p>The receptions are held by the model, drawn and edited by the lot of the features (beta.3 of the plan of the
- * class diagram).</p>
+ * <p>A member of its class, shown below its operations, with the operations: hidden when they are hidden. Before the
+ * signals are drawn (beta.5 of the plan of the class diagram), a reception names its signal by its name (decided by
+ * the maintainer on 2026-12-18, D23).</p>
  *
  * <p>Not thread-safe, as its model.</p>
  */
-public final class Reception {
+public final class Reception extends Member {
 
-  /** The class holding the reception, or {@code null} while it is not added. */
-  private UmlClass owner;
+  /** The keyword of a reception (§10.3.4). */
+  public static final String SIGNAL = "«signal»";
 
   /** The name, the one of the signal received. */
   private String name;
@@ -112,30 +114,70 @@ public final class Reception {
   }
 
   /**
-   * Returns the class holding the reception.
+   * Changes the reception from a text typed in the diagram: {@code [visibility] name ['(' [parameter, …] ')']}, each
+   * parameter read by {@link Parameter#parse(String)}. The visibility keeps its value when it is not typed, the
+   * parameters when the parentheses are not typed; what follows the parentheses is ignored.
    *
-   * @return the class, or {@code null} while the reception is not added.
-   */
-  public UmlClass getOwner() {
-    return owner;
-  }
-
-  /**
-   * Attaches the reception to its class, or detaches it.
+   * @param text the text typed.
    *
-   * @param newOwner the class, or {@code null} when the reception is removed.
+   * @throws ModelException with {@link ValidationError#INVALID_NAME}, {@link ValidationError#INVALID_TYPE},
+   *                        {@link ValidationError#INVALID_MULTIPLICITY} or {@link ValidationError#UNKNOWN_PROPERTY}
+   *                        if a part is not valid; the reception is then unchanged.
    */
-  void setOwner(final UmlClass newOwner) {
-    owner = newOwner;
-  }
-
-  /**
-   * Reports a change of the reception as a change of its class.
-   */
-  private void changed() {
-    if (owner != null) {
-      owner.changed();
+  public void setText(final String text) {
+    final FeatureNotation.Visible visible = FeatureNotation.visible(text, visibility);
+    final String rest = visible.rest();
+    final int open = rest.indexOf('(');
+    final String newName = Names.check((open < 0 ? rest : rest.substring(0, open)).strip());
+    List<Parameter> newParameters = parameters;
+    if (open >= 0) {
+      final int close = rest.lastIndexOf(')');
+      newParameters = FeatureNotation.split(rest.substring(open + 1, close > open ? close : rest.length())).stream()
+          .map(Parameter::parse).toList();
     }
+    name = newName;
+    visibility = visible.visibility();
+    parameters = newParameters;
+    changed();
+  }
+
+  /**
+   * Returns the reception in the notation of UML 2.5.1 (§10.3.4): the keyword «signal», then its visibility, its name
+   * and its parameters, as an operation (decided by the maintainer on 2026-12-11 for the constructor, D12).
+   *
+   * @param view how the parameters are shown; {@link ParametersView#DEFAULT} shows every part of them.
+   *
+   * @return e.g. {@code «signal» + Overdue (days : int)}.
+   */
+  public String toText(final ParametersView view) {
+    return SIGNAL + " " + signature(view);
+  }
+
+  /**
+   * Returns the text of the reception edited in the diagram, read back by {@link #setText(String)}: its visibility,
+   * its name and its parameters, without the keyword.
+   *
+   * @return e.g. {@code + Overdue (days : int)}.
+   */
+  public String toEditText() {
+    return signature(ParametersView.DEFAULT);
+  }
+
+  /**
+   * Returns the visibility, the name and the parameters of the reception.
+   *
+   * @param view how the parameters are shown.
+   *
+   * @return e.g. {@code + Overdue (days : int)}.
+   */
+  private String signature(final ParametersView view) {
+    final String shown = parameters.stream().map(parameter -> switch (view) {
+      case NAME -> parameter.name();
+      case TYPE -> parameter.type().toString();
+      case NOTHING -> "";
+      case DEFAULT, TYPE_AND_NAME -> parameter.toString();
+    }).collect(Collectors.joining(", "));
+    return visibility.symbol() + " " + name + " (" + shown + ")";
   }
 
 }

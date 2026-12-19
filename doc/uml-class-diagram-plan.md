@@ -247,9 +247,25 @@ format version 3:
 2. **Operations**: every property of §9.6.4 (`query`, `redefines`, `ordered`, `unordered`, `unique`, `nonunique`, `seq`,
    constraint), the multiplicity of the result, the exceptions and streams (§9.6.4), static, abstract, «Create».
 3. **Parameters**: direction (`in`, `out`, `inout`), multiplicity, default, properties (§9.4.4).
-4. **Receptions** of a class, in the compartment “receptions” below the operations (§9.2.4, §10.3.4).
+4. **Receptions** of a class, in the compartment “receptions” below the operations (§10.3.4).
 5. **Application**: the tables of the members and the properties panel edit every part; the inline edition parses the
    full notation.
+
+The steps, on the branch `beta3-features`, each committed once the quality gate passes (decisions D21 to D24):
+
+| # | Step | Content |
+|---|------|---------|
+| P1 | Attribute, text | The whole notation of §9.5.4 shown: `/`, `[multiplicity]`, `= default`, `{readOnly, union, subsets x, redefines y, ordered, nonunique, seq, id, constraint}` |
+| P2 | Attribute, edition | The notation read when it is typed in the diagram (`FeatureNotation`, shared with the parameters and the result) |
+| O1 | Operation, text | The properties of §9.6.4 (`query`, `redefines`, order and uniqueness of the result, constraint), the multiplicity of the result, the raised exceptions |
+| O2 | Parameter | `[direction] name : type [multiplicity] = default {properties}`, with `stream` and `exception` |
+| O3 | Operation, edition | The whole signature read when it is typed, reusing P2 and O2 |
+| R1 | Receptions | The compartment “receptions” below the operations, `«signal» name (parameters)`, hidden as the other compartments |
+| A1 | Application | A form of the member selected in the properties panel for every part, the tables keeping the main ones; the texts in the four bundles |
+| P1, P2 done | Attribute | 2026-12-18 |
+| O1 to O3 done | Operation, parameter | 2026-12-18: `{abstract}` first among the properties; the raised exceptions not shown (no notation in §9.6.4); the direction `in` not shown, a property of a parameter outside §9.4.4 refused (`UNKNOWN_PROPERTY`) |
+| R1 done | Receptions | 2026-12-18: a `Reception` is a `Member` of its class, after its operations, edited, moved and searched as the other members |
+| A1 done | Application | 2026-12-18: under the tables of the members, the details of the member selected last (`MemberDetails`): the parts that its table does not edit, the raised exceptions of an operation included; a table of the receptions of a class (name, visibility), their parameters in their details |
 
 ### beta.4 — Relationships
 
@@ -305,3 +321,7 @@ found are fixed before 6.0.0, no new feature.
 | D18 | The corrections listed after a conversion | Decided (2026-12-12): the changes of the model only (composition, generalization or nesting left out, name of an association merged into its association class, dependency keyword, array type); the notation changes said once, in the warning before the conversion |
 | D19 | A `.slyum` file of the alphas and of beta.1 | Decided (2026-12-12): the warning before the conversion, no copy of the original; the file is overwritten in version 3 when the user saves it |
 | D20 | The rule S110 of SonarQube (more than five parents) on `InterfaceRealization` and `Substitution` | Decided (2026-12-13): suppressed on these two classes (`@SuppressWarnings("java:S110")`, the reason in their Javadoc), their depth being the one of the metaclasses of UML 2.5.1 (D13: Element, Relationship, Dependency, Abstraction, Realization); the hierarchy is sealed and its intermediate classes hold no state; the rule stays active elsewhere |
+| D21 | The order and the uniqueness shown | Decided (2026-12-18): only when they are not the default of UML 2.5.1 (unordered, unique): `{ordered}`, `{nonunique}`, `{seq}`; `{unordered}` and `{unique}` read when they are typed |
+| D22 | The edition of every part of a member | Decided (2026-12-18): a form of the member selected in the properties panel; the tables of the members keep the main parts |
+| D23 | A reception before the signals are drawn (beta.5) | Decided (2026-12-18): it names its signal by its name |
+| D24 | The clause of the compartment “receptions” | Decided (2026-12-18): §10.3.4, not §9.2.4 |

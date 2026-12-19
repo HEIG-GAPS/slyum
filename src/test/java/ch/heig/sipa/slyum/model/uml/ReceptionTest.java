@@ -129,4 +129,84 @@ final class ReceptionTest {
         () -> assertFalse(free.isService()));
   }
 
+  /**
+   * A reception is shown as an operation with the keyword «signal» (§10.3.4), its parameters as the diagram shows
+   * those of the operations; its text edited has no keyword.
+   */
+  @Test
+  @DisplayName("Reception: a reception is shown as «signal» visibility name (parameters)")
+  void testToText() {
+    final Reception ring = new Reception("Ring");
+    ring.setParameters(List.of(Parameter.parse("level : int [0..1]")));
+    assertAll(
+        () -> assertEquals("«signal» + Ring (level : int [0..1])", ring.toText(ParametersView.DEFAULT)),
+        () -> assertEquals("«signal» + Ring (level : int [0..1])", ring.toText(ParametersView.TYPE_AND_NAME)),
+        () -> assertEquals("«signal» + Ring (int)", ring.toText(ParametersView.TYPE)),
+        () -> assertEquals("«signal» + Ring (level)", ring.toText(ParametersView.NAME)),
+        () -> assertEquals("«signal» + Ring ()", ring.toText(ParametersView.NOTHING)),
+        () -> assertEquals("+ Ring (level : int [0..1])", ring.toEditText()));
+  }
+
+  /**
+   * The text {@code [visibility] name [(parameters)]} is read; the visibility and the parameters not typed keep their
+   * value, an invalid text leaves the reception unchanged.
+   */
+  @Test
+  @DisplayName("Reception: the text visibility name (parameters) of a reception is parsed")
+  void testSetText() {
+    final Reception ring = new Reception("Ring");
+    alarm.addReception(ring);
+    ring.setText("# Fire (in level : int, out zones : String [*] {ordered})");
+    assertAll(
+        () -> assertEquals(Visibility.PROTECTED, ring.getVisibility()),
+        () -> assertEquals("Fire", ring.getName()),
+        () -> assertEquals(List.of(new Parameter("level", new Type("int")),
+                                   Parameter.parse("out zones : String [*] {ordered}")), ring.getParameters()));
+    ring.setText("Smoke");
+    assertAll(
+        () -> assertEquals(Visibility.PROTECTED, ring.getVisibility()),
+        () -> assertEquals("Smoke", ring.getName()),
+        () -> assertEquals(2, ring.getParameters().size()));
+    ring.setText("Smoke (a : int");
+    assertEquals(List.of(new Parameter("a", new Type("int"))), ring.getParameters());
+    assertAll(
+        () -> assertThrows(ModelException.class, () -> ring.setText("two words ()")),
+        () -> assertThrows(ModelException.class, () -> ring.setText("Smoke (a)")),
+        () -> assertEquals("# Smoke (a : int)", ring.toEditText()));
+  }
+
+  /**
+   * The receptions are members of their class, after its attributes and operations, and can be moved.
+   */
+  @Test
+  @DisplayName("Reception: the receptions are members of their class, after its operations, and can be moved")
+  void testMembers() {
+    final Property level = new Property("level", new Type("int"));
+    final Operation ring = new Operation("ring", Type.VOID, Visibility.PUBLIC);
+    final Reception fire = new Reception("Fire");
+    final Reception smoke = new Reception("Smoke");
+    alarm.addReception(fire);
+    alarm.addReception(smoke);
+    alarm.addOperation(ring);
+    alarm.addAttribute(level);
+    alarm.moveReception(smoke, -1);
+    alarm.moveReception(smoke, -1);
+    assertEquals(List.of(level, ring, smoke, fire), alarm.getMembers());
+  }
+
+  /**
+   * A reception can be inserted at a position among the receptions.
+   */
+  @Test
+  @DisplayName("Reception: a reception can be inserted at a position among the receptions of its class")
+  void testInsert() {
+    final Reception fire = new Reception("Fire");
+    final Reception smoke = new Reception("Smoke");
+    alarm.addReception(fire);
+    alarm.addReception(smoke, 0);
+    assertAll(
+        () -> assertEquals(List.of(smoke, fire), alarm.getReceptions()),
+        () -> assertEquals(alarm, smoke.getOwner()));
+  }
+
 }

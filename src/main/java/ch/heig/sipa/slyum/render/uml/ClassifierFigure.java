@@ -13,7 +13,9 @@ import ch.heig.sipa.slyum.model.uml.EnumerationLiteral;
 import ch.heig.sipa.slyum.model.uml.Member;
 import ch.heig.sipa.slyum.model.uml.Operation;
 import ch.heig.sipa.slyum.model.uml.ParametersView;
+import ch.heig.sipa.slyum.model.uml.Reception;
 import ch.heig.sipa.slyum.model.uml.SimpleClassifier;
+import ch.heig.sipa.slyum.model.uml.UmlClass;
 import ch.heig.sipa.slyum.render.FontSpec;
 import ch.heig.sipa.slyum.render.LineStyle;
 import ch.heig.sipa.slyum.render.Painter;
@@ -30,12 +32,14 @@ import java.util.Optional;
  * member is underlined, an abstract operation followed by {@code {abstract}} ({@link Operation#toText}).
  *
  * <p><b>Layout</b> ({@link #layout}): the width is the one of the layout of the node (its preferred width if it is
- * zero); the height follows the content: a margin of {@value #TOP_MARGIN}, the stereotype, a margin, the name, then for
- * each compartment a gap of {@value #COMPARTMENT_GAP} and one line per member, and a bottom margin. A classifier
- * without compartment ends with the gap of {@value #COMPARTMENT_GAP} under its name, as above a separator, so that
- * its name stays centred vertically (issue 126 of GitLab). The width and the height are then rounded up to a multiple
- * of the step of the grid of the diagram, so that the figure fills whole steps of the grid. The texts too wide are
- * shortened with an ellipsis.</p>
+ * zero); the height follows the content: a margin of {@value #TOP_MARGIN}, the stereotype, a margin, the name and a
+ * gap of {@value #COMPARTMENT_GAP}, then for each compartment its separator, a margin of {@value #MEMBER_MARGIN}, one
+ * line per member and the same margin, so that the members are as far from the separator above them as from the
+ * separator or the side below them. A classifier without compartment ends with the gap of {@value #COMPARTMENT_GAP}
+ * under its name, so that its name stays centred vertically (issue 126 of GitLab). The width and the height are then
+ * rounded up to a multiple of the step of the grid of the diagram, so that the figure fills whole steps of the grid,
+ * and the content is centred vertically in the room added: half of it above, half below, instead of all of it under
+ * the last member. The texts too wide are shortened with an ellipsis.</p>
  *
  * <p>Immutable, safe for concurrent use once laid out.</p>
  */
@@ -45,10 +49,10 @@ public final class ClassifierFigure {
   public static final double TOP_MARGIN = 5;
   /** The margin between the stereotype and the name. */
   public static final double NAME_MARGIN = 5;
-  /** The gap above a separator of compartment. */
+  /** The gap between the name and the first separator, or the bottom side without compartment. */
   public static final double COMPARTMENT_GAP = 10;
-  /** The margin below the last compartment. */
-  public static final double BOTTOM_MARGIN = 8;
+  /** The margin above the first member of a compartment and below its last one. */
+  public static final double MEMBER_MARGIN = 5;
   /** The left margin of the members. */
   public static final double MEMBER_INDENT = 8;
   /** The horizontal room taken by the margins of a text: the width of a text is the width of the figure minus it. */
@@ -77,6 +81,18 @@ public final class ClassifierFigure {
    * @param index the index of the member in {@link Classifier#getMembers()}, or {@link #NAME}, or {@link #STEREOTYPE}.
    */
   public record Line(String text, Point baseline, FontSpec font, boolean underline, Rectangle bounds, int index) {
+
+    /**
+     * Returns the line moved vertically.
+     *
+     * @param dy the vertical move.
+     *
+     * @return the same line, its baseline and its rectangle moved by {@code dy}.
+     */
+    private Line movedDown(final double dy) {
+      return new Line(text, baseline.translate(0, dy), font, underline, bounds.translate(0, dy), index);
+    }
+
   }
 
   /** The bounds of the figure, its height computed. */
@@ -124,26 +140,48 @@ public final class ClassifierFigure {
     final double left = node.bounds().x();
     final List<Line> lines = new ArrayList<>();
     final List<Double> separators = new ArrayList<>();
-    double offset = node.bounds().y() + TOP_MARGIN;
+    final double content = place(texts, left, width, measurer, lines, separators);
+    final double height = Doubles.ceil(content, grid);
+    final double top = node.bounds().y() + (height - content) * HALF;
+    return new ClassifierFigure(new Rectangle(left, node.bounds().y(), width, height), node.color(),
+                                lines.stream().map(line -> line.movedDown(top)).toList(),
+                                separators.stream().map(separator -> separator + top).toList());
+  }
+
+  /**
+   * Places the lines and the separators of the texts from the ordinate zero: the margins of the name, then for each
+   * separator the gap above it ({@value #COMPARTMENT_GAP} under the name, {@value #MEMBER_MARGIN} under a member or
+   * an empty compartment) and the margin under it, and finally the gap under the last text.
+   *
+   * @param texts the texts, the stereotype and the name first.
+   * @param left the abscissa of the left side of the figure.
+   * @param width the width of the figure.
+   * @param measurer the measure of the texts.
+   * @param lines receives the lines placed.
+   * @param separators receives the ordinates of the separators.
+   *
+   * @return the height of the content, its margins included.
+   */
+  private static double place(final List<Text> texts, final double left, final double width,
+                              final TextMeasurer measurer, final List<Line> lines, final List<Double> separators) {
+    double offset = TOP_MARGIN;
     boolean nameLast = false;
     for (final Text text : texts) {
-      nameLast = text.index == NAME;
       if (text.separator) {
-        offset += COMPARTMENT_GAP;
+        offset += nameLast ? COMPARTMENT_GAP : MEMBER_MARGIN;
         separators.add(offset);
-        continue;
+        offset += MEMBER_MARGIN;
+      } else {
+        if (text.index == NAME) {
+          offset += NAME_MARGIN;
+        }
+        final Line line = lineOf(text, left, width, offset, measurer);
+        lines.add(line);
+        offset += (text.index < 0) ? line.bounds().height() : measurer.lineHeight(text.font);
       }
-      if (text.index == NAME) {
-        offset += NAME_MARGIN;
-      }
-      final Line line = lineOf(text, left, width, offset, measurer);
-      lines.add(line);
-      offset += (text.index < 0) ? line.bounds().height() : measurer.lineHeight(text.font);
+      nameLast = text.index == NAME;
     }
-    offset += nameLast ? COMPARTMENT_GAP : BOTTOM_MARGIN;
-    return new ClassifierFigure(new Rectangle(left, node.bounds().y(), width,
-                                          Doubles.ceil(offset - node.bounds().y(), grid)), node.color(), lines,
-                            separators);
+    return offset + (nameLast ? COMPARTMENT_GAP : MEMBER_MARGIN);
   }
 
   /**
@@ -228,7 +266,8 @@ public final class ClassifierFigure {
   }
 
   /**
-   * Adds the compartments of the attributes and of the operations of a class or an interface, those shown.
+   * Adds the compartments of the attributes and of the operations of a class or an interface, those shown, and the
+   * compartment of the receptions of a class that has some, shown with the operations.
    *
    * @param texts receives the separator and the texts of each compartment shown.
    * @param entity the class or the interface.
@@ -253,6 +292,28 @@ public final class ClassifierFigure {
         final String text = display.types() ? operation.toText(view) : operation.toTextWithoutType(view);
         texts.add(new Text(text, font, operation.isStatic(), members.indexOf(operation), false));
       }
+      if (entity instanceof UmlClass umlClass && !umlClass.getReceptions().isEmpty()) {
+        addReceptions(texts, umlClass, members, display, font);
+      }
+    }
+  }
+
+  /**
+   * Adds the compartment of the receptions of a class, below its operations (UML 2.5.1, §10.3.4), each one
+   * {@code «signal» visibility name (parameters)}, its parameters shown as the diagram shows those of the operations.
+   *
+   * @param texts receives the separator and the receptions.
+   * @param umlClass the class, with at least one reception.
+   * @param members the members of the class, giving the index of each reception.
+   * @param display the display of the project.
+   * @param font the font of the diagram.
+   */
+  private static void addReceptions(final List<Text> texts, final UmlClass umlClass,
+                                    final List<? extends Member> members, final ClassDisplay display,
+                                    final FontSpec font) {
+    texts.add(Text.COMPARTMENT_BREAK);
+    for (final Reception reception : umlClass.getReceptions()) {
+      texts.add(new Text(reception.toText(display.parameters()), font, false, members.indexOf(reception), false));
     }
   }
 

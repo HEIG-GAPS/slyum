@@ -25,6 +25,11 @@
     -fx-vgap: 8;
 }
 
+.properties .member-details {
+    -fx-hgap: 8;
+    -fx-vgap: 8;
+}
+
 .properties .table-buttons {
     -fx-hgap: 8;
     -fx-vgap: 4;

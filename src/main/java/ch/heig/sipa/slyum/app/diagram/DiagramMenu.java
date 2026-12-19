@@ -97,7 +97,7 @@ final class DiagramMenu {
           () -> actions.changeFlag(() -> property.setStatic(!property.isStatic()), "action.edit.attribute")));
       case Operation operation when !operation.isConstructor() -> methodFlags(actions, classifier, operation);
       default -> {
-        // A constructor or a literal has no flag.
+        // A constructor, a reception or a literal has no flag.
       }
     }
     menu.getItems().addAll(item("menu.member.up", () -> actions.moveMember(classifier, member, -1)),

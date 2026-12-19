@@ -3,6 +3,7 @@ package ch.heig.sipa.slyum.model.uml;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -335,7 +336,8 @@ final class OperationTest {
     assertAll(
         () -> assertEquals("+ area () : double {abstract}", area.toText(ParametersView.DEFAULT)),
         () -> assertEquals("+ area () {abstract}", area.toTextWithoutType(ParametersView.DEFAULT)),
-        () -> assertEquals("+ area () : double", area.toEditText()),
+        () -> assertEquals("+ area () : double {abstract}", area.toEditText()),
+        () -> assertEquals("+ area () : double", area.toSignatureText()),
         () -> assertTrue(run.isAbstract()),
         () -> assertEquals("+ run ()", run.toText(ParametersView.DEFAULT)));
   }
@@ -392,6 +394,144 @@ final class OperationTest {
         () -> assertThrows(NullPointerException.class, () -> find.setResultMultiplicity(null)),
         () -> assertThrows(ModelException.class, () -> find.setRedefined(empty)),
         () -> assertThrows(IllegalArgumentException.class, () -> find.setConstraints(empty)));
+  }
+
+  /**
+   * The text of an operation shows every property of §9.6.4 and the multiplicity of its result.
+   */
+  @Test
+  @DisplayName("Operation: name (parameters) : type [multiplicity] {properties} is shown (§9.6.4)")
+  void testToTextAll() {
+    final Operation all = new Operation("all", STRING, Visibility.PUBLIC);
+    all.setParameters(List.of(Parameter.parse("out n : int [*] {ordered}")));
+    all.setResultMultiplicity(Multiplicity.ZERO_OR_MORE);
+    all.setQuery(true);
+    all.setRedefined(List.of("items"));
+    all.setResultOrdered(true);
+    all.setResultUnique(false);
+    all.setConstraints(List.of("n > 0"));
+    all.setRaisedExceptions(List.of(new Type("IOException")));
+    assertAll(
+        () -> assertEquals("+ all (out n : int [0..*] {ordered}) : String [0..*] {query, redefines items, seq, n > 0}",
+                           all.toText(ParametersView.DEFAULT)),
+        () -> assertEquals("+ all (out n : int [0..*] {ordered}) {query, redefines items, seq, n > 0}",
+                           all.toTextWithoutType(ParametersView.DEFAULT)),
+        () -> assertEquals("+ all (int) : String [0..*] {query, redefines items, seq, n > 0}",
+                           all.toText(ParametersView.TYPE)));
+  }
+
+  /**
+   * The whole signature of §9.6.4 typed in the diagram is read; the raised exceptions and the scope are kept.
+   */
+  @Test
+  @DisplayName("Operation: the text name (parameters) : type [multiplicity] {properties} is parsed")
+  void testSetTextAll() {
+    final Operation operation = new Operation("go", INT, Visibility.PRIVATE);
+    operation.setRaisedExceptions(List.of(new Type("IOException")));
+    operation.setStatic(true);
+    operation.setText("+ find (in key : String = \"a, b\", out found : int [0..1] {stream}) : Item [1..*] "
+                      + "{query, redefines lookup, ordered, max(a, b) > 0}");
+    assertAll(
+        () -> assertEquals(Visibility.PUBLIC, operation.getVisibility()),
+        () -> assertEquals("find", operation.getName()),
+        () -> assertEquals(List.of(new Parameter("key", STRING, ParameterDirectionKind.IN, Multiplicity.ONE,
+                                                 "\"a, b\"", Set.of()),
+                                   Parameter.parse("out found : int [0..1] {stream}")), operation.getParameters()),
+        () -> assertEquals(new Type("Item"), operation.getReturnType()),
+        () -> assertEquals(Multiplicity.ONE_OR_MORE, operation.getResultMultiplicity()),
+        () -> assertTrue(operation.isQuery()),
+        () -> assertEquals(List.of("lookup"), operation.getRedefined()),
+        () -> assertTrue(operation.isResultOrdered()),
+        () -> assertTrue(operation.isResultUnique()),
+        () -> assertEquals(List.of("max(a, b) > 0"), operation.getConstraints()),
+        () -> assertEquals(List.of(new Type("IOException")), operation.getRaisedExceptions()),
+        () -> assertTrue(operation.isStatic()));
+  }
+
+  /**
+   * The text edited, typed again, gives the same operation; the properties not typed are reset.
+   */
+  @Test
+  @DisplayName("Operation: the text edited, typed again, gives the same operation, the properties not typed reset")
+  void testEditTextRoundTrip() {
+    final Operation operation = new Operation("go", INT, Visibility.PRIVATE);
+    final String text = "# all (inout a : int[] [2] = x {seq}) : int [*] {query, redefines b, nonunique, c}";
+    operation.setText(text);
+    final Operation again = new Operation("other", STRING, Visibility.PUBLIC);
+    again.setText(operation.toEditText());
+    assertEquals("# all (inout a : int[] [2] = x {seq}) : int [0..*] {query, redefines b, nonunique, c}",
+                 operation.toEditText());
+    assertEquals(operation.toEditText(), again.toEditText());
+    operation.setText("# all ()");
+    assertAll(
+        () -> assertFalse(operation.isQuery()),
+        () -> assertEquals(List.of(), operation.getRedefined()),
+        () -> assertTrue(operation.isResultUnique()),
+        () -> assertEquals(Multiplicity.ONE, operation.getResultMultiplicity()),
+        () -> assertEquals(Type.VOID, operation.getReturnType()));
+  }
+
+  /**
+   * The properties are read without parentheses too, those of a block inside the parentheses being the properties of
+   * a parameter; an unclosed parenthesis leaves the braces to the parameters.
+   */
+  @Test
+  @DisplayName("Operation: the properties are the braces after the parameters")
+  void testSetTextPropertiesPlace() {
+    final Operation operation = new Operation("go", INT, Visibility.PRIVATE);
+    operation.setText("run {query}");
+    assertAll(() -> assertTrue(operation.isQuery()), () -> assertEquals(INT, operation.getReturnType()));
+    operation.setText("run (a : int {ordered})");
+    assertAll(() -> assertFalse(operation.isQuery()),
+              () -> assertTrue(operation.getParameters().getFirst().has(ParameterProperty.ORDERED)));
+    operation.setText("run (a : int {ordered}");
+    assertTrue(operation.getParameters().getFirst().has(ParameterProperty.ORDERED));
+    operation.setText("run (f : int) {g(1)}");
+    assertEquals(List.of("g(1)"), operation.getConstraints());
+  }
+
+  /**
+   * {@code abstract} typed makes the operation abstract, in an abstract class only; not typed, the operation of a class
+   * becomes concrete, an operation of an interface stays abstract, a constructor never is.
+   */
+  @Test
+  @DisplayName("Operation: {abstract} typed is read, rejected in a concrete class")
+  void testSetTextAbstract() {
+    final UmlClass shape = new UmlClass(1, "Shape");
+    final Operation area = new Operation("area", INT, Visibility.PUBLIC);
+    shape.addOperation(area);
+    assertThrows(ModelException.class, () -> area.setText("+ area () : int {abstract}"));
+    assertFalse(area.isAbstract());
+    shape.setAbstract(true);
+    area.setText("+ area () : int {abstract}");
+    assertTrue(area.isAbstract());
+    area.setText("+ area () : int {abstract, query}");
+    assertTrue(area.isAbstract());
+    area.setText("+ area () : int");
+    assertFalse(area.isAbstract());
+    final Interface runnable = new Interface(2, "Runnable");
+    final Operation run = new Operation("run", Type.VOID, Visibility.PUBLIC);
+    runnable.addOperation(run);
+    run.setText("+ run ()");
+    assertTrue(run.isAbstract());
+    final Operation create = Operation.constructor("Shape", Visibility.PUBLIC);
+    create.setText("+ Shape () {abstract}");
+    assertFalse(create.isAbstract());
+  }
+
+  /**
+   * An invalid parameter, result multiplicity or redefined name leaves the operation unchanged.
+   */
+  @Test
+  @DisplayName("Operation: an invalid parameter, multiplicity or redefined name leaves the operation unchanged")
+  void testSetTextInvalidParts() {
+    final Operation operation = new Operation("go", INT, Visibility.PRIVATE);
+    assertAll(
+        () -> assertThrows(ModelException.class, () -> operation.setText("run (a : int {query})")),
+        () -> assertThrows(ModelException.class, () -> operation.setText("run () : int [2..1]")),
+        () -> assertThrows(ModelException.class, () -> operation.setText("run () {redefines}")),
+        () -> assertThrows(ModelException.class, () -> operation.setText("run () {redefines a b}")),
+        () -> assertEquals("- go () : int", operation.toEditText()));
   }
 
 }

@@ -11,6 +11,8 @@ import ch.heig.sipa.slyum.model.project.Note;
 import ch.heig.sipa.slyum.model.project.Project;
 import ch.heig.sipa.slyum.model.project.ZOrder;
 import ch.heig.sipa.slyum.model.uml.Property;
+import ch.heig.sipa.slyum.model.uml.Reception;
+import ch.heig.sipa.slyum.model.uml.UmlClass;
 import ch.heig.sipa.slyum.model.uml.Binary;
 import ch.heig.sipa.slyum.model.uml.Dependency;
 import ch.heig.sipa.slyum.model.uml.Classifier;
@@ -449,13 +451,14 @@ public final class SelectionActions {
    * Moves a member of a classifier up or down among the members of its kind, records it.
    *
    * @param classifier the classifier.
-   * @param member the attribute, the operation or the literal.
+   * @param member the attribute, the operation, the reception or the literal.
    * @param offset {@code -1} up, {@code 1} down.
    */
   void moveMember(final Classifier classifier, final Member member, final int offset) {
     switch (member) {
       case Property property -> ((SimpleClassifier) classifier).moveAttribute(property, offset);
       case Operation operation -> ((SimpleClassifier) classifier).moveOperation(operation, offset);
+      case Reception reception -> ((UmlClass) classifier).moveReception(reception, offset);
       case EnumerationLiteral value -> ((Enumeration) classifier).moveLiteral(value, offset);
     }
     view.recordAction("action.move.member");

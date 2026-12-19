@@ -253,7 +253,7 @@ final class UpdateControllerTest {
     checkNow(robot, new FakeUpdater(FakeUpdater.release(), null, null));
     UiSupport.await(() -> natives.questions().size() == offers + 2);
     assertAll(
-        () -> assertEquals("Slyum is up to date", latest.getHeaderText()),
+        () -> assertEquals("Slyum 6 is up to date", latest.getHeaderText()),
         () -> assertEquals("Version 1.0.0 is the latest one.", latest.getContentText()),
         () -> assertEquals("Development version", development.getHeaderText()),
         () -> assertTrue(development.getContentText().startsWith("Version 1.1.0-SNAPSHOT is a development"),

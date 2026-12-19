@@ -213,13 +213,13 @@ final class MainWindowFilesTest {
     final Path file = folder.resolve("Closed.slyum");
     ProjectFormat.save(closed, file);
     window(robot, file);
-    UiSupport.await(() -> "Closed.slyum – Slyum".equals(stage.getTitle()));
+    UiSupport.await(() -> "Closed.slyum – Slyum 6".equals(stage.getTitle()));
     final List<String> opened = tabs(robot).getTabs().stream().map(Tab::getText).toList();
     final Path empty = folder.resolve("Empty.slyum");
     ProjectFormat.save(new Project("Empty"), empty);
     natives.choose(empty.toFile());
     UiSupport.menu(robot, "menu.file.open");
-    UiSupport.await(() -> "Empty.slyum – Slyum".equals(stage.getTitle()));
+    UiSupport.await(() -> "Empty.slyum – Slyum 6".equals(stage.getTitle()));
     final int tabsOfEmpty = tabs(robot).getTabs().size();
     natives.choose(folder.resolve("none.svg").toFile()).choose(folder.resolve("none.png").toFile());
     UiSupport.menu(robot, "menu.file.export.svg");
@@ -321,7 +321,7 @@ final class MainWindowFilesTest {
     final Path file = folder.resolve("Saved.slyum");
     ProjectFormat.save(project("Main"), file);
     final MainWindow window = window(robot, file);
-    UiSupport.await(() -> "Saved.slyum – Slyum".equals(stage.getTitle()));
+    UiSupport.await(() -> "Saved.slyum – Slyum 6".equals(stage.getTitle()));
     createClass(robot);
     natives.answer(ButtonBar.ButtonData.NO);
     robot.interact(() -> {
@@ -333,7 +333,7 @@ final class MainWindowFilesTest {
         () -> assertEquals(List.of(), classifiers(robot)),
         () -> assertEquals(List.of("A", "Class"), ProjectFormat.open(file).getModel().getClassifiers().stream()
                                                                .map(Element::getName).sorted().toList()),
-        () -> assertEquals("Untitled project – Slyum", stage.getTitle()));
+        () -> assertEquals("Untitled project – Slyum 6", stage.getTitle()));
   }
 
   /**
@@ -351,7 +351,7 @@ final class MainWindowFilesTest {
     final Path file = folder.resolve("Changed.slyum");
     ProjectFormat.save(project("Main"), file);
     final MainWindow window = window(robot, file);
-    UiSupport.await(() -> "Changed.slyum – Slyum".equals(stage.getTitle()));
+    UiSupport.await(() -> "Changed.slyum – Slyum 6".equals(stage.getTitle()));
     ProjectFormat.save(project("Main", "Other"), file);
     touch(file);
     natives.answer(false);
@@ -400,7 +400,7 @@ final class MainWindowFilesTest {
     final Path file = projects.resolve("Library.slyum");
     ProjectFormat.save(project("Main"), file);
     window(robot, file);
-    UiSupport.await(() -> "Library.slyum – Slyum".equals(stage.getTitle()));
+    UiSupport.await(() -> "Library.slyum – Slyum 6".equals(stage.getTitle()));
     natives.choose(folder.resolve("Library.svg").toFile()).choose(folder.resolve("Library.png").toFile());
     UiSupport.menu(robot, "menu.file.export.svg");
     UiSupport.menu(robot, "menu.file.export.png");
@@ -432,25 +432,25 @@ final class MainWindowFilesTest {
     robot.interact(() -> tabs(robot).getSelectionModel().selectLast());
     natives.choose(empty.toFile());
     UiSupport.menu(robot, "menu.file.open");
-    UiSupport.await(() -> window.pendingFiles().get() == 0 && "Empty.slyum – Slyum".equals(stage.getTitle()));
+    UiSupport.await(() -> window.pendingFiles().get() == 0 && "Empty.slyum – Slyum 6".equals(stage.getTitle()));
     final String closedOnThird = ProjectFormat.open(file).getSelectedDiagram().orElseThrow().getName();
     natives.choose(file.toFile());
     UiSupport.menu(robot, "menu.file.open");
-    UiSupport.await(() -> "Three.slyum – Slyum".equals(stage.getTitle()));
+    UiSupport.await(() -> "Three.slyum – Slyum 6".equals(stage.getTitle()));
     robot.interact(() -> tabs(robot).getSelectionModel().selectFirst());
     createClass(robot);
     natives.choose(empty.toFile()).answer(ButtonBar.ButtonData.NO);
     UiSupport.menu(robot, "menu.file.open");
-    UiSupport.await(() -> window.pendingFiles().get() == 0 && "Empty.slyum – Slyum".equals(stage.getTitle()));
+    UiSupport.await(() -> window.pendingFiles().get() == 0 && "Empty.slyum – Slyum 6".equals(stage.getTitle()));
     final Project discarded = ProjectFormat.open(file);
     natives.choose(file.toFile());
     UiSupport.menu(robot, "menu.file.open");
-    UiSupport.await(() -> "Three.slyum – Slyum".equals(stage.getTitle()));
+    UiSupport.await(() -> "Three.slyum – Slyum 6".equals(stage.getTitle()));
     robot.interact(() -> tabs(robot).getSelectionModel().selectLast());
     Files.writeString(file, "not a project any more");
     natives.choose(empty.toFile());
     UiSupport.menu(robot, "menu.file.open");
-    UiSupport.await(() -> window.pendingFiles().get() == 0 && "Empty.slyum – Slyum".equals(stage.getTitle()));
+    UiSupport.await(() -> window.pendingFiles().get() == 0 && "Empty.slyum – Slyum 6".equals(stage.getTitle()));
     final String broken = Files.readString(file);
     UiSupport.menu(robot, "menu.file.new");
     assertAll(
@@ -483,7 +483,7 @@ final class MainWindowFilesTest {
     assumeFalse(Files.isWritable(file), "a read-only file (the super-user can write any file)");
     natives.choose(empty.toFile());
     UiSupport.menu(robot, "menu.file.open");
-    UiSupport.await(() -> window.pendingFiles().get() == 0 && "Empty.slyum – Slyum".equals(stage.getTitle()));
+    UiSupport.await(() -> window.pendingFiles().get() == 0 && "Empty.slyum – Slyum 6".equals(stage.getTitle()));
     assertTrue(ProjectFormat.open(file).getSelectedDiagram().isEmpty());
   }
 
@@ -514,11 +514,11 @@ final class MainWindowFilesTest {
     final boolean refused = classifiers(robot).isEmpty();
     natives.choose(alpha.toFile()).answer(true);
     UiSupport.menu(robot, "menu.file.open");
-    UiSupport.await(() -> "Alpha.slyum – Slyum".equals(stage.getTitle()));
+    UiSupport.await(() -> "Alpha.slyum – Slyum 6".equals(stage.getTitle()));
     robot.interact(() -> tabs(robot).getSelectionModel().selectLast());
     natives.choose(empty.toFile());
     UiSupport.menu(robot, "menu.file.open");
-    UiSupport.await(() -> window.pendingFiles().get() == 0 && "Empty.slyum – Slyum".equals(stage.getTitle()));
+    UiSupport.await(() -> window.pendingFiles().get() == 0 && "Empty.slyum – Slyum 6".equals(stage.getTitle()));
     assertAll(
         () -> assertTrue(refused),
         () -> assertTrue(natives.questions().getFirst().getContentText().contains("UML 2.5.1"),
@@ -554,7 +554,7 @@ final class MainWindowFilesTest {
     checkFile(robot, window);
     assertAll(
         () -> assertEquals("Second", ProjectFormat.open(file).getSelectedDiagram().orElseThrow().getName()),
-        () -> assertEquals("Two.slyum – Slyum", stage.getTitle()),
+        () -> assertEquals("Two.slyum – Slyum 6", stage.getTitle()),
         () -> assertTrue(natives.questions().isEmpty()));
   }
 

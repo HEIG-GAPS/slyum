@@ -44,7 +44,7 @@ recorded in §14.
 | Window decoration | Native, traffic lights at the left | Native, caption buttons at the right | Native, from the window manager | `StageStyle.DECORATED` (default), never a custom title bar |
 | Menu bar | Global, at the top of the screen | In the window, under the title bar | In the window | `menuBar.setUseSystemMenuBar(true)` |
 | Application menu | Automatic (Slyum › Hide, Quit); About and Settings cannot be added by JavaFX, see §14 | — | — | — |
-| Title of the window | Name of the project; modified state shown by "— Edited" | `*Name – Slyum` when modified | `*Name – Slyum` when modified | Computed by the main window from the state of the project |
+| Title of the window | Name of the project; modified state shown by "— Edited" | `*Name – Slyum 6` when modified | `*Name – Slyum 6` when modified | Computed by the main window from the state of the project |
 | Settings | "Settings…" (⌘,) | "Options…" in the Tools menu | "Preferences" (GNOME) / "Configure Slyum…" (KDE): "Preferences…" in the Edit menu | Menu built according to `Platform`-specific rules, see §14 |
 | Quit | Slyum › Quit Slyum (⌘Q) | File › Exit (no shortcut but Alt+F4) | File › Quit (Ctrl+Q) | Item built per system |
 | About | Slyum › About Slyum | Help › About Slyum | Help › About Slyum | See §14 |

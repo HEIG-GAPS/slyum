@@ -25,6 +25,9 @@ The installers include Java, nothing else is needed:
 | Windows | x64 | `.msi` |
 | Linux | x64, aarch64 | `.deb` and `.rpm` |
 
+The application is installed as **Slyum 6** (package `slyum6` on Linux): its name holds its major version, so that it
+is installed next to Slyum 5 instead of replacing it.
+
 Slyum looks for a new release at start-up (this can be turned off in the settings) and on request from the Help menu.
 It then downloads the installer of your system, checks it and opens it. The pre-releases are never offered by this
 automatic update.
@@ -32,9 +35,11 @@ automatic update.
 ## Features
 
 - **Class diagrams of UML 2.5.1**: classes, interfaces, enumerations, association classes; attributes, operations,
-  constructors («Create») and literals, with their visibility, type, class scope, abstraction (`{abstract}`) and
-  read-only property (`{readOnly}`); binary and n-ary associations with their roles, cardinalities (multiplicities)
-  and navigability, aggregations, compositions, generalizations, dependencies, inner classes; notes attached to the
+  constructors («Create»), receptions («signal») and literals, in the whole notation of UML 2.5.1, typed in the
+  diagram: visibility, derived attribute (`/`), type, multiplicity, default value, class scope, abstraction
+  (`{abstract}`), the modifiers of an attribute (`{readOnly}`, `{ordered}`, `{id}`, `{subsets …}`…), the properties
+  of an operation (`{query}`, `{redefines …}`…) and the direction and properties of a parameter; binary and n-ary
+  associations with their roles, cardinalities (multiplicities) and navigability, aggregations, compositions, generalizations, dependencies, inner classes; notes attached to the
   elements, their text wrapped at their width and written with a simple subset of Markdown: `**bold**`, `*italic*` or
   `_italic_`, `` `code` `` and bullet lists (lines starting with `- ` or `* `).
 - **Projects**: a project holds one model and several diagrams (views) of it; an element can be hidden from a diagram
@@ -63,8 +68,8 @@ automatic update.
   double-click; the elements snap to a grid of dots whose spacing is
   chosen per diagram, their width and height fill whole steps of it, and the ends of the links and the bends of the
   automatic routes follow it; the properties panel, on the right of the diagram, edits
-  the selection, and lists the attributes, operations, parameters or literals of a classifier in tables to edit, add,
-  duplicate, reorder and remove them; the context menu of a member makes it static or abstract and moves it;
+  the selection, and lists the attributes, operations, parameters, receptions or literals of a classifier in tables to
+  edit, add, duplicate, reorder and remove them, the member selected showing every other part in its details; the context menu of a member makes it static or abstract and moves it;
   classifiers are duplicated (Ctrl+D) with their members; a part of a diagram, its classifiers, the relations shown
   between them and its notes, is copied (Ctrl+C) and pasted (Ctrl+V) into another diagram of the
   project, which shows the same elements; the selection is aligned and brought to the front or sent

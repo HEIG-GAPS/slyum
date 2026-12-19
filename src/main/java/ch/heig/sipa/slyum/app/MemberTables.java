@@ -9,6 +9,7 @@ import ch.heig.sipa.slyum.model.uml.Interface;
 import ch.heig.sipa.slyum.model.uml.Operation;
 import ch.heig.sipa.slyum.model.uml.ModelException;
 import ch.heig.sipa.slyum.model.uml.Parameter;
+import ch.heig.sipa.slyum.model.uml.Reception;
 import ch.heig.sipa.slyum.model.uml.SimpleClassifier;
 import ch.heig.sipa.slyum.model.uml.Type;
 import ch.heig.sipa.slyum.model.uml.Visibility;
@@ -27,6 +28,7 @@ import javafx.scene.control.cell.ComboBoxTableCell;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.VBox;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -43,20 +45,23 @@ import java.util.function.Predicate;
 
 /**
  * The tables of the members of a classifier in the properties panel: the attributes, the operations and the
- * parameters of the selected operation of a class or an interface, the literals of an enumeration.
+ * parameters of the selected operation of a class or an interface, the receptions of a class, the literals of an
+ * enumeration; under them, the form of the details of the member selected last ({@link MemberDetails}).
  *
- * <p>Each table edits its members in place (a name or a type in a field, the visibility in a list, a flag in a check
- * box) and has its buttons: add, move up, move down, remove. Every change goes through the model, then is recorded in
- * the history (the record may rebuild the whole panel). A name or a type rejected by the model reverts its cell, and
- * the table shows the reason under it and in its tooltip until the next accepted change.</p>
+ * <p>Each table edits the main parts of its members in place (a name or a type in a field, the visibility in a list, a
+ * flag in a check box), the form of the details the other ones (D22 of the plan of the class diagram), and has its
+ * buttons: add, move up, move down, remove. Every change goes through the model, then is recorded in the history (the
+ * record may rebuild the whole panel). A name or a type rejected by the model reverts its cell, and the table shows
+ * the reason under it and in its tooltip until the next accepted change.</p>
  *
  * <p><b>Algorithm</b>: the panel is rebuilt whenever the project changes, so the tables keep a memory of their state
- * by the identifier of the classifier shown: the selected row of each table, the control to focus again and the cell
- * to edit next after a change. {@link #fill} builds the tables of a classifier (and forgets that memory when another
- * classifier is shown); {@link #restore} applies the memory to the tables built last. After a change, when the record
- * did not rebuild the panel, the tables reload their rows from the model and restore their state themselves. Tab in a
- * field validates it and edits the next name or type (Shift+Tab: the previous one), Enter validates it, Escape cancels
- * it, the loss of the focus validates it.</p>
+ * by the identifier of the classifier shown: the selected row of each table, the table whose member has its details
+ * shown, the control to focus again (a button or a field of the details) and the cell to edit next after a change.
+ * {@link #fill} builds the tables of a classifier (and forgets that memory when another classifier is shown);
+ * {@link #restore} applies the memory to the tables built last. After a change, when the record did not rebuild the
+ * panel, the tables reload their rows from the model and restore their state themselves. Tab in a field validates it
+ * and edits the next name or type (Shift+Tab: the previous one), Enter validates it, Escape cancels it, the loss of
+ * the focus validates it.</p>
  *
  * <p>Confined to the JavaFX Application Thread.</p>
  */
@@ -102,6 +107,8 @@ final class MemberTables {
   private static final String EDIT_METHOD = "action.edit.method";
   /** The key of the header of the columns of the types. */
   private static final String TYPE_HEADER = "properties.column.type";
+  /** The key of the name of the action that edits a reception. */
+  private static final String EDIT_RECEPTION = "action.edit.reception";
   /** The key of the text of the buttons that add a row. */
   private static final String ADD_TEXT = "properties.button.add";
 
@@ -117,16 +124,16 @@ final class MemberTables {
   private final Map<Section, TableView<?>> tables = new EnumMap<>(Section.class);
   /** The buttons built last, by identifier. */
   private final Map<String, Button> buttons = new HashMap<>();
+  /** The form of the details of the member selected last. */
+  private final MemberDetails details;
   /** The selected row of each table, remembered for the classifier {@link #entityId}. */
   private final Map<Section, Integer> selected = new EnumMap<>(Section.class);
   /** The identifier of the classifier whose state is remembered, or -1. */
   private int entityId = -1;
-  /** The section of the control to focus after a change, or {@code null}. */
-  private Section focusSection;
-  /** The identifier of the button to focus after a change, or {@code null} for the table of {@link #focusSection}. */
-  private String focusId;
-  /** The cell to edit after a change, or {@code null}. */
-  private Edit edit;
+  /** The table whose selected member has its details shown, remembered for the classifier {@link #entityId}. */
+  private Section detailSection;
+  /** The control to focus and the cell to edit after a change, or {@code null}. */
+  private Focus focus;
   /** Whether the tables are being reloaded or restored: their changes of selection are then not remembered. */
   private boolean restoring;
   /** Incremented whenever the tables are built or cleared, to detect a rebuild of the panel during a record. */
@@ -143,8 +150,12 @@ final class MemberTables {
   private TableView<Operation> methods;
   /** The table of the parameters built last, or {@code null}. */
   private TableView<Parameter> parameters;
+  /** The table of the receptions built last, or {@code null}. */
+  private TableView<Reception> receptions;
   /** The table of the literals built last, or {@code null}. */
   private TableView<EnumerationLiteral> values;
+  /** The place of the form of the details built last, or {@code null}. */
+  private VBox detailsBox;
 
   // *******************************************************************************************************************
   // Construction & Initialization
@@ -159,6 +170,7 @@ final class MemberTables {
   MemberTables(final Messages messages, final Consumer<String> recordAction) {
     this.messages = messages;
     this.recordAction = recordAction;
+    this.details = new MemberDetails(messages);
   }
 
   // *******************************************************************************************************************
@@ -171,6 +183,7 @@ final class MemberTables {
   void clear() {
     generation++;
     classifier = null;
+    detailsBox = null;
     tables.clear();
     buttons.clear();
   }
@@ -191,17 +204,32 @@ final class MemberTables {
     if (shown.getId() != entityId) {
       entityId = shown.getId();
       selected.clear();
+      detailSection = null;
     }
     classifier = shown;
     switch (shown) {
-      case SimpleClassifier simple -> {
-        attributesTable(simple);
-        methodsTable(simple);
-        parametersTable();
-      }
+      case SimpleClassifier simple -> simpleTables(simple);
       case Enumeration enumeration -> valuesTable(enumeration);
     }
+    detailsBox = new VBox();
+    detailsBox.setManaged(false);
+    addWide(detailsBox);
     return row;
+  }
+
+  /**
+   * Adds the tables of the members of a class, an interface or another simple classifier: its attributes, its
+   * operations, the parameters of the selected operation and, for a class, its receptions.
+   *
+   * @param simple the classifier.
+   */
+  private void simpleTables(final SimpleClassifier simple) {
+    attributesTable(simple);
+    methodsTable(simple);
+    parametersTable();
+    if (simple instanceof UmlClass umlClass) {
+      receptionsTable(umlClass);
+    }
   }
 
   /**
@@ -314,6 +342,29 @@ final class MemberTables {
   }
 
   /**
+   * Builds the table of the receptions of a class: the name of the signal received and the visibility.
+   *
+   * @param umlClass the class.
+   */
+  private void receptionsTable(final UmlClass umlClass) {
+    final Section section = Section.RECEPTIONS;
+    final TableView<Reception> table = table(section, "properties.receptions", umlClass.getReceptions(), ROWS);
+    table.getColumns().setAll(List.of(
+        textColumn(section, "properties.column.reception", NAME_COLUMN, Reception::getName,
+                   (text, index) -> umlClass.getReceptions().get(index).setName(text), EDIT_RECEPTION),
+        visibilityColumn(table, section, Reception::getVisibility, Reception::setVisibility, EDIT_RECEPTION)));
+    receptions = table;
+    buttons(table, section,
+            (index, offset) -> umlClass.moveReception(umlClass.getReceptions().get(index), offset),
+            index -> umlClass.removeReception(umlClass.getReceptions().get(index)),
+            index -> umlClass.addReception(umlClass.getReceptions().get(index).copy(), index + 1),
+            button(section, ADD, ADD_TEXT, "properties.tooltip.reception", () -> {
+              umlClass.addReception(new Reception(messages.get("default.reception")));
+              added(table, section, umlClass.getReceptions().size() - 1, "action.add.reception");
+            }));
+  }
+
+  /**
    * Builds the table of the literals of an enumeration.
    *
    * @param enumeration the enumeration.
@@ -423,10 +474,14 @@ final class MemberTables {
     };
     update.run();
     table.getSelectionModel().selectedIndexProperty().addListener((observable, before, after) -> {
+      update.run();
       if (!restoring) {
         selected.put(section, after.intValue());
+        if (after.intValue() >= 0) {
+          detail(section);
+        }
+        showDetails();
       }
-      update.run();
     });
   }
 
@@ -641,17 +696,17 @@ final class MemberTables {
 
   /**
    * Ends a change of the model made from a table: clears its error, remembers its state (if it is still the table
-   * shown), records the action, then shows the rows again and restores the state if the record did not rebuild the
-   * panel.
+   * shown), the member changed having its details shown, records the action, then shows the rows again and restores
+   * the state if the record did not rebuild the panel.
    *
    * @param table the table.
    * @param section its section.
    * @param index the row to select, or -1.
-   * @param focus the identifier of the button to focus, or {@code null} for the table.
+   * @param focusId the identifier of the button to focus, or {@code null} for the table.
    * @param next the cell to edit, or {@code null}.
    * @param actionKey the key of the name of the action.
    */
-  private void changed(final TableView<?> table, final Section section, final int index, final String focus,
+  private void changed(final TableView<?> table, final Section section, final int index, final String focusId,
                        final Edit next, final String actionKey) {
     final Label error = (Label) table.getProperties().get(ERROR);
     error.setVisible(false);
@@ -659,10 +714,9 @@ final class MemberTables {
     table.getStyleClass().remove(ERROR_STYLE);
     table.setTooltip(null);
     if (tables.get(section) == table) {
+      detail(section);
       selected.put(section, index);
-      focusSection = section;
-      focusId = focus;
-      edit = next;
+      focus = new Focus(section, focusId, next);
     }
     final int before = generation;
     recordAction.accept(actionKey);
@@ -709,6 +763,10 @@ final class MemberTables {
       methods.getSelectionModel().clearSelection();
       methods.getItems().setAll(simple.getOperations());
     }
+    if (classifier instanceof UmlClass umlClass) {
+      receptions.getSelectionModel().clearSelection();
+      receptions.getItems().setAll(umlClass.getReceptions());
+    }
     if (classifier instanceof Enumeration enumeration) {
       values.getSelectionModel().clearSelection();
       values.getItems().setAll(enumeration.getLiterals());
@@ -736,29 +794,94 @@ final class MemberTables {
    * focuses the control of the last change (its table if the button is disabled now) and edits the cell asked.
    */
   void restore() {
-    if (classifier == null) {
-      focusId = null;
-      edit = null;
+    final Focus pending = focus;
+    focus = null;
+    if (classifier != null) {
+      restoring = true;
+      tables.forEach((section, table) -> select(table, selected.getOrDefault(section, -1)));
+      restoring = false;
+      showDetails();
+      restoreFocus(pending);
+    }
+  }
+
+  /**
+   * Focuses the control of the last change, its table if the control is disabled now, and edits the cell asked.
+   *
+   * @param pending the state of the last change, or {@code null} for none.
+   */
+  private void restoreFocus(final Focus pending) {
+    if (pending == null) {
       return;
     }
-    restoring = true;
-    tables.forEach((section, table) -> select(table, selected.getOrDefault(section, -1)));
-    restoring = false;
-    if (focusSection != null) {
-      final Button button = focusId == null ? null : buttons.get(focusId);
-      if (button == null || button.isDisabled()) {
-        tables.get(focusSection).requestFocus();
-      } else {
-        button.requestFocus();
-      }
-      focusSection = null;
-      focusId = null;
+    final Node control = pending.id() == null ? null : control(pending.id());
+    if (control == null || control.isDisabled()) {
+      tables.get(pending.section()).requestFocus();
+    } else {
+      control.requestFocus();
     }
-    if (edit != null) {
-      final Edit next = edit;
-      edit = null;
+    if (pending.edit() != null) {
+      final Edit next = pending.edit();
       editCell(tables.get(next.section()), next.row(), next.column());
     }
+  }
+
+  /**
+   * Makes the selected member of a table the one whose details are shown, unless it is a literal of an enumeration,
+   * which has no details, its name being its only part.
+   *
+   * @param section the section of the table.
+   */
+  private void detail(final Section section) {
+    if (section != Section.VALUES) {
+      detailSection = section;
+    }
+  }
+
+  /**
+   * Returns a control that can get the focus back after a change: a button of a table or a field of the details.
+   *
+   * @param id the identifier of the control.
+   *
+   * @return the control, or {@code null} if there is none of this identifier.
+   */
+  private Node control(final String id) {
+    final Button button = buttons.get(id);
+    return button == null ? details.control(id) : button;
+  }
+
+  /**
+   * Shows the form of the details of the member selected in the table {@link #detailSection}, or nothing when it has
+   * no selected row.
+   */
+  private void showDetails() {
+    final TableView<?> table = detailSection == null ? null : tables.get(detailSection);
+    final Object member = table == null ? null : table.getSelectionModel().getSelectedItem();
+    final Node shownForm = member == null ? null : detailsOf(member, table.getSelectionModel().getSelectedIndex());
+    detailsBox.getChildren().setAll(shownForm == null ? List.of() : List.of(shownForm));
+    detailsBox.setManaged(shownForm != null);
+  }
+
+  /**
+   * Builds the form of the details of a member.
+   *
+   * @param member the member: an attribute, an operation, a parameter of the selected operation or a reception.
+   * @param index the index of its row in its table.
+   *
+   * @return the form.
+   */
+  private Node detailsOf(final Object member, final int index) {
+    return switch (member) {
+      case Property attribute -> details.attribute(
+          attribute, id -> changed(attributes, Section.ATTRIBUTES, index, id, null, EDIT_ATTRIBUTE));
+      case Operation operation -> details.operation(
+          operation, id -> changed(methods, Section.METHODS, index, id, null, EDIT_METHOD));
+      case Parameter parameter -> details.parameter(
+          parameter, replaced -> changeParameters(methods, list -> list.set(index, replaced)),
+          id -> changed(parameters, Section.PARAMETERS, index, id, null, EDIT_METHOD));
+      default -> details.reception(
+          (Reception) member, id -> changed(receptions, Section.RECEPTIONS, index, id, null, EDIT_RECEPTION));
+    };
   }
 
   /**
@@ -868,6 +991,8 @@ final class MemberTables {
     METHODS("methods", 2),
     /** The parameters of the selected operation. */
     PARAMETERS("parameters", 2),
+    /** The receptions of a class. */
+    RECEPTIONS("receptions", 1),
     /** The literals of an enumeration. */
     VALUES("values", 1);
 
@@ -926,6 +1051,16 @@ final class MemberTables {
    * @param column the index of the column.
    */
   private record Edit(Section section, int row, int column) {
+  }
+
+  /**
+   * The control to focus and the cell to edit after a change.
+   *
+   * @param section the section of the table changed, focused when the button is missing or disabled.
+   * @param id the identifier of the button to focus, or {@code null} for the table.
+   * @param edit the cell to edit, or {@code null}.
+   */
+  private record Focus(Section section, String id, Edit edit) {
   }
 
   /**

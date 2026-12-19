@@ -1,5 +1,6 @@
 package ch.heig.sipa.slyum.model.uml;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
@@ -20,15 +21,15 @@ import java.util.Objects;
  * <p><b>Modifiers</b> (§9.5.4), held for both kinds: {@code readOnly}, derived ({@code /}), {@code union} (derived
  * union), {@code ordered}, {@code unique} (by default; {@code nonunique} otherwise, {@code seq} for ordered and not
  * unique), {@code id}, {@code redefines} and {@code subsets} with the names of the properties, and constraints. The
- * diagram shows today {@code {readOnly}} only; the other modifiers are drawn and edited by the lot of the features
- * (beta.3 of the plan of the class diagram).</p>
+ * text of an attribute shows them all, the order and the uniqueness only when they are not the default
+ * ({@link #toText()}).</p>
  *
  * <p>Not thread-safe, as its model.</p>
  */
 public final class Property extends Member {
 
-  /** The separator of the name and the type. */
-  private static final String TYPE_SEPARATOR = ":";
+  /** The mark of a derived property, before its name. */
+  private static final String DERIVED_MARK = "/";
 
   /** The name, valid for an attribute, possibly empty for an association end. */
   private String name;
@@ -693,70 +694,121 @@ public final class Property extends Member {
   // *******************************************************************************************************************
 
   /**
-   * Changes the visibility, the name and the type from a text typed in the diagram:
-   * {@code [visibility] name [: type]}. The parts not typed keep their value.
+   * Changes the attribute from a text typed in the diagram, in the notation of UML 2.5.1 (§9.5.4):
+   * {@code [visibility] ['/'] name [':' type] ['[' multiplicity ']'] ['=' default] ['{' modifier, … '}']}, read by
+   * {@link FeatureNotation}. The visibility and the type keep their value when they are not typed, as in Slyum 5.x;
+   * the other parts are shown by {@link #toEditText()}, so that a part not typed takes its default value: not derived,
+   * a multiplicity of one, no default value, the modifiers of §9.5.4 not set (unordered, unique). The modifiers
+   * {@code readOnly}, {@code union}, {@code ordered}, {@code unordered}, {@code unique}, {@code nonunique},
+   * {@code seq} (or {@code sequence}: ordered and not unique), {@code id}, {@code redefines name} and
+   * {@code subsets name} are read, the last one written winning when two of them contradict each other; any other
+   * modifier is a constraint. The scope (static) is not written in the text: it is shown by the underline.
    *
    * @param text the text typed.
    *
-   * @throws ModelException with {@link ValidationError#INVALID_NAME} or {@link ValidationError#INVALID_TYPE} if the
-   *                        name or the type is not valid; the attribute is then unchanged.
+   * @throws ModelException with {@link ValidationError#INVALID_NAME}, {@link ValidationError#INVALID_TYPE} or
+   *                        {@link ValidationError#INVALID_MULTIPLICITY} if a name, the type or the multiplicity is not
+   *                        valid; the attribute is then unchanged.
    */
   public void setText(final String text) {
-    String rest = text.strip();
-    Visibility newVisibility = visibility;
-    if (!rest.isEmpty()) {
-      final var symbol = Visibility.ofSymbol(rest.charAt(0));
-      if (symbol.isPresent()) {
-        newVisibility = symbol.get();
-        rest = rest.substring(1);
-      }
-    }
-    final int separator = rest.indexOf(TYPE_SEPARATOR);
-    final String newName = Names.check((separator < 0 ? rest : rest.substring(0, separator)).strip());
-    final Type newType = separator < 0 ? type : new Type(rest.substring(separator + 1).strip());
-    name = newName;
-    type = newType;
-    visibility = newVisibility;
+    final FeatureNotation.Visible visible = FeatureNotation.visible(text, visibility);
+    final String rest = visible.rest();
+    final boolean newDerived = rest.startsWith(DERIVED_MARK);
+    final FeatureNotation.Parts parts =
+        FeatureNotation.parse(newDerived ? rest.substring(DERIVED_MARK.length()) : rest);
+    final PropertyModifiers modifiers = PropertyModifiers.read(parts.modifiers());
+    name = parts.name();
+    type = parts.type() == null ? type : parts.type();
+    visibility = visible.visibility();
+    derived = newDerived;
+    multiplicity = parts.multiplicity() == null ? Multiplicity.ONE : parts.multiplicity();
+    defaultValue = parts.defaultValue();
+    apply(modifiers);
     changed();
   }
 
   /**
-   * Returns the attribute in the UML 2.5.1 notation (§9.5.4): with its type, without default value, with the property
-   * {@code {readOnly}} of a constant (decided by the maintainer on 2026-12-10).
+   * Gives the modifiers read from a text to the property.
    *
-   * @return e.g. {@code - name : String} or {@code + MAX : int {readOnly}}.
+   * @param modifiers the modifiers read; the change is reported by the caller.
+   */
+  private void apply(final PropertyModifiers modifiers) {
+    readOnly = modifiers.isReadOnly();
+    derivedUnion = modifiers.isUnion();
+    ordered = modifiers.collection().isOrdered();
+    unique = modifiers.collection().isUnique();
+    id = modifiers.isId();
+    redefined = modifiers.redefined();
+    subsetted = modifiers.subsetted();
+    constraints = modifiers.constraints();
+  }
+
+  /**
+   * Returns the attribute in the notation of UML 2.5.1 (§9.5.4): its visibility, {@code /} if it is derived, its
+   * name, its type, its multiplicity when it is not one, its default value and its modifiers, the order and the
+   * uniqueness only when they are not the default (unordered, unique; decided by the maintainer on 2026-12-18).
+   *
+   * @return e.g. {@code - name : String}, {@code + MAX : int = 10 {readOnly}} or
+   *         {@code - /books : Book [0..*] {ordered}}.
    */
   public String toText() {
-    return toEditText() + properties();
+    return prefix() + FeatureNotation.format(name, type, multiplicity, defaultValue, modifiers());
   }
 
   /**
-   * Returns the attribute in the UML 2.5.1 notation without its type, as a diagram that hides the types shows it:
-   * without default value, with the property {@code {readOnly}} of a constant.
+   * Returns the attribute in the notation of UML 2.5.1 without its type, as a diagram that hides the types shows it.
    *
-   * @return e.g. {@code - name} or {@code + MAX {readOnly}}.
+   * @return e.g. {@code - name} or {@code + MAX = 10 {readOnly}}.
    */
   public String toTextWithoutType() {
-    return visibility.symbol() + " " + name + properties();
+    return prefix() + FeatureNotation.format(name, null, multiplicity, defaultValue, modifiers());
   }
 
   /**
-   * Returns the text of the attribute edited in the diagram: the parts read by {@link #setText(String)}, its
-   * visibility, its name and its type, without its properties.
+   * Returns the text of the attribute edited in the diagram, read back by {@link #setText(String)}: its whole
+   * notation, as {@link #toText()}.
    *
-   * @return e.g. {@code + MAX : int}.
+   * @return e.g. {@code + MAX : int = 10 {readOnly}}.
    */
   public String toEditText() {
-    return visibility.symbol() + " " + name + " " + TYPE_SEPARATOR + " " + type;
+    return toText();
   }
 
   /**
-   * Returns the properties of the attribute shown after it.
+   * Returns what comes before the name of the attribute: its visibility and the {@code /} of a derived attribute.
    *
-   * @return {@code " {readOnly}"} for a constant, an empty text otherwise.
+   * @return e.g. {@code "- "} or {@code "+ /"}.
    */
-  private String properties() {
-    return readOnly ? " {readOnly}" : "";
+  private String prefix() {
+    return visibility.symbol() + " " + (derived ? DERIVED_MARK : "");
+  }
+
+  /**
+   * Returns the modifiers of the attribute shown in its braces, in the order of §9.5.4: {@code readOnly},
+   * {@code union}, {@code subsets}, {@code redefines}, the order and the uniqueness ({@code ordered},
+   * {@code nonunique} or {@code seq}, when they are not the default), {@code id}, then the constraints.
+   *
+   * @return the modifiers, possibly none.
+   */
+  private List<String> modifiers() {
+    final List<String> result = new ArrayList<>();
+    if (readOnly) {
+      result.add(PropertyModifiers.READ_ONLY);
+    }
+    if (derivedUnion) {
+      result.add(PropertyModifiers.UNION);
+    }
+    subsetted.forEach(subsets -> result.add(PropertyModifiers.SUBSETS + " " + subsets));
+    redefined.forEach(redefines -> result.add(PropertyModifiers.REDEFINES + " " + redefines));
+    final String collection = CollectionModifiers.format(ordered, unique);
+    if (!collection.isEmpty()) {
+      result.add(collection);
+    }
+    if (id) {
+      result.add(PropertyModifiers.ID);
+    }
+    result.addAll(constraints);
+    return result;
   }
 
 }

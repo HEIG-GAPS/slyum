@@ -102,6 +102,16 @@ public sealed class UmlClass extends SimpleClassifier permits AssociationClass {
   }
 
   /**
+   * Returns the receptions, the members of the class shown below its operations.
+   *
+   * @return the receptions, in order.
+   */
+  @Override
+  final List<Member> otherMembers() {
+    return List.copyOf(receptions);
+  }
+
+  /**
    * Adds a reception at the end.
    *
    * @param reception the reception, not attached to a classifier.
@@ -109,12 +119,37 @@ public sealed class UmlClass extends SimpleClassifier permits AssociationClass {
    * @throws IllegalArgumentException if the reception belongs to a classifier.
    */
   public final void addReception(final Reception reception) {
+    addReception(reception, receptions.size());
+  }
+
+  /**
+   * Adds a reception at a position.
+   *
+   * @param reception the reception, not attached to a classifier.
+   * @param index the position, from 0 to the number of receptions.
+   *
+   * @throws IllegalArgumentException if the reception belongs to a classifier.
+   * @throws IndexOutOfBoundsException if the position is outside the list.
+   */
+  public final void addReception(final Reception reception, final int index) {
     if (reception.getOwner() != null) {
       throw new IllegalArgumentException("The reception already belongs to a class.");
     }
-    receptions.add(reception);
+    receptions.add(index, reception);
     reception.setOwner(this);
     changed();
+  }
+
+  /**
+   * Moves a reception up or down among the receptions.
+   *
+   * @param reception the reception.
+   * @param offset {@code -1} up, {@code 1} down; a move out of the list is ignored.
+   */
+  public final void moveReception(final Reception reception, final int offset) {
+    if (move(receptions, reception, offset)) {
+      changed();
+    }
   }
 
   /**

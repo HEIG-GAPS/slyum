@@ -118,7 +118,8 @@ public abstract sealed class SimpleClassifier extends Classifier permits UmlClas
   }
 
   /**
-   * Returns the attributes then the operations.
+   * Returns the attributes, the operations, then the other members of the classifier ({@link #otherMembers()}): the
+   * order of their compartments in the diagram.
    *
    * @return the members, in order, unmodifiable.
    */
@@ -126,7 +127,17 @@ public abstract sealed class SimpleClassifier extends Classifier permits UmlClas
   public final List<Member> getMembers() {
     final List<Member> members = new ArrayList<>(properties);
     members.addAll(operations);
+    members.addAll(otherMembers());
     return List.copyOf(members);
+  }
+
+  /**
+   * Returns the members of the classifier shown below its operations: none, but the receptions of a class.
+   *
+   * @return the members, in order.
+   */
+  List<Member> otherMembers() {
+    return List.of();
   }
 
   /**

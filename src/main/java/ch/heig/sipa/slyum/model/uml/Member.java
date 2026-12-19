@@ -1,14 +1,15 @@
 package ch.heig.sipa.slyum.model.uml;
 
 /**
- * A member of a classifier: a property (an attribute, or an end of an association), an operation or a literal of an
- * enumeration. A member has no identity of its own: it is identified by its place in its classifier (or in its
- * association, for an end), and its changes are reported as changes of its classifier (or of its association).
+ * A member of a classifier: a property (an attribute, or an end of an association), an operation, a reception of a
+ * class or a literal of an enumeration. A member has no identity of its own: it is identified by its place in its
+ * classifier (or in its association, for an end), and its changes are reported as changes of its classifier (or of
+ * its association).
  *
  * <p>Not thread-safe, as its model.</p>
  */
 @SuppressWarnings({"java:S118", "java:S1694"})
-public abstract sealed class Member permits Property, Operation, EnumerationLiteral {
+public abstract sealed class Member permits Property, Operation, Reception, EnumerationLiteral {
 
   /** The classifier holding the member, or {@code null} while it is not added. */
   private Classifier owner;

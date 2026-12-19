@@ -167,7 +167,7 @@ final class PropertyTest {
 
   /**
    * The text of an attribute is {@code visibility name : type}, with {@code {readOnly}} for a constant (UML 2.5.1,
-   * §9.5.4, decided by the maintainer on 2026-12-10); its text edited has no property.
+   * §9.5.4, decided by the maintainer on 2026-12-10); its text edited is its whole notation.
    */
   @Test
   @DisplayName("Attribute: an attribute is shown as visibility name : type, {readOnly} for a constant")
@@ -179,7 +179,145 @@ final class PropertyTest {
     assertAll(
         () -> assertEquals("- count : int {readOnly}", property.toText()),
         () -> assertEquals("- count {readOnly}", property.toTextWithoutType()),
-        () -> assertEquals("- count : int", property.toEditText()));
+        () -> assertEquals("- count : int {readOnly}", property.toEditText()));
+  }
+
+  /**
+   * The text of an attribute shows every part of §9.5.4: derived, multiplicity, default value and modifiers in the
+   * order of the specification.
+   */
+  @Test
+  @DisplayName("Attribute: [visibility] [/] name : type [multiplicity] = default {modifiers} is shown (§9.5.4)")
+  void testToTextAll() {
+    final Property property = new Property("books", new Type("Book"));
+    property.setVisibility(Visibility.PUBLIC);
+    property.setDerived(true);
+    property.setMultiplicity(Multiplicity.ZERO_OR_MORE);
+    property.setDefaultValue("none");
+    property.setReadOnly(true);
+    property.setDerivedUnion(true);
+    property.setSubsetted(List.of("items"));
+    property.setRedefined(List.of("stock"));
+    property.setOrdered(true);
+    property.setId(true);
+    property.setConstraints(List.of("size() < 10"));
+    assertAll(
+        () -> assertEquals("+ /books : Book [0..*] = none {readOnly, union, subsets items, redefines stock, ordered,"
+                           + " id, size() < 10}", property.toText()),
+        () -> assertEquals("+ /books [0..*] = none {readOnly, union, subsets items, redefines stock, ordered, id,"
+                           + " size() < 10}", property.toTextWithoutType()));
+  }
+
+  /**
+   * The order and the uniqueness are shown only when they are not the default: unordered and unique (decided by the
+   * maintainer on 2026-12-18).
+   */
+  @Test
+  @DisplayName("Attribute: only ordered, nonunique or seq is shown, unordered and unique being the default")
+  void testCollectionModifiers() {
+    final Property property = new Property("items", INT);
+    property.setMultiplicity(Multiplicity.ZERO_OR_MORE);
+    assertEquals("- items : int [0..*]", property.toText());
+    property.setOrdered(true);
+    assertEquals("- items : int [0..*] {ordered}", property.toText());
+    property.setUnique(false);
+    assertEquals("- items : int [0..*] {seq}", property.toText());
+    property.setOrdered(false);
+    assertEquals("- items : int [0..*] {nonunique}", property.toText());
+  }
+
+  /**
+   * The whole notation of §9.5.4 typed in the diagram is read.
+   */
+  @Test
+  @DisplayName("Attribute: the text [visibility] [/] name : type [multiplicity] = default {modifiers} is parsed")
+  void testSetTextAll() {
+    final Property property = new Property("count", INT);
+    property.setText("+ /books : Book [1..*] = none {readOnly, union, subsets items, redefines stock, ordered, id,"
+                     + " size() < 10}");
+    assertAll(
+        () -> assertEquals(Visibility.PUBLIC, property.getVisibility()),
+        () -> assertTrue(property.isDerived()),
+        () -> assertEquals("books", property.getName()),
+        () -> assertEquals(new Type("Book"), property.getType()),
+        () -> assertEquals(Multiplicity.ONE_OR_MORE, property.getMultiplicity()),
+        () -> assertEquals("none", property.getDefaultValue()),
+        () -> assertTrue(property.isReadOnly()),
+        () -> assertTrue(property.isDerivedUnion()),
+        () -> assertEquals(List.of("items"), property.getSubsetted()),
+        () -> assertEquals(List.of("stock"), property.getRedefined()),
+        () -> assertTrue(property.isOrdered()),
+        () -> assertTrue(property.isUnique()),
+        () -> assertTrue(property.isId()),
+        () -> assertEquals(List.of("size() < 10"), property.getConstraints()));
+  }
+
+  /**
+   * The keywords of the order and the uniqueness are read, the last one winning.
+   */
+  @Test
+  @DisplayName("Attribute: ordered, unordered, unique, nonunique, seq and sequence are read, the last one winning")
+  void testSetTextCollection() {
+    final Property property = new Property("items", INT);
+    property.setText("items {seq}");
+    assertAll(() -> assertTrue(property.isOrdered()), () -> assertFalse(property.isUnique()));
+    property.setText("items {sequence, unordered, unique}");
+    assertAll(() -> assertFalse(property.isOrdered()), () -> assertTrue(property.isUnique()));
+    property.setText("items {ordered, nonunique}");
+    assertAll(() -> assertTrue(property.isOrdered()), () -> assertFalse(property.isUnique()));
+  }
+
+  /**
+   * The parts of the notation not typed take their default value, except the visibility and the type, kept as in
+   * Slyum 5.x; the scope is not in the text.
+   */
+  @Test
+  @DisplayName("Attribute: the parts not typed are reset, the visibility, the type and the scope kept")
+  void testSetTextResets() {
+    final Property property = new Property("count", INT);
+    property.setText("# /count : int [*] = 1 {readOnly, nonunique, x > 0}");
+    property.setStatic(true);
+    property.setText("total");
+    assertAll(
+        () -> assertEquals(Visibility.PROTECTED, property.getVisibility()),
+        () -> assertEquals(INT, property.getType()),
+        () -> assertTrue(property.isStatic()),
+        () -> assertFalse(property.isDerived()),
+        () -> assertEquals(Multiplicity.ONE, property.getMultiplicity()),
+        () -> assertEquals("", property.getDefaultValue()),
+        () -> assertFalse(property.isReadOnly()),
+        () -> assertTrue(property.isUnique()),
+        () -> assertEquals(List.of(), property.getConstraints()));
+  }
+
+  /**
+   * The text edited, typed again, gives the same attribute.
+   */
+  @Test
+  @DisplayName("Attribute: the text edited, typed again, gives the same attribute")
+  void testEditTextRoundTrip() {
+    final Property property = new Property("count", INT);
+    final String text = "~ /all : Item[] [2..5] = empty {union, subsets some, seq, id, ok}";
+    property.setText(text);
+    final Property again = new Property("other", STRING);
+    again.setText(property.toEditText());
+    assertAll(
+        () -> assertEquals(text, property.toEditText()),
+        () -> assertEquals(property.toText(), again.toText()));
+  }
+
+  /**
+   * An invalid multiplicity, or a redefined or subsetted property without valid name, leaves the attribute unchanged.
+   */
+  @Test
+  @DisplayName("Attribute: an invalid multiplicity or name of a redefined property leaves the attribute unchanged")
+  void testSetTextInvalidModifiers() {
+    final Property property = new Property("count", INT);
+    assertAll(
+        () -> assertThrows(ModelException.class, () -> property.setText("total : int [3..1]")),
+        () -> assertThrows(ModelException.class, () -> property.setText("total : int {redefines}")),
+        () -> assertThrows(ModelException.class, () -> property.setText("total : int {subsets a b}")),
+        () -> assertEquals("- count : int", property.toText()));
   }
 
 

@@ -208,7 +208,7 @@ final class DialogsTest {
         () -> assertFalse(danger.isDefaultButton()),
         () -> assertTrue(danger.getStyleClass().contains("danger")),
         () -> assertEquals(Alert.AlertType.CONFIRMATION, first.getAlertType()),
-        () -> assertEquals("Slyum", first.getTitle()),
+        () -> assertEquals("Slyum 6", first.getTitle()),
         () -> assertNull(first.getGraphic()),
         () -> assertSame(stage, first.getOwner()),
         () -> assertEquals(stage.getScene().getStylesheets(), first.getDialogPane().getStylesheets()),
@@ -217,7 +217,7 @@ final class DialogsTest {
         () -> assertEquals("Une erreur est survenue", notice.getHeaderText()),
         () -> assertTrue(notice.getContentText().startsWith("Le fichier ne peut pas")),
         () -> assertSame(content, questions.getLast().getDialogPane().getContent()),
-        () -> assertEquals("À propos de Slyum", questions.getLast().getHeaderText()),
+        () -> assertEquals("À propos de Slyum 6", questions.getLast().getHeaderText()),
         () -> assertEquals(List.of("Fermer"),
                            questions.getLast().getButtonTypes().stream().map(ButtonType::getText).toList()));
   }

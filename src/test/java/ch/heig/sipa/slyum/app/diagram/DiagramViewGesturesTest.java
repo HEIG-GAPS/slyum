@@ -12,6 +12,8 @@ import ch.heig.sipa.slyum.model.project.Project;
 import ch.heig.sipa.slyum.model.uml.AggregationKind;
 import ch.heig.sipa.slyum.model.uml.AssociationClass;
 import ch.heig.sipa.slyum.model.uml.Property;
+import ch.heig.sipa.slyum.model.uml.ParametersView;
+import ch.heig.sipa.slyum.model.uml.Reception;
 import ch.heig.sipa.slyum.model.uml.Binary;
 import ch.heig.sipa.slyum.model.uml.UmlClass;
 import ch.heig.sipa.slyum.model.uml.UmlModel;
@@ -1102,6 +1104,30 @@ final class DiagramViewGesturesTest {
   }
 
   /**
+   * A reception is edited in the diagram as an operation, without its keyword (§10.3.4).
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Reception: a reception is edited in the diagram, visibility name (parameters)")
+  void testEditReception(final FxRobot robot) {
+    final Project project = twoClasses();
+    final UmlClass a = (UmlClass) project.getModel().getClassifiers().getFirst();
+    final Reception ring = new Reception("Ring");
+    a.addReception(ring);
+    final DiagramView view = show(robot, project);
+    doubleClick(robot, view, line(view, a, 0));
+    final TextInputControl field = editor().orElseThrow();
+    final String edited = field.getText();
+    robot.interact(() -> field.setText("# Fire (level : int)"));
+    key(robot, field, KeyCode.ENTER, false);
+    assertAll(
+        () -> assertEquals("+ Ring ()", edited),
+        () -> assertEquals("«signal» # Fire (level : int)", ring.toText(ParametersView.DEFAULT)),
+        () -> assertEquals(List.of("action.edit.reception"), recorded));
+  }
+
+  /**
    * The letters with Alt or Shortcut are left to the menus: they choose no tool.
    *
    * @param robot the TestFX robot.
@@ -1483,6 +1509,37 @@ final class DiagramViewGesturesTest {
         () -> assertEquals(0, before),
         () -> assertTrue(new Rectangle(canvas.getLayoutX(), canvas.getLayoutY(), canvas.getWidth(), canvas.getHeight())
                              .contains(middle)));
+  }
+
+  /**
+   * Scrolled to a fraction of a pixel, the canvas still lies on whole pixels of the screen, so that its image is not
+   * resampled and the diagram stays sharp.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("DESIGN.md: the canvas lies on whole pixels of the screen, the diagram sharp when scrolled")
+  void testCanvasOnPixels(final FxRobot robot) {
+    final DiagramView view = show(robot, twoClasses());
+    final double fraction = 0.3333;
+    final List<Point2D> origins = new ArrayList<>();
+    robot.interact(() -> {
+      while (view.zoomProperty().get() < DiagramView.MAX_ZOOM) {
+        view.zoomBy(DiagramView.ZOOM_STEP);
+      }
+      view.layout();
+      view.setHvalue(fraction);
+      view.setVvalue(fraction);
+      view.layout();
+      origins.add(view.canvas().localToScene(0, 0));
+      origins.add(new Point2D(view.canvas().getLayoutX(), view.canvas().getLayoutY()));
+    });
+    final Point2D scene = origins.getFirst();
+    assertAll(
+        () -> assertTrue(origins.getLast().getX() > 0),
+        () -> assertTrue(origins.getLast().getY() > 0),
+        () -> assertEquals(Math.rint(scene.getX()), scene.getX()),
+        () -> assertEquals(Math.rint(scene.getY()), scene.getY()));
   }
 
 }

@@ -1206,7 +1206,8 @@ final class MainWindow {
   }
 
   /**
-   * Returns the title of the window, in the style of each system: "Name — Edited" on macOS, "*Name – Slyum" elsewhere.
+   * Returns the title of the window, in the style of each system: "Name — Edited" on macOS, "*Name – Slyum 6"
+   * elsewhere, the name of the application taken from the texts ({@code application.title}).
    *
    * @param name the name of the project or of its file.
    * @param modified {@code true} if the project has changes not saved.
@@ -1217,7 +1218,7 @@ final class MainWindow {
     if (context.system() == AppContext.OsKind.MAC) {
       return modified ? (name + " — " + messages.get("title.edited")) : name;
     }
-    return (modified ? "*" : "") + name + " – Slyum";
+    return (modified ? "*" : "") + name + " – " + messages.get("application.title");
   }
 
   /**
@@ -1906,7 +1907,7 @@ final class MainWindow {
       final Operation operation = candidate.operation();
       final CheckBox box = new CheckBox(messages.get(
           operation.isAbstract() ? "overrides.item.abstract" : "overrides.item", candidate.owner().getName(),
-          operation.toEditText()));
+          operation.toSignatureText()));
       box.setSelected(candidate.present());
       box.setUserData(operation);
       boxes.add(box);

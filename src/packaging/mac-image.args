@@ -1,5 +1,5 @@
 --icon src/packaging/icons/slyum.icns
 --mac-package-identifier ch.heig.sipa.slyum
---mac-package-name Slyum
+--mac-package-name "Slyum 6"
 --file-associations src/packaging/slyum.properties
 --file-associations src/packaging/sly.properties

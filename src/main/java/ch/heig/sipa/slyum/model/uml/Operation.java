@@ -15,14 +15,13 @@ import java.util.stream.Collectors;
  *
  * <p>Rules (as Slyum 5.x): only an abstract classifier can have an abstract operation; a constructor is neither
  * static nor abstract and has no return type of its own. The text of an operation can be typed directly in the
- * diagram ({@link #setText(String)}): {@code +name(a : int, b : String) : String}, every part being optional but the
- * name.</p>
+ * diagram ({@link #setText(String)}): {@code +name(a : int, b : String) : String {query}}, every part being
+ * optional but the name.</p>
  *
  * <p><b>Properties</b> (§9.6.4), held by the model: {@code query}, the multiplicity of the result and whether its
  * values are ordered and unique, the names of the operations it redefines ({@code redefines}), the types of the
- * exceptions it raises (§9.6.3, {@code raisedException}) and its constraints. The diagram shows today the visibility,
- * the name, the parameters, the result and {@code {abstract}}; the other properties are drawn and edited by the lot
- * of the features (beta.3 of the plan of the class diagram).</p>
+ * exceptions it raises (§9.6.3, {@code raisedException}) and its constraints, all of them shown in its text but the
+ * raised exceptions, for which §9.6.4 defines no notation.</p>
  *
  * <p>Not thread-safe, as its model.</p>
  */
@@ -34,8 +33,6 @@ public final class Operation extends Member {
   public static final String ABSTRACT = "{abstract}";
   /** The separator of a name and its type. */
   private static final String TYPE_SEPARATOR = ":";
-  /** The separator of the parameters. */
-  private static final String PARAMETER_SEPARATOR = ",";
 
   /** {@code true} for a constructor. */
   private final boolean constructor;
@@ -463,82 +460,117 @@ public final class Operation extends Member {
   }
 
   /**
-   * Changes the visibility, the name, the parameters and the return type from a text typed in the diagram:
-   * {@code [visibility] name [( [name : type [, name : type]...] ) [: type]]}. The parts not typed keep their value;
-   * the parameters typed replace the parameters when the parentheses are typed, and the operation then has no result
-   * if no type follows them ({@link Type#VOID}).
+   * Changes the operation from a text typed in the diagram, in the notation of UML 2.5.1 (§9.6.4):
+   * {@code [visibility] name ['(' [parameter, …] ')' [':' [type] ['[' multiplicity ']']]] ['{' property, … '}']},
+   * each parameter read by {@link Parameter#parse(String)}. The visibility keeps its value when it is not typed; the
+   * parameters and the result keep theirs when the parentheses are not typed, and the operation has no result
+   * ({@link Type#VOID}) when no type follows them. The properties are shown by {@link #toEditText()}, so that a
+   * property not typed is not set: {@code abstract} (an operation of an interface stays abstract), {@code query},
+   * {@code redefines name}, the order and the uniqueness of the result ({@code ordered}, {@code unordered},
+   * {@code unique}, {@code nonunique}, {@code seq}, {@code sequence}); any other property is a constraint. The scope
+   * and the raised exceptions are not written in the text; a constructor keeps its result, its class.
    *
    * @param text the text typed.
    *
-   * @throws ModelException with {@link ValidationError#INVALID_NAME} or {@link ValidationError#INVALID_TYPE} if a
-   *                        name or a type is not valid; the operation is then unchanged.
+   * @throws ModelException with {@link ValidationError#INVALID_NAME}, {@link ValidationError#INVALID_TYPE},
+   *                        {@link ValidationError#INVALID_MULTIPLICITY} or {@link ValidationError#UNKNOWN_PROPERTY}
+   *                        if a part is not valid, or with {@link ValidationError#ABSTRACT_METHOD_IN_CONCRETE_CLASS}
+   *                        if the operation becomes abstract in a classifier that is not abstract; the operation is
+   *                        then unchanged.
    */
   public void setText(final String text) {
-    String rest = text.strip();
-    Visibility newVisibility = visibility;
-    if (!rest.isEmpty()) {
-      final var symbol = Visibility.ofSymbol(rest.charAt(0));
-      if (symbol.isPresent()) {
-        newVisibility = symbol.get();
-        rest = rest.substring(1);
-      }
-    }
+    final FeatureNotation.Visible visible = FeatureNotation.visible(text, visibility);
+    final String rest = visible.rest();
     final int open = rest.indexOf('(');
-    final int close = rest.lastIndexOf(')');
-    final String newName = Names.check((open < 0 ? rest : rest.substring(0, open)).strip());
-    List<Parameter> newParameters = parameters;
-    Type newType = returnType;
-    if (open >= 0) {
-      final int end = close > open ? close : rest.length();
-      newParameters = parseParameters(rest.substring(open + 1, end));
-      final String after = close > open ? rest.substring(close + 1).strip() : "";
-      final String typed = after.startsWith(TYPE_SEPARATOR) ? after.substring(1).strip() : "";
-      newType = typed.isEmpty() ? Type.VOID : new Type(typed);
+    final int close = open < 0 ? -1 : closing(rest, open);
+    final int modifiersStart = FeatureNotation.modifiersStart(rest);
+    final OperationProperties properties = new OperationProperties();
+    final boolean typed = modifiersStart >= 0 && (open < 0 || (close >= 0 && modifiersStart > close));
+    if (typed) {
+      properties.read(FeatureNotation.split(rest.substring(modifiersStart + 1, rest.length() - 1)));
     }
+    final String signature = typed ? rest.substring(0, modifiersStart) : rest;
+    final String newName = Names.check((open < 0 ? signature : signature.substring(0, open)).strip());
+    final Signature parsed = open < 0 ? new Signature(parameters, returnType, resultMultiplicity)
+        : Signature.parse(signature, open, close);
+    final boolean newAbstract = abstractAfter(properties.isAbstract());
     name = newName;
-    visibility = newVisibility;
-    final List<Parameter> copied = List.copyOf(newParameters);
+    visibility = visible.visibility();
+    final List<Parameter> copied = List.copyOf(parsed.parameters());
     parameters.clear();
     parameters.addAll(copied);
     if (!constructor) {
-      returnType = newType;
+      returnType = parsed.type();
+      resultMultiplicity = parsed.multiplicity();
     }
+    isAbstract = newAbstract;
+    apply(properties);
     changed();
   }
 
   /**
-   * Reads the parameters typed between the parentheses of an operation: {@code name : type} separated by commas; an
-   * empty part is ignored.
+   * Gives the properties read from a text to the operation, but {@code abstract}, checked by
+   * {@link #abstractAfter(boolean)}.
    *
-   * @param text the text between the parentheses.
-   *
-   * @return the parameters, in order.
-   *
-   * @throws ModelException with {@link ValidationError#INVALID_NAME} or {@link ValidationError#INVALID_TYPE} if a
-   *                        parameter has no type, or a name or a type is not valid.
+   * @param properties the properties read; the change is reported by the caller.
    */
-  private static List<Parameter> parseParameters(final String text) {
-    final List<Parameter> result = new ArrayList<>();
-    for (final String part : text.split(PARAMETER_SEPARATOR)) {
-      if (part.isBlank()) {
-        continue;
-      }
-      final int separator = part.indexOf(TYPE_SEPARATOR);
-      if (separator < 0) {
-        throw new ModelException(ValidationError.INVALID_TYPE);
-      }
-      result.add(new Parameter(part.substring(0, separator).strip(),
-                               new Type(part.substring(separator + 1).strip())));
+  private void apply(final OperationProperties properties) {
+    query = properties.isQuery();
+    resultOrdered = properties.collection().isOrdered();
+    resultUnique = properties.collection().isUnique();
+    redefined = properties.redefined();
+    constraints = properties.constraints();
+  }
+
+  /**
+   * Tells whether the operation is abstract once its text is read: a constructor never is, an operation of an
+   * interface stays abstract, another operation is abstract when {@code abstract} is typed.
+   *
+   * @param typed {@code true} if the property {@code abstract} is typed.
+   *
+   * @return {@code true} if the operation is abstract once its text is read.
+   *
+   * @throws ModelException with {@link ValidationError#ABSTRACT_METHOD_IN_CONCRETE_CLASS} if the operation becomes
+   *                        abstract in a classifier that is not abstract.
+   */
+  private boolean abstractAfter(final boolean typed) {
+    if (constructor) {
+      return false;
+    }
+    final boolean result = typed || (isAbstract && getOwner() instanceof Interface);
+    if (result && !isAbstract && getOwner() instanceof SimpleClassifier entity && !entity.isAbstract()) {
+      throw new ModelException(ValidationError.ABSTRACT_METHOD_IN_CONCRETE_CLASS);
     }
     return result;
   }
 
   /**
-   * Returns the operation in the UML 2.5.1 notation (§9.6.4), with its return type (for a constructor, its class):
-   * {@code «Create» + Person (name : String) : Person} for a constructor, {@code + area () : double {abstract}} for an
-   * abstract operation of a class, {@code + print ()} for an operation without result.
+   * Finds the closing parenthesis matching an opening one, the parentheses nested in it counted.
    *
-   * @param view how the parameters are shown; {@link ParametersView#DEFAULT} shows names and types.
+   * @param text the text.
+   * @param open the index of the opening parenthesis.
+   *
+   * @return the index of the matching closing parenthesis, or {@code -1} if it is not closed.
+   */
+  private static int closing(final String text, final int open) {
+    int depth = 0;
+    for (int index = open; index < text.length(); index++) {
+      final char character = text.charAt(index);
+      depth += FeatureNotation.nesting(character, '(', ')');
+      if (character == ')' && depth == 0) {
+        return index;
+      }
+    }
+    return -1;
+  }
+
+  /**
+   * Returns the operation in the notation of UML 2.5.1 (§9.6.4), with its result (for a constructor, its class) and
+   * its properties: {@code «Create» + Person (name : String) : Person} for a constructor,
+   * {@code + area () : double {abstract, query}} for an abstract query of a class, {@code + print ()} for an operation
+   * without result, {@code + all () : Item [0..*] {ordered}} for a result of several values.
+   *
+   * @param view how the parameters are shown; {@link ParametersView#DEFAULT} shows every part of them.
    *
    * @return the text of the operation.
    */
@@ -547,10 +579,10 @@ public final class Operation extends Member {
   }
 
   /**
-   * Returns the operation in the UML 2.5.1 notation without its return type, as a diagram that hides the types shows
+   * Returns the operation in the notation of UML 2.5.1 without its result, as a diagram that hides the types shows
    * it: {@code «Create» + Person (name : String)}, {@code + area () {abstract}}.
    *
-   * @param view how the parameters are shown; {@link ParametersView#DEFAULT} shows names and types.
+   * @param view how the parameters are shown; {@link ParametersView#DEFAULT} shows every part of them.
    *
    * @return the text of the operation.
    */
@@ -559,8 +591,8 @@ public final class Operation extends Member {
   }
 
   /**
-   * Builds the text of the operation: the keyword of a constructor, its signature, the given result and the property
-   * of an abstract operation of a class.
+   * Builds the text of the operation: the keyword of a constructor, its signature, the given result and its
+   * properties.
    *
    * @param view how the parameters are shown.
    * @param result the result with its separator, or an empty text to hide it.
@@ -569,24 +601,33 @@ public final class Operation extends Member {
    */
   private String text(final ParametersView view, final String result) {
     final String keyword = constructor ? (CREATE + " ") : "";
-    final String properties = (isAbstract && !(getOwner() instanceof Interface)) ? (" " + ABSTRACT) : "";
-    return keyword + signature(view) + result + properties;
+    return keyword + signature(view) + result + propertiesText();
   }
 
   /**
-   * Returns the text of the operation edited in the diagram: the parts read by {@link #setText(String)}, without the
-   * keyword of a constructor nor the properties.
+   * Returns the text of the operation edited in the diagram, read back by {@link #setText(String)}: its whole
+   * notation, without the keyword of a constructor nor its result, its class.
+   *
+   * @return e.g. {@code + go (a : int) : String {query}}, {@code + print ()} for an operation without result.
+   */
+  public String toEditText() {
+    return signature(ParametersView.DEFAULT) + (constructor ? "" : resultText()) + propertiesText();
+  }
+
+  /**
+   * Returns the signature of the operation with its result, without its properties: what identifies it among the
+   * operations of its classifier, as the choice of the overrides shows it.
    *
    * @return e.g. {@code + go (a : int) : String}, {@code + print ()} for an operation without result.
    */
-  public String toEditText() {
-    return signature(ParametersView.DEFAULT) + (constructor ? "" : resultText());
+  public String toSignatureText() {
+    return signature(ParametersView.DEFAULT) + resultText();
   }
 
   /**
    * Returns the visibility, the name and the parameters of the operation.
    *
-   * @param view how the parameters are shown; {@link ParametersView#DEFAULT} shows names and types.
+   * @param view how the parameters are shown; {@link ParametersView#DEFAULT} shows every part of them.
    *
    * @return e.g. {@code + go (a : int)}.
    */
@@ -601,16 +642,87 @@ public final class Operation extends Member {
   }
 
   /**
-   * Returns the result of the operation with its separator: the return type, the class of a constructor.
+   * Returns the result of the operation with its separator: the return type and its multiplicity when it is not
+   * one, the class of a constructor.
    *
-   * @return e.g. {@code " : String"}; an empty text for an operation without result ({@link Type#VOID}) or a
-   *         constructor not attached to a classifier yet.
+   * @return e.g. {@code " : String"} or {@code " : Item [0..*]"}; an empty text for an operation without result
+   *         ({@link Type#VOID}) or a constructor not attached to a classifier yet.
    */
   private String resultText() {
     if (constructor) {
       return getOwner() == null ? "" : (" " + TYPE_SEPARATOR + " " + getOwner().getName());
     }
-    return Type.VOID.equals(returnType) ? "" : (" " + TYPE_SEPARATOR + " " + returnType);
+    if (Type.VOID.equals(returnType)) {
+      return "";
+    }
+    final String multiplicity = Multiplicity.ONE.equals(resultMultiplicity) ? "" : (" [" + resultMultiplicity + "]");
+    return " " + TYPE_SEPARATOR + " " + returnType + multiplicity;
+  }
+
+  /**
+   * Returns the properties of the operation in braces, with their separator: {@code abstract} for an abstract
+   * operation of a class (decided by the maintainer on 2026-12-10, not for an interface, D10), {@code query},
+   * {@code redefines}, the order and the uniqueness of the result when they are not the default (D21), then the
+   * constraints.
+   *
+   * @return e.g. {@code " {abstract, query}"}, or an empty text when the operation has none.
+   */
+  private String propertiesText() {
+    final List<String> shown = new ArrayList<>();
+    if (isAbstract && !(getOwner() instanceof Interface)) {
+      shown.add(OperationProperties.ABSTRACT);
+    }
+    if (query) {
+      shown.add(OperationProperties.QUERY);
+    }
+    redefined.forEach(redefines -> shown.add(OperationProperties.REDEFINES + " " + redefines));
+    final String collection = CollectionModifiers.format(resultOrdered, resultUnique);
+    if (!collection.isEmpty()) {
+      shown.add(collection);
+    }
+    shown.addAll(constraints);
+    return shown.isEmpty() ? "" : (" {" + String.join(", ", shown) + "}");
+  }
+
+  // *******************************************************************************************************************
+  // Signature read from a text
+  // *******************************************************************************************************************
+
+  /**
+   * The parameters and the result of an operation read from its text, before they are given to the operation, so
+   * that an invalid text leaves the operation unchanged.
+   *
+   * @param parameters the parameters, in order.
+   * @param type the return type, {@link Type#VOID} for an operation without result.
+   * @param multiplicity the multiplicity of the result.
+   */
+  private record Signature(List<Parameter> parameters, Type type, Multiplicity multiplicity) {
+
+    /**
+     * Reads the parameters in parentheses and the result after them:
+     * {@code (parameter, …) [: [type] [[multiplicity]]]}, each parameter read by {@link Parameter#parse(String)};
+     * without type after the parentheses, the operation has no result.
+     *
+     * @param text the text of the operation, without its properties.
+     * @param open the index of the opening parenthesis.
+     * @param close the index of the matching closing parenthesis, or -1 if it is not closed.
+     *
+     * @return the parameters and the result read.
+     *
+     * @throws ModelException with {@link ValidationError#INVALID_NAME}, {@link ValidationError#INVALID_TYPE},
+     *                        {@link ValidationError#INVALID_MULTIPLICITY} or {@link ValidationError#UNKNOWN_PROPERTY}
+     *                        if a part is not valid.
+     */
+    static Signature parse(final String text, final int open, final int close) {
+      final String inside = text.substring(open + 1, close < 0 ? text.length() : close);
+      final List<Parameter> parameters = FeatureNotation.split(inside).stream().map(Parameter::parse).toList();
+      final String after = close < 0 ? "" : text.substring(close + 1).strip();
+      final FeatureNotation.Parts result = FeatureNotation.parseResult(
+          after.startsWith(TYPE_SEPARATOR) ? after.substring(TYPE_SEPARATOR.length()) : "");
+      return new Signature(parameters, result.type() == null ? Type.VOID : result.type(),
+                           result.multiplicity() == null ? Multiplicity.ONE : result.multiplicity());
+    }
+
   }
 
 }

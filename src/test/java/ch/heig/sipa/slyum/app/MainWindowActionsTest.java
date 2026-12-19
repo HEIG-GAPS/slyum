@@ -194,9 +194,9 @@ final class MainWindowActionsTest {
     final String refused = stage.getTitle();
     final Label files = dragSource(robot, Map.of(DataFormat.FILES, List.of(file.toFile())));
     robot.drag(files, MouseButton.PRIMARY).dropTo(tree);
-    UiSupport.await(() -> "Dropped.slyum – Slyum".equals(stage.getTitle()));
+    UiSupport.await(() -> "Dropped.slyum – Slyum 6".equals(stage.getTitle()));
     assertAll(
-        () -> assertEquals("Untitled project – Slyum", refused),
+        () -> assertEquals("Untitled project – Slyum 6", refused),
         () -> assertEquals(List.of("Dropped"), classifiers(robot)));
   }
 

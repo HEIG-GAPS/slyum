@@ -12,6 +12,7 @@ import ch.heig.sipa.slyum.model.project.Project;
 import ch.heig.sipa.slyum.model.project.ZOrder;
 import ch.heig.sipa.slyum.model.uml.AggregationKind;
 import ch.heig.sipa.slyum.model.uml.Property;
+import ch.heig.sipa.slyum.model.uml.Reception;
 import ch.heig.sipa.slyum.model.uml.Binary;
 import ch.heig.sipa.slyum.model.uml.UmlClass;
 import ch.heig.sipa.slyum.model.uml.UmlModel;
@@ -577,6 +578,28 @@ final class SelectionActionsTest {
         () -> assertFalse(a.isAbstract()),
         () -> assertEquals(List.of(name, size), a.getAttributes()),
         () -> assertEquals(List.of(shrink, grow), a.getOperations()));
+  }
+
+  /**
+   * A reception is moved up from the context menu, among the receptions, and has no flag.
+   *
+   * @param robot the TestFX robot.
+   */
+  @Test
+  @DisplayName("Reception: a reception is moved up from the context menu, without flag")
+  void testMoveReception(final FxRobot robot) {
+    final Project project = twoClasses();
+    final UmlClass a = (UmlClass) project.getModel().getClassifiers().getFirst();
+    final Reception ring = new Reception("Ring");
+    final Reception fire = new Reception("Fire");
+    a.addReception(ring);
+    a.addReception(fire);
+    final DiagramView view = show(robot, project);
+    final List<String> items = context(robot, view, line(view, a, 1), null, "menu.member.up");
+    assertAll(
+        () -> assertEquals(List.of(fire, ring), a.getReceptions()),
+        () -> assertFalse(items.contains("Static")),
+        () -> assertTrue(recorded.contains("action.move.member")));
   }
 
   /**

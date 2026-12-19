@@ -13,6 +13,7 @@ import ch.heig.sipa.slyum.model.uml.EnumerationLiteral;
 import ch.heig.sipa.slyum.model.uml.ParametersView;
 import ch.heig.sipa.slyum.model.uml.Relationship;
 import ch.heig.sipa.slyum.model.uml.SimpleClassifier;
+import ch.heig.sipa.slyum.model.uml.UmlClass;
 import ch.heig.sipa.slyum.model.uml.Element;
 import ch.heig.sipa.slyum.render.uml.ClassDiagramFigures;
 
@@ -178,15 +179,27 @@ public final class DiagramSearch {
    *
    * @param classifier the classifier.
    *
-   * @return its attributes and operations with their types, or its literals.
+   * @return its attributes, operations and receptions with their types, or its literals.
    */
   private static Stream<String> members(final Classifier classifier) {
     return switch (classifier) {
-      case SimpleClassifier simple -> Stream.concat(
-          simple.getAttributes().stream().map(Property::toText),
-          simple.getOperations().stream().map(method -> method.toText(ParametersView.DEFAULT)));
+      case UmlClass umlClass -> Stream.concat(features(umlClass), umlClass.getReceptions().stream()
+          .map(reception -> reception.toText(ParametersView.DEFAULT)));
+      case SimpleClassifier simple -> features(simple);
       case Enumeration enumeration -> enumeration.getLiterals().stream().map(EnumerationLiteral::getName);
     };
+  }
+
+  /**
+   * Returns the texts of the attributes and of the operations of a classifier.
+   *
+   * @param simple the classifier.
+   *
+   * @return its attributes and operations with their types.
+   */
+  private static Stream<String> features(final SimpleClassifier simple) {
+    return Stream.concat(simple.getAttributes().stream().map(Property::toText),
+                         simple.getOperations().stream().map(method -> method.toText(ParametersView.DEFAULT)));
   }
 
   /**

@@ -289,9 +289,9 @@ final class MainWindowTest {
     final String redoText = UiSupport.menuItem(robot, "menu.edit.redo").getText();
     UiSupport.menu(robot, "menu.edit.redo");
     assertAll(
-        () -> assertEquals("Untitled project – Slyum", initial),
+        () -> assertEquals("Untitled project – Slyum 6", initial),
         () -> assertTrue(undoDisabled),
-        () -> assertEquals("*Untitled project – Slyum", modified),
+        () -> assertEquals("*Untitled project – Slyum 6", modified),
         () -> assertEquals("_Undo Add class", undoText),
         () -> assertEquals("_Redo Add class", redoText),
         () -> assertEquals(1, created),
@@ -363,7 +363,7 @@ final class MainWindowTest {
     final Path file = folder.resolve("Library.slyum");
     natives.choose(folder.resolve("Library").toFile());
     UiSupport.menu(robot, "menu.file.save");
-    UiSupport.await(() -> "Library.slyum – Slyum".equals(stage.getTitle()));
+    UiSupport.await(() -> "Library.slyum – Slyum 6".equals(stage.getTitle()));
     final String saved = UiSupport.text(robot, "status");
     UiSupport.menu(robot, "menu.file.new");
     final List<String> emptied = classifiers(robot);
@@ -1001,7 +1001,7 @@ final class MainWindowTest {
     final List<javafx.scene.Node> footer = ((ButtonBar) about.getDialogPane().lookup(".button-bar")).getButtons();
     final Button close = (Button) about.getDialogPane().lookupButton(about.getButtonTypes().getFirst());
     assertAll(
-        () -> assertEquals("About Slyum", about.getTitle()),
+        () -> assertEquals("About Slyum 6", about.getTitle()),
         () -> assertNull(about.getHeaderText()),
         () -> assertEquals("Slyum", logo.getAccessibleText()),
         () -> assertEquals(LOGO_SIZE, logo.getImage().getWidth()),
@@ -1777,7 +1777,7 @@ final class MainWindowTest {
     final String unsaved = UiSupport.text(robot, "status");
     natives.choose(folder.resolve("Shown.slyum").toFile());
     UiSupport.menu(robot, "menu.file.save");
-    UiSupport.await(() -> "Shown.slyum – Slyum".equals(stage.getTitle()));
+    UiSupport.await(() -> "Shown.slyum – Slyum 6".equals(stage.getTitle()));
     UiSupport.menu(robot, "menu.file.reveal.LINUX");
     assertAll(
         () -> assertEquals("Save the project first: it has no folder yet.", unsaved),

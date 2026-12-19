@@ -409,13 +409,18 @@ public final class DiagramView extends ScrollPane {
 
   /**
    * Places the canvas on the visible part of the content, of the size of the viewport, and redraws: the canvas never
-   * exceeds the size of a texture of the graphics card, however large the diagram and the zoom.
+   * exceeds the size of a texture of the graphics card, however large the diagram and the zoom. The skin of the scroll
+   * pane places the content at its offset rounded to the pixels of the screen ({@code snapPositionX}); the canvas is
+   * placed at the opposite of that rounded position, so that it lies exactly on the pixels of the screen: at a
+   * fraction of a pixel, its image would be resampled, and the diagram blurred.
    */
   private void place() {
     canvas.setWidth(Math.min(getViewportBounds().getWidth(), content.getPrefWidth()));
     canvas.setHeight(Math.min(getViewportBounds().getHeight(), content.getPrefHeight()));
-    canvas.relocate(Scrolling.offset(getHvalue(), content.getPrefWidth(), getViewportBounds().getWidth()),
-                    Scrolling.offset(getVvalue(), content.getPrefHeight(), getViewportBounds().getHeight()));
+    canvas.relocate(-snapPositionX(-Scrolling.offset(getHvalue(), content.getPrefWidth(),
+                                                     getViewportBounds().getWidth())),
+                    -snapPositionY(-Scrolling.offset(getVvalue(), content.getPrefHeight(),
+                                                     getViewportBounds().getHeight())));
     paint();
   }
 

@@ -4,6 +4,40 @@ All notable changes of Slyum are recorded here. The section of a version is the 
 
 ## [Unreleased]
 
+- **Attributes in UML 2.5.1**: an attribute shows its whole notation, `- /books : Book [0..*] = none {readOnly,
+  ordered}`: derived (`/`), multiplicity after the type, default value, and the modifiers `readOnly`, `union`,
+  `subsets`, `redefines`, `ordered`, `nonunique`, `seq`, `id` and constraints; the order and the uniqueness are shown
+  only when they are not the default (unordered, unique). The whole notation is typed in the diagram too.
+
+- **Operations in UML 2.5.1**: an operation shows the multiplicity of its result and its properties, `{query}`,
+  `{redefines …}`, the order and the uniqueness of its result and its constraints, beside `{abstract}`; each parameter
+  shows its direction (`out`, `inout`), multiplicity, default value and properties (`ordered`, `nonunique`, `seq`,
+  `exception`, `stream`). The whole signature is typed in the diagram too.
+
+- **Receptions**: the receptions of a class, the signals it reacts to, are shown in a compartment below its operations,
+  `«signal» + Overdue (days : int)`, hidden with the operations; they are edited in the diagram, moved up or down, and
+  found by the search.
+
+- **Details of a member**: the properties panel shows, under the tables of the members, the details of the attribute,
+  operation, parameter or reception selected: every part that the tables do not edit, such as the multiplicity, the
+  default value, the modifiers, the constraints, the direction of a parameter or the exceptions raised by an
+  operation. A class has a table of its receptions, which adds, duplicates, moves and removes them.
+
+- **Compartments aligned**: the first member of a compartment no longer touches the separator above it; every
+  compartment keeps the same margin above its first member and below its last one, and the room added to fill whole
+  steps of the grid is shared between the top and the bottom of the classifier instead of being left under its last
+  member.
+
+- **Sharp diagram**: the diagram is as sharp as the panels around it once scrolled: it was drawn a fraction of a pixel
+  away from the pixels of the screen, and blurred.
+
+- **Slyum 6**: the application is named "Slyum 6", so that it no longer replaces Slyum 5 when it is installed: the
+  application on macOS, the folder of the installation and the Start menu on Windows, the packages `slyum6` on Linux,
+  the window title and the About box. The settings and the recent projects are kept.
+
+- **Icon on macOS**: the icon follows the other applications of macOS: the logo on a square with rounded corners, with
+  its margin and shadow, sharp on every screen, Retina included, up to 1024 pixels.
+
 ## [6.0.0-beta.2] - 2026-12-18
 
 Second beta of Slyum 6, for testing: it is not offered to the users of Slyum 5. It saves the projects in a new format,

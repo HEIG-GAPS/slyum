@@ -4,6 +4,7 @@ import ch.heig.sipa.slyum.geometry.Rectangle;
 import ch.heig.sipa.slyum.model.project.Note;
 import ch.heig.sipa.slyum.model.project.Project;
 import ch.heig.sipa.slyum.model.uml.Property;
+import ch.heig.sipa.slyum.model.uml.Reception;
 import ch.heig.sipa.slyum.model.uml.AssociationClass;
 import ch.heig.sipa.slyum.model.uml.Binary;
 import ch.heig.sipa.slyum.model.uml.Dependency;
@@ -121,6 +122,8 @@ final class InlineEdits {
                                               property::setText, "action.edit.attribute");
       case Operation operation -> opener.open(new TextField(operation.toEditText()), line.bounds(), operation::setText,
                                         "action.edit.method");
+      case Reception reception -> opener.open(new TextField(reception.toEditText()), line.bounds(), reception::setText,
+                                              "action.edit.reception");
       case EnumerationLiteral value -> opener.open(new TextField(value.getName()), line.bounds(),
                                           text -> value.setName(Names.sanitize(text)), "action.edit.value");
     }

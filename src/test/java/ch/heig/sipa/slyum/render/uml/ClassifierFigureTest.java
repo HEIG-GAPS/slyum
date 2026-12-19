@@ -13,7 +13,9 @@ import ch.heig.sipa.slyum.model.uml.Enumeration;
 import ch.heig.sipa.slyum.model.uml.EnumerationLiteral;
 import ch.heig.sipa.slyum.model.uml.Interface;
 import ch.heig.sipa.slyum.model.uml.Operation;
+import ch.heig.sipa.slyum.model.uml.Parameter;
 import ch.heig.sipa.slyum.model.uml.ParametersView;
+import ch.heig.sipa.slyum.model.uml.Reception;
 import ch.heig.sipa.slyum.model.uml.Type;
 import ch.heig.sipa.slyum.model.uml.ViewEntity;
 import ch.heig.sipa.slyum.model.uml.Visibility;
@@ -45,11 +47,8 @@ final class ClassifierFigureTest {
   private static final double GRID = 25;
   /** The height of the line of the name: a line and its padding. */
   private static final double NAME_HEIGHT = FixedMeasurer.LINE_HEIGHT + ClassifierFigure.LINE_PADDING;
-  /** The height of a compartment of one member: its gap and a line. */
-  private static final double COMPARTMENT = ClassifierFigure.COMPARTMENT_GAP + FixedMeasurer.LINE_HEIGHT;
-  /** The height of a classifier without compartment. */
-  private static final double EMPTY_HEIGHT = ClassifierFigure.TOP_MARGIN + ClassifierFigure.NAME_MARGIN + NAME_HEIGHT
-                                             + ClassifierFigure.BOTTOM_MARGIN;
+  /** The height of a compartment of one member: a line and a margin above and below it. */
+  private static final double COMPARTMENT = 2 * ClassifierFigure.MEMBER_MARGIN + FixedMeasurer.LINE_HEIGHT;
   /** The height of a classifier showing its name only: the gap under the name is the one above a separator. */
   private static final double NAME_ONLY_HEIGHT = ClassifierFigure.TOP_MARGIN + ClassifierFigure.NAME_MARGIN
                                                  + NAME_HEIGHT + ClassifierFigure.COMPARTMENT_GAP;
@@ -107,7 +106,7 @@ final class ClassifierFigureTest {
     final ClassifierFigure.Line name = figure.lines().getFirst();
     final double width = figure.bounds().width();
     assertAll(
-        () -> assertEquals(new Rectangle(LEFT, TOP, width, EMPTY_HEIGHT + 2 * COMPARTMENT), figure.bounds()),
+        () -> assertEquals(new Rectangle(LEFT, TOP, width, NAME_ONLY_HEIGHT + 2 * COMPARTMENT), figure.bounds()),
         () -> assertEquals(ClassifierFigure.preferredWidth(book, NODE, ClassDisplay.DEFAULT, STYLE, MEASURER), width),
         () -> assertEquals("Book", name.text()),
         () -> assertEquals(ClassifierFigure.NAME, name.index()),
@@ -329,6 +328,75 @@ final class ClassifierFigureTest {
         () -> assertEquals(Math.ceil(free.bounds().height() / GRID) * GRID, snapped.bounds().height()),
         () -> assertEquals(free.bounds().location(), snapped.bounds().location()),
         () -> assertEquals(free.lines().size(), snapped.lines().size()));
+  }
+
+  /**
+   * The first member of a compartment is as far from the separator above it as the last one from the separator or
+   * the side below it, so that it does not touch the separator.
+   */
+  @Test
+  @DisplayName("Classifier: the members of a compartment are as far from the separator above as from the line below")
+  void testMemberMargins() {
+    final UmlClass book = book();
+    final ClassifierFigure figure = layout(book, NODE);
+    final RecordingPainter painter = new RecordingPainter();
+    figure.paint(painter, STYLE);
+    final List<Double> separators = painter.calls(RecordingPainter.STROKE_POLYLINE).stream()
+                                           .map(call -> ((Point) call.argument(0, List.class).getFirst()).y())
+                                           .limit(2).toList();
+    final double attribute = figure.lines().get(1).bounds().y();
+    final double method = figure.lines().get(METHOD_LINE).bounds().y();
+    assertAll(
+        () -> assertEquals(ClassifierFigure.MEMBER_MARGIN, attribute - separators.getFirst()),
+        () -> assertEquals(ClassifierFigure.MEMBER_MARGIN,
+                           separators.getLast() - (attribute + FixedMeasurer.LINE_HEIGHT)),
+        () -> assertEquals(ClassifierFigure.MEMBER_MARGIN, method - separators.getLast()),
+        () -> assertEquals(ClassifierFigure.MEMBER_MARGIN,
+                           figure.bounds().maxY() - (method + FixedMeasurer.LINE_HEIGHT)));
+  }
+
+  /**
+   * With a grid, the room added to fill whole steps is shared between the top and the bottom of the figure, its
+   * content centred, instead of all of it under the last member.
+   */
+  @Test
+  @DisplayName("Figures: the content of a classifier is centred vertically in the room added by the grid")
+  void testGridCentred() {
+    final UmlClass book = book();
+    final ClassifierFigure free = layout(book, NODE);
+    final ClassifierFigure snapped = ClassifierFigure.layout(book, NODE, ClassDisplay.DEFAULT, STYLE, MEASURER, GRID);
+    final double added = snapped.bounds().height() - free.bounds().height();
+    final ClassifierFigure.Line first = snapped.lines().getFirst();
+    final ClassifierFigure.Line last = snapped.lines().getLast();
+    assertAll(
+        () -> assertTrue(added > 0),
+        () -> assertEquals(free.lines().getFirst().bounds().y() + added / 2, first.bounds().y()),
+        () -> assertEquals(free.lines().getFirst().baseline().y() + added / 2, first.baseline().y()),
+        () -> assertEquals(free.bounds().maxY() - free.lines().getLast().bounds().y() + added / 2,
+                           snapped.bounds().maxY() - last.bounds().y()));
+  }
+
+  /**
+   * The receptions of a class are shown in a compartment below its operations (§10.3.4), with them: hidden when the
+   * operations are hidden; a class without reception has no such compartment.
+   */
+  @Test
+  @DisplayName("Classifier: the receptions are shown below the operations, «signal» name (parameters)")
+  void testReceptions() {
+    final UmlClass book = book();
+    final Reception returned = new Reception("Returned");
+    returned.setParameters(List.of(new Parameter("late", new Type("boolean"))));
+    book.addReception(returned);
+    final ClassifierFigure figure = layout(book, NODE);
+    final ClassifierFigure.Line reception = figure.lines().get(METHOD_LINE + 1);
+    final ClassifierFigure hidden = layout(book, NODE.withDisplay(new ClassifierDisplay(false, true, false,
+                                                                                ClassifierDisplay.EnumValues.HIDE)));
+    assertAll(
+        () -> assertEquals(NAME_ONLY_HEIGHT + COMPARTMENT + COMPARTMENT + COMPARTMENT, figure.bounds().height()),
+        () -> assertEquals("«signal» + Returned (late : boolean)", reception.text()),
+        () -> assertEquals(2, reception.index()),
+        () -> assertFalse(reception.underline()),
+        () -> assertEquals(2, hidden.lines().size()));
   }
 
 }

@@ -17,6 +17,12 @@ public enum ValidationError {
   /** A multiplicity has a negative bound, or a lower bound above its upper bound. */
   INVALID_MULTIPLICITY,
 
+  /**
+   * A property of a parameter is not one of UML 2.5.1 (§9.4.4): {@code ordered}, {@code unordered}, {@code unique},
+   * {@code nonunique}, {@code seq}, {@code sequence}, {@code exception} or {@code stream}.
+   */
+  UNKNOWN_PROPERTY,
+
   /** An abstract method is added to a class that is not abstract. */
   ABSTRACT_METHOD_IN_CONCRETE_CLASS,
 

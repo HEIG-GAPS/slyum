@@ -22,6 +22,7 @@ import ch.heig.sipa.slyum.model.uml.EnumerationLiteral;
 import ch.heig.sipa.slyum.model.uml.Interface;
 import ch.heig.sipa.slyum.model.uml.Specialization;
 import ch.heig.sipa.slyum.model.uml.Operation;
+import ch.heig.sipa.slyum.model.uml.Reception;
 import ch.heig.sipa.slyum.model.uml.Multi;
 import ch.heig.sipa.slyum.model.uml.Multiplicity;
 import ch.heig.sipa.slyum.model.uml.Parameter;
@@ -102,6 +103,7 @@ final class DiagramSearchTest {
     final Operation inscrire = new Operation("inscrire", new Type("void"), Visibility.PUBLIC);
     inscrire.setParameters(List.of(new Parameter("cible", new Type("Cours"))));
     etudiant.addOperation(inscrire);
+    etudiant.addReception(new Reception("Rappel"));
     couleur = model.add(new Enumeration(model.nextId(), "Couleur"));
     couleur.addLiteral(new EnumerationLiteral("ROUGE"));
     affichable = model.add(new Interface(model.nextId(), "IAffichable"));
@@ -170,8 +172,8 @@ final class DiagramSearchTest {
   }
 
   /**
-   * A classifier is found by its stereotype, its name, its attributes, its operations and its literals; the results
-   * are in the order of reading.
+   * A classifier is found by its stereotype, its name, its attributes, its operations, its receptions and its
+   * literals; the results are in the order of reading.
    */
   @Test
   @DisplayName("Search: a classifier is found by its stereotype, name, members and literals, in the order of reading")
@@ -180,6 +182,7 @@ final class DiagramSearchTest {
               () -> assertEquals(List.of(Selected.note(0), Selected.element(cours.getId()),
                                          Selected.element(etudiant.getId())), find("cours")),
               () -> assertEquals(List.of(Selected.element(etudiant.getId())), find("+ inscrire (cible")),
+              () -> assertEquals(List.of(Selected.element(etudiant.getId())), find("«signal» + rappel")),
               () -> assertEquals(List.of(Selected.element(couleur.getId())), find("rouge")),
               () -> assertEquals(List.of(Selected.element(affichable.getId())), find("interface")),
               () -> assertEquals(List.of(Selected.element(ligne.getId())), find("ligne")));
