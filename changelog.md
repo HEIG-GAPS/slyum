@@ -4,6 +4,15 @@ All notable changes of Slyum are recorded here. The section of a version is the 
 
 ## [Unreleased]
 
+## [6.0.0-beta.3] - 2026-12-19
+
+Third beta of Slyum 6, for testing: it is not offered to the users of Slyum 5. It opens and saves the projects of
+beta.2 unchanged. A `.sly` file converted and saved by Slyum 6 can no longer be opened by Slyum 5; Slyum keeps a copy
+of the original file next to it, named "(Slyum 5)". The application is now named "Slyum 6" and is installed next to
+Slyum 5 instead of replacing it: an earlier beta installed as "Slyum" (on macOS, or the package `slyum` on Linux) stays
+installed and can be removed. The installers are not signed yet: on macOS, open the application the first time with a
+right click › Open; on Windows, choose "More info › Run anyway" when SmartScreen warns.
+
 - **Attributes in UML 2.5.1**: an attribute shows its whole notation, `- /books : Book [0..*] = none {readOnly,
   ordered}`: derived (`/`), multiplicity after the type, default value, and the modifiers `readOnly`, `union`,
   `subsets`, `redefines`, `ordered`, `nonunique`, `seq`, `id` and constraints; the order and the uniqueness are shown
